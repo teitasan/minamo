@@ -2,24 +2,36 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { seeded, type Layout, type Log } from './layout';
 import { createMotes } from './motes';
+import type { Sky } from '../rules/day';
 import { floorHeight } from './terrain';
 import { createWater } from './water';
 
 const { width, depth, waterLevel, fogColor, fogDensity } = CONFIG.world;
-const SKY = 0xcfeef2;
+/** 昼・朝夕・夜の色 */
+const TONES = {
+  water: [fogColor, 0x3b5a55, 0x0b2a3d],
+  deep: [0x1c6468, 0x33504f, 0x082333],
+  sky: [0xcfeef2, 0xf0a56c, 0x14284a],
+  ambient: [0xd8fff6, 0xffd2a6, 0x6f98dc],
+} as const;
+/** 太陽の色（高いとき、低いとき）と、月の色 */
+const SUN_HIGH = new THREE.Color(1.4, 1.25, 0.9);
+const SUN_LOW = new THREE.Color(1.7, 0.75, 0.28);
+const MOON = new THREE.Color(0.42, 0.55, 0.85);
 const AIR_FOG_DENSITY = 0.006;
 
 type Clock = { value: number };
 
 /** 水底に、水面で集まった光の網目を描く */
-function addCaustics(material: THREE.MeshStandardMaterial, time: Clock): void {
+function addCaustics(material: THREE.MeshStandardMaterial, time: Clock, glow: Clock): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time;
+    shader.uniforms.uGlow = glow;
     shader.vertexShader = `varying vec3 vFloor;\nvarying float vFlat;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nvFloor = position;\nvFlat = normal.y;',
     );
-    shader.fragmentShader = `uniform float uTime;\nvarying vec3 vFloor;\nvarying float vFlat;
+    shader.fragmentShader = `uniform float uTime;\nuniform float uGlow;\nvarying vec3 vFloor;\nvarying float vFlat;
       float causticWeb(vec2 p, float t) {
         float a = sin(p.x + 1.7 * sin(p.y * 0.7 + t * 0.6)) + sin(p.y * 1.1 + 1.5 * sin(p.x * 0.8 - t * 0.5));
         return pow(1.0 - min(abs(a) * 0.5, 1.0), 7.0);
@@ -28,12 +40,12 @@ function addCaustics(material: THREE.MeshStandardMaterial, time: Clock): void {
       `#include <emissivemap_fragment>
       float web = causticWeb(vFloor.xz * 0.9, uTime) + causticWeb(vFloor.zx * 1.3 + 7.0, uTime * 1.2);
       float under = smoothstep(${waterLevel}.0, ${waterLevel}.0 - 2.0, vFloor.y) * mix(0.35, 1.0, vFloor.y / ${waterLevel}.0);
-      totalEmissiveRadiance += vec3(0.75, 0.95, 0.8) * web * under * smoothstep(0.55, 0.95, vFlat) * 0.28;`,
+      totalEmissiveRadiance += vec3(0.75, 0.95, 0.8) * web * under * smoothstep(0.55, 0.95, vFlat) * 0.28 * uGlow;`,
     );
   };
 }
 
-function floor(time: Clock): THREE.Mesh {
+function floor(time: Clock, glow: Clock): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(width, depth, 110, 110).rotateX(-Math.PI / 2);
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
   for (let i = 0; i < position.count; i++) {
@@ -41,7 +53,7 @@ function floor(time: Clock): THREE.Mesh {
   }
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({ color: 0xb59f6b, roughness: 1 });
-  addCaustics(material, time);
+  addCaustics(material, time, glow);
   return new THREE.Mesh(geometry, material);
 }
 
@@ -107,40 +119,99 @@ function weeds(layout: Layout, time: Clock): THREE.InstancedMesh {
   return mesh;
 }
 
+/** 水面の上から見える太陽と月。まわりに淡い光をまとう */
+function createDisc(): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const pen = canvas.getContext('2d')!;
+  const fade = pen.createRadialGradient(64, 64, 0, 64, 64, 64);
+  fade.addColorStop(0, 'rgba(255,255,255,1)');
+  fade.addColorStop(0.2, 'rgba(255,255,255,1)');
+  fade.addColorStop(0.26, 'rgba(255,255,255,0.35)');
+  fade.addColorStop(1, 'rgba(255,255,255,0)');
+  pen.fillStyle = fade;
+  pen.fillRect(0, 0, 128, 128);
+  const map = new THREE.CanvasTexture(canvas);
+  const material = new THREE.SpriteMaterial({ map, fog: false, depthWrite: false, blending: THREE.AdditiveBlending });
+  const disc = new THREE.Sprite(material);
+  disc.renderOrder = -1;
+  return disc;
+}
+
 export interface Scenery {
   ripple(x: number, z: number, strength: number): void;
   update(dt: number): void;
+  /** 時刻に合わせて、太陽と月、空と水の色を変える */
+  setSky(time: number, sky: Sky): void;
   /** カメラが水面の上か下かで、霧と背景を切り替える */
-  setCameraHeight(y: number): void;
+  setCamera(position: THREE.Vector3): void;
 }
 
 export function createScenery(scene: THREE.Scene, layout: Layout): Scenery {
   const waterColor = new THREE.Color(fogColor);
-  const skyColor = new THREE.Color(SKY);
+  const skyColor = new THREE.Color(TONES.sky[0]);
+  const deepColor = new THREE.Color(TONES.deep[0]);
+  const direction = new THREE.Vector3(0, 1, 0);
+  const beam = SUN_HIGH.clone();
+  const glow: Clock = { value: 1 };
   const fog = new THREE.FogExp2(fogColor, fogDensity);
   scene.fog = fog;
   scene.background = waterColor;
-  scene.add(new THREE.HemisphereLight(0xd8fff6, 0x4a5a3c, 2.2));
+  const ambient = new THREE.HemisphereLight(0xd8fff6, 0x4a5a3c, 2.2);
+  scene.add(ambient);
   const sun = new THREE.DirectionalLight(0xfff4d0, 2.6);
-  sun.position.set(30, 80, 20);
   scene.add(sun);
 
   const time: Clock = { value: 0 };
-  const water = createWater(sun.position, skyColor);
-  const motes = createMotes();
+  const water = createWater({ direction, color: beam, sky: skyColor, deep: deepColor, glow });
+  const motes = createMotes(glow);
   const bark = new THREE.MeshStandardMaterial({ color: 0x6b4f35, roughness: 1, flatShading: true });
-  scene.add(floor(time), rocks(layout), weeds(layout, time), water.mesh, motes.points);
+  scene.add(floor(time, glow), rocks(layout), weeds(layout, time), water.mesh, motes.points);
   scene.add(...layout.logs.map((l) => log(l, bark)));
 
+  const disc = createDisc();
+  scene.add(disc);
+  const mixed = new THREE.Color();
+  /** 昼・朝夕・夜の3色を、明るさに合わせて混ぜる */
+  const tint = (out: THREE.Color, [day, dusk, night]: readonly [number, number, number], { light, twilight }: Sky) =>
+    out.set(night).lerp(mixed.set(day), light).lerp(mixed.set(dusk), twilight * 0.85);
+
   return {
+    setSky(now, sky) {
+      const { altitude, light, twilight } = sky;
+      tint(waterColor, TONES.water, sky);
+      tint(deepColor, TONES.deep, sky);
+      tint(skyColor, TONES.sky, sky);
+      tint(ambient.color, TONES.ambient, sky);
+      const { smoothstep, lerp } = THREE.MathUtils;
+      ambient.intensity = lerp(0.9, 2.2, light);
+      // 太陽が沈みきって暗くなってから、反対側の月に入れ替える
+      const day = smoothstep(altitude, -0.02, 0.25);
+      const moon = smoothstep(-altitude, 0.06, 0.3);
+      const angle = (now - 0.25) * Math.PI * 2;
+      const up = altitude > -0.04 ? 1 : -1;
+      direction.set(Math.cos(angle) * up, Math.max(0.06, Math.abs(altitude)), 0.25).normalize();
+      if (up > 0) beam.copy(SUN_LOW).lerp(SUN_HIGH, smoothstep(altitude, 0.05, 0.6)).multiplyScalar(day);
+      else beam.copy(MOON).multiplyScalar(moon);
+      sun.position.copy(direction).multiplyScalar(80);
+      const peak = Math.max(beam.r, beam.g, beam.b, 1e-4);
+      sun.color.copy(beam).multiplyScalar(1 / peak);
+      sun.intensity = up > 0 ? 2.6 * day : 0.9 * moon;
+      glow.value = Math.max(0.12, light * (1 - twilight * 0.35)) + 0.12 * moon;
+    },
     ripple: water.ripple,
     update(dt) {
       time.value += dt;
       water.update(dt);
       motes.update(dt);
     },
-    setCameraHeight(y) {
-      const above = y > waterLevel;
+    setCamera(position) {
+      const above = position.y > waterLevel;
+      disc.visible = above;
+      disc.position.copy(direction).multiplyScalar(200).add(position);
+      // 低いほど大きく見せる
+      disc.scale.setScalar(55 - 15 * THREE.MathUtils.smoothstep(direction.y, 0.1, 0.5));
+      disc.material.color.copy(beam).multiplyScalar(0.8);
       scene.background = above ? skyColor : waterColor;
       fog.color.copy(above ? skyColor : waterColor);
       fog.density = above ? AIR_FOG_DENSITY : fogDensity;

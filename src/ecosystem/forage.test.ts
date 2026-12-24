@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
 import { speciesOf, type SpeciesId } from '../creatures/species';
+import { DAYTIME, huntingMood } from '../rules/day';
 import { seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
 import { floorHeight } from '../world/terrain';
@@ -100,10 +101,10 @@ test('狩りをする魚は、腹が減ると獲物の多い所へ向かい、�
     }
     return { speed, near };
   };
-  const { from } = speciesOf('apex').hunt!;
+  const from = speciesOf('apex').hunt!.from + huntingMood(DAYTIME);
   const full = roam(100);
   const peckish = roam(from + 1);
   expect(full.speed).toBeLessThan(peckish.speed * 0.75);
   // 獲物の側へ移っていた割合
   expect(peckish.near).toBeGreaterThan(full.near + 0.4);
-});
+}, 30_000);

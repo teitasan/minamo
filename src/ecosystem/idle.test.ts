@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
 import { SPECIES, type SpeciesId } from '../creatures/species';
 import { biteChance } from '../rules/bite';
+import { skyAt } from '../rules/day';
 import { createCover } from '../world/cover';
 import { createLayout, seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
@@ -31,6 +32,7 @@ function observe(seed: number, minutes: number) {
   let most = 0;
   let oversize = 0;
   for (let i = 0; i < minutes * 3600; i++) {
+    eco.sky = skyAt((CONFIG.day.start + (i * DT) / CONFIG.day.length) % 1);
     eco.step(DT, visitor);
     if (i % 30) continue;
     for (const s of SPECIES) lowest[s.id] = Math.min(lowest[s.id], eco.count(s.id));
@@ -45,7 +47,7 @@ function observe(seed: number, minutes: number) {
   return { eaten, lowest, deepest, highest, most, oversize };
 }
 
-test('よそからの補充なしで10分放置しても、どの種も絶えず、増えすぎもせず、食物連鎖が回り続ける', () => {
+test('よそからの補充なしで、昼夜をまたいで10分放置しても、どの種も絶えず、増えすぎもせず、食物連鎖が回り続ける', () => {
   const r = observe(1, 10);
   for (const s of SPECIES) expect(r.lowest[s.id], s.name).toBeGreaterThanOrEqual(s.population / 3);
   expect(r.most).toBeLessThan(330);

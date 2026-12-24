@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
 import { speciesOf, type SpeciesId } from '../creatures/species';
+import { DAYTIME, huntingMood } from '../rules/day';
 import { seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
 import { floorHeight } from '../world/terrain';
@@ -52,7 +53,8 @@ test('腹の減り具合に応じて、遠くの獲物まで狙うようにな�
     s.run(DT);
     return apex.mode === 'chase';
   };
-  const { from, full } = speciesOf('apex').hunt!;
+  const from = speciesOf('apex').hunt!.from + huntingMood(DAYTIME);
+  const full = speciesOf('apex').hunt!.full + huntingMood(DAYTIME);
   // 満腹なら、鼻先にいても相手にしない
   expect(chases(from + 5, 3)).toBe(false);
   // 少し減ると、目の前に来た獲物だけを食べる
@@ -65,7 +67,7 @@ test('腹の減り具合に応じて、遠くの獲物まで狙うようにな�
 test('プレイヤーは、普段の獲物より早い空腹で狙われる', () => {
   const s = setup();
   const player: Visitor = { ...nobody, position: new Vector3(0, 18, 3), alive: true };
-  const { from } = speciesOf('apex').hunt!;
+  const from = speciesOf('apex').hunt!.from + huntingMood(DAYTIME);
   const chases = (max: number) => {
     const apex = s.put('apex', 45, 0, 0, max);
     s.eco.step(DT, player);

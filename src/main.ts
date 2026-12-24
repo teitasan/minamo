@@ -14,6 +14,7 @@ import { createEcosystemView } from './ecosystem/view';
 import { Game, type GameEvents } from './game/game';
 import type { Pose, SwimIntent } from './player/swimmer';
 import { biteChance } from './rules/bite';
+import { skyAt } from './rules/day';
 import { addCatch, addLure, parseRecords, reach, type Records } from './rules/records';
 import { createDex } from './ui/dex';
 import { createHud, createScreens, type Frame } from './ui/hud';
@@ -278,7 +279,8 @@ renderer.setAnimationLoop((now) => {
   const { creatures, carcasses } = game.ecosystem;
   drawEcosystem(lure ? [...creatures, lure] : creatures, carcasses, alpha, drawn);
   drawAngler(game.angler, pose, game.player.scale, camera, alpha, drawn);
-  scenery.setCameraHeight(camera.position.y);
+  scenery.setSky(game.time, skyAt(game.time));
+  scenery.setCamera(camera.position);
   hud.update(game.energy, game.size, game.hidden, drawn);
   renderer.render(scene, camera);
   if (playing) drawSigns();

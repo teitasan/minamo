@@ -6,12 +6,12 @@ const COUNT = 700;
 const BOX = 26;
 
 /** 水中を漂う粒。周りに目印がない場所でも、泳ぐ速さが目で分かるようにする。 */
-export function createMotes(): { points: THREE.Points; update(dt: number): void } {
+export function createMotes(glow: { value: number }): { points: THREE.Points; update(dt: number): void } {
   const random = seeded(3);
   const positions = Float32Array.from({ length: COUNT * 3 }, () => random() * BOX);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  const uniforms = { uTime: { value: 0 }, uPixels: { value: 1 } };
+  const uniforms = { uTime: { value: 0 }, uPixels: { value: 1 }, uGlow: glow };
   const material = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -32,10 +32,11 @@ export function createMotes(): { points: THREE.Points; update(dt: number): void 
         gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: /* glsl */ `
+      uniform float uGlow;
       varying float vAlpha;
       void main() {
         float edge = smoothstep(0.5, 0.15, length(gl_PointCoord - 0.5));
-        gl_FragColor = vec4(0.85, 1.0, 0.93, edge * vAlpha * 0.55);
+        gl_FragColor = vec4(0.85, 1.0, 0.93, edge * vAlpha * 0.55 * uGlow);
         #include <colorspace_fragment>
       }`,
   });

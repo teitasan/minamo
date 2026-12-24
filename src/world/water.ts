@@ -20,7 +20,9 @@ const fragmentShader = /* glsl */ `
   uniform float uTime;
   uniform vec4 uRipples[${MAX_RIPPLES}]; // x, z, 始まった時刻, 強さ
   uniform vec3 uSunDirection;
+  uniform vec3 uSunColor;
   uniform vec3 uSky;
+  uniform float uGlow; // 波の照り返し
   uniform vec3 uDeep;
   varying vec3 vWorld;
   #include <fog_pars_fragment>
@@ -60,14 +62,14 @@ const fragmentShader = /* glsl */ `
       vec3 refracted = refract(toFragment, -up, 1.33);
       float sun = pow(max(dot(refracted, uSunDirection), 0.0), 90.0);
       vec3 mirrored = uDeep * (1.1 + 1.6 * smoothstep(0.0, 0.6, cosine));
-      color = mix(mirrored, uSky + sun * vec3(1.4, 1.25, 0.9), window);
-      color += max(crest, 0.0) * 0.35;
+      color = mix(mirrored, uSky + sun * uSunColor, window);
+      color += max(crest, 0.0) * 0.35 * uGlow;
       alpha = mix(0.92, 0.55, window);
     } else {
       float facing = max(dot(-toFragment, up), 0.0);
       float fresnel = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
       float glint = pow(max(dot(reflect(toFragment, up), uSunDirection), 0.0), 220.0);
-      color = mix(uDeep * 1.2, uSky, fresnel) + glint * vec3(1.6, 1.45, 1.1) + max(crest, 0.0) * 0.3;
+      color = mix(uDeep * 1.2, uSky, fresnel) + glint * uSunColor * 1.15 + max(crest, 0.0) * 0.3 * uGlow;
       alpha = mix(0.72, 0.98, fresnel);
     }
     gl_FragColor = vec4(color, alpha);
@@ -84,15 +86,26 @@ export interface Water {
   update(dt: number): void;
 }
 
-export function createWater(sunDirection: THREE.Vector3, sky: THREE.Color): Water {
+/** 時刻で変わる光。中身を書き換えると、水面にも映る */
+export interface WaterLight {
+  readonly direction: THREE.Vector3;
+  readonly color: THREE.Color;
+  readonly sky: THREE.Color;
+  readonly deep: THREE.Color;
+  readonly glow: { value: number };
+}
+
+export function createWater(light: WaterLight): Water {
   const ripples = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -100, 0));
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     uTime: { value: 0 },
     uRipples: { value: ripples },
-    uSunDirection: { value: sunDirection.clone().normalize() },
-    uSky: { value: sky },
-    uDeep: { value: new THREE.Color(0x1c6468) },
+    uSunDirection: { value: light.direction },
+    uSunColor: { value: light.color },
+    uSky: { value: light.sky },
+    uDeep: { value: light.deep },
+    uGlow: light.glow,
   };
   const material = new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader,

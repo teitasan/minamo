@@ -8,6 +8,7 @@ import { isExposed, type Creature } from '../ecosystem/creature';
 import { Ecosystem, type Visitor } from '../ecosystem/ecosystem';
 import { Swimmer, type SwimIntent } from '../player/swimmer';
 import { biteChance } from '../rules/bite';
+import { skyAt } from '../rules/day';
 import { eat, fullEnergy, hurt, isDead, spend, tick, type Energy } from '../rules/energy';
 import { grow, growthTo } from '../rules/growth';
 import type { Obstacles } from '../world/obstacles';
@@ -58,6 +59,8 @@ export class Game {
   readonly player: Swimmer;
   readonly ecosystem: Ecosystem;
   readonly angler: Angler;
+  /** 今の時刻（0〜1）。0 が真夜中 */
+  time: number = CONFIG.day.start;
   energy: Energy = fullEnergy();
   /** 体長（cm）。見た目と動きの大きさは、これに少し遅れて追いつく */
   size: number = CONFIG.size.playerStart;
@@ -225,6 +228,8 @@ export class Game {
     // 追われているときと襲われない間は、投げ込ませない
     const calm = !this.death && this.safeTime <= 0 && !this.chaser;
     this.angler.step(dt, player, this.size, { ...intent, dash: this.dashing }, calm);
+    this.time = (this.time + dt / CONFIG.day.length) % 1;
+    this.ecosystem.sky = skyAt(this.time);
     this.ecosystem.step(dt, this.visitor);
     // 襲われたら狙いを外す。カメラが獲物を追い続けると、逃げる向きを選べない
     const chased = this.chaser !== null;
