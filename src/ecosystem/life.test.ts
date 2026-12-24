@@ -1,0 +1,158 @@
+import { Vector3 } from 'three';
+import { expect, test } from 'vitest';
+import { CONFIG } from '../config';
+import { speciesOf, type SpeciesId } from '../creatures/species';
+import { seeded } from '../world/layout';
+import { createObstacles } from '../world/obstacles';
+import { floorHeight } from '../world/terrain';
+import { createCreature } from './creature';
+import { Ecosystem, type Visitor } from './ecosystem';
+
+const DT = 1 / 60;
+const open = createObstacles({ rocks: [], logs: [], weeds: [] });
+const nobody: Visitor = { position: new Vector3(0, 18, 0), velocity: new Vector3(), size: 10, alive: false };
+
+function setup() {
+  const eco = new Ecosystem(open, () => false, seeded(6));
+  const put = (id: SpeciesId, size: number, x = 0, z = 0, max = 100, y = 18) => {
+    const c = createCreature(speciesOf(id), size, -1, new Vector3(x, y, z), seeded(5));
+    c.yaw = 0;
+    c.senseTime = 0;
+    c.energy = { max, current: max, exhausted: false };
+    eco.creatures.push(c);
+    return c;
+  };
+  const run = (seconds: number) => {
+    for (let i = 0; i < seconds * 60; i++) eco.step(DT, nobody);
+  };
+  return { eco, put, run };
+}
+
+test('腹が減ると狩りをし、満腹なら獲物がそばにいても襲わない', () => {
+  const hunt = (max: number) => {
+    const s = setup();
+    const hunter = s.put('hunter', 20, 0, 0, max);
+    const prey = s.put('minnow', 8, 0, 5);
+    prey.yaw = 0;
+    s.run(4);
+    return { ate: !prey.alive, energy: hunter.energy.max };
+  };
+  expect(hunt(100).ate).toBe(false);
+  const hungry = hunt(50);
+  expect(hungry.ate).toBe(true);
+  expect(hungry.energy).toBeGreaterThan(65);
+});
+
+test('腹の減り具合に応じて、遠くの獲物まで狙うようになる', () => {
+  /** 大型肉食魚が、distance だけ前にいる小魚を追い始めるか */
+  const chases = (max: number, distance: number) => {
+    const s = setup();
+    const apex = s.put('apex', 45, 0, 0, max);
+    s.put('minnow', 8, 0, distance);
+    s.run(DT);
+    return apex.mode === 'chase';
+  };
+  const { from, full } = speciesOf('apex').hunt!;
+  // 満腹なら、鼻先にいても相手にしない
+  expect(chases(from + 5, 3)).toBe(false);
+  // 少し減ると、目の前に来た獲物だけを食べる
+  expect(chases(from - 2, 3)).toBe(true);
+  expect(chases(from - 2, 12)).toBe(false);
+  // 十分に減ると、遠くまで狙う
+  expect(chases(full - 1, 12)).toBe(true);
+});
+
+test('プレイヤーは、普段の獲物より早い空腹で狙われる', () => {
+  const s = setup();
+  const player: Visitor = { ...nobody, position: new Vector3(0, 18, 3), alive: true };
+  const { from } = speciesOf('apex').hunt!;
+  const chases = (max: number) => {
+    const apex = s.put('apex', 45, 0, 0, max);
+    s.eco.step(DT, player);
+    apex.alive = false;
+    return apex.mode === 'chase';
+  };
+  expect(chases(from + CONFIG.danger.temptation - 2)).toBe(true);
+  expect(chases(from + CONFIG.danger.temptation + 2)).toBe(false);
+});
+
+test('満たされていれば育ち、空腹なら育たない', () => {
+  const s = setup();
+  const fed = s.put('hunter', 10, -20, 0, 100);
+  const hungry = s.put('hunter', 10, 20, 0, 50);
+  const speed = fed.speed;
+  s.run(20);
+  expect(fed.size).toBeGreaterThan(11);
+  expect(fed.scale).toBeCloseTo(fed.size / 10);
+  expect(fed.speed).toBeGreaterThan(speed);
+  expect(hungry.size).toBe(10);
+});
+
+test('餓死すると死骸が水底へ沈み、エビが食べに来る', () => {
+  const s = setup();
+  s.put('bass', 30, 0, 0, 0.1, 10);
+  const shrimp = s.put('shrimp', 6, 4, 0, 30, floorHeight(4, 0));
+  s.run(1);
+  expect(s.eco.count('bass')).toBe(0);
+  expect(s.eco.carcasses).toHaveLength(1);
+  const [carcass] = s.eco.carcasses;
+  const food = carcass!.food;
+  s.run(30);
+  expect(carcass!.position.y).toBeLessThan(floorHeight(0, 0) + 1);
+  expect(carcass!.food).toBeLessThan(food);
+  expect(shrimp.energy.max).toBeGreaterThan(50);
+  s.run(CONFIG.life.carcass.time);
+  expect(s.eco.carcasses).toHaveLength(0);
+});
+
+test('満たされた大人が2匹近くにいると、活力を使って子を産む', () => {
+  const s = setup();
+  const pair = [s.put('hunter', 18, 0, 0), s.put('hunter', 18, 3, 0)];
+  s.run(1);
+  const { brood, cost, birth } = speciesOf('hunter').life!;
+  expect(s.eco.count('hunter')).toBe(2 + brood);
+  for (const parent of pair) expect(parent.energy.max).toBeLessThan(100 - cost + 1);
+  // 空から落ちてくる虫は数えない
+  const babies = s.eco.creatures.filter((c) => c.species.id === 'hunter' && !pair.includes(c));
+  for (const baby of babies) expect(baby.size).toBeCloseTo(birth, 0);
+  // 続けては産まない
+  s.run(5);
+  expect(s.eco.count('hunter')).toBe(2 + brood);
+});
+
+test.each<[string, (s: ReturnType<typeof setup>) => void]>([
+  ['1匹だけ', (s) => void s.put('hunter', 18)],
+  ['相手が遠い', (s) => void (s.put('hunter', 18, -20), s.put('hunter', 18, 20))],
+  ['まだ小さい', (s) => void (s.put('hunter', 10), s.put('hunter', 10, 3))],
+  ['空腹', (s) => void (s.put('hunter', 18, 0, 0, 50), s.put('hunter', 18, 3, 0, 50))],
+])('%sなら産まない', (_label, arrange) => {
+  const s = setup();
+  arrange(s);
+  const before = s.eco.creatures.length;
+  s.run(1);
+  expect(s.eco.count('hunter')).toBe(before);
+});
+
+test('混み合っていると産まず、減っても魚はよそから来ない。虫だけが空から落ちてくる', () => {
+  const s = setup();
+  const { crowd, brood } = speciesOf('apex').life!;
+  for (let i = 0; i < 8; i++) s.put('apex', 40, i * 2 - 8, 0);
+  s.run(2);
+  expect(s.eco.count('apex')).toBe(8);
+  for (const c of s.eco.creatures.slice(2)) c.alive = false;
+  s.run(1);
+  expect(s.eco.count('apex')).toBeLessThanOrEqual(crowd - 1 + brood);
+  expect(s.eco.count('minnow')).toBe(0);
+  s.run(30);
+  expect(s.eco.count('insect')).toBe(speciesOf('insect').population);
+});
+
+test('近い大きさの相手に噛みつかれて逃げ延びると、活力の最大値が減り、弱りきると逃げられない', () => {
+  const s = setup();
+  const victim = s.put('hunter', 18);
+  const from = new Vector3(0, 18, 2);
+  expect(s.eco.wound(victim, from)).toBe(true);
+  expect(victim.energy.max).toBe(100 - CONFIG.life.biteDamage);
+  expect(s.eco.wound(victim, from)).toBe(true);
+  expect(s.eco.wound(victim, from)).toBe(false);
+});

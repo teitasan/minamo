@@ -1,0 +1,273 @@
+import { Vector3 } from 'three';
+import { expect, test } from 'vitest';
+import { CONFIG } from '../config';
+import { speciesOf, type SpeciesId } from '../creatures/species';
+import { createCreature } from '../ecosystem/creature';
+import type { SwimIntent } from '../player/swimmer';
+import { seeded } from '../world/layout';
+import { createObstacles } from '../world/obstacles';
+import { Game, type GameEvents } from './game';
+
+const DT = 1 / 60;
+const STILL: SwimIntent = { lookYaw: 0, lookPitch: 0, thrust: false, dash: false, brake: false, steer: 0 };
+const open = createObstacles({ rocks: [], logs: [], weeds: [] });
+
+type Cover = (x: number, y: number, z: number) => boolean;
+
+function setup({ luck = 0, cover = (() => false) as Cover, obstacles = open, events = {} as GameEvents } = {}) {
+  const game = new Game(obstacles, cover, () => luck, events);
+  game.safeTime = 0;
+  /** プレイヤーから見た位置に置く。z が前 */
+  const put = (id: SpeciesId, size: number, x: number, z: number) => {
+    const at = new Vector3(x, 0, z).add(game.player.pose.position);
+    const c = createCreature(speciesOf(id), size, -1, at, seeded(5));
+    c.senseTime = 0;
+    // 満腹だと狩りをしない
+    c.energy = { max: 60, current: 60, exhausted: false };
+    game.ecosystem.creatures.push(c);
+    return c;
+  };
+  const run = (seconds: number, intent = STILL) => {
+    for (let i = 0; i < seconds * 60; i++) game.step(DT, intent);
+  };
+  return { game, put, run };
+}
+
+test('正面の小さな獲物に飛びかかって食べると、活力の最大値が戻る', () => {
+  const { game, put, run } = setup();
+  run(60);
+  const before = game.energy.max;
+  put('insect', 5, 0.5, 1.7);
+  run(DT);
+  game.bite();
+  run(0.4);
+  expect(game.catches).toBe(1);
+  expect(game.energy.max).toBeGreaterThan(before + 10);
+});
+
+test('体は満たされている間だけ、時間をかけて育つ', () => {
+  const { game, run } = setup();
+  run(30);
+  const fed = game.size;
+  expect(fed).toBeGreaterThan(10.5);
+  // 食べずにいると、最大値が 60 を切ったところで止まる
+  run(60);
+  const stopped = game.size;
+  run(20);
+  expect(game.size).toBe(stopped);
+  expect(game.death).toBeNull();
+});
+
+test('後ろの相手や、大きすぎる相手は狙わない', () => {
+  const { game, put, run } = setup();
+  put('insect', 5, 0, -2);
+  put('hunter', 16, 0, 1.6);
+  game.safeTime = 10;
+  run(DT);
+  expect(game.aimed).toBeNull();
+});
+
+test('近い大きさの相手には逃げられることがあり、傷ついて遅くなる', () => {
+  const { game, put, run } = setup({ luck: 0.99 });
+  const rival = put('minnow', 10, 0, 1.5);
+  run(DT);
+  game.bite();
+  run(0.3);
+  expect(game.catches).toBe(0);
+  expect(rival.alive).toBe(true);
+  expect(rival.woundTime).toBeGreaterThan(0);
+  expect(rival.mode).toBe('flee');
+});
+
+test('噛みつきは連打しても間隔が空き、回復より多く活力を使う', () => {
+  const { game, run } = setup();
+  for (let i = 0; i < 180; i++) {
+    game.bite();
+    run(DT);
+  }
+  // 3秒で6回分
+  expect(game.energy.current).toBeLessThan(100 - CONFIG.bite.cost * 5);
+  expect(game.energy.current).toBeGreaterThan(100 - CONFIG.bite.cost * 7);
+});
+
+test('天敵に噛まれると最大値が減り、しばらく襲われない', () => {
+  let bites = 0;
+  const { game, put, run } = setup({ events: { bitten: () => bites++ } });
+  put('hunter', 20, 0, 5);
+  run(1.5);
+  expect(bites).toBe(1);
+  expect(game.energy.max).toBeGreaterThan(60);
+  expect(game.energy.max).toBeLessThan(65);
+  put('hunter', 20, 2, 2);
+  run(1);
+  expect(bites).toBe(1);
+});
+
+test('水草に隠れていれば、見える距離の天敵にも襲われない', () => {
+  const far = 9;
+  const seen = setup();
+  const attacker = seen.put('hunter', 20, 0, far);
+  attacker.yaw = Math.PI;
+  seen.run(DT);
+  expect(attacker.mode).toBe('chase');
+  const covered = setup({ cover: () => true });
+  const blind = covered.put('hunter', 20, 0, far);
+  blind.yaw = Math.PI;
+  covered.run(DT);
+  expect(blind.mode).toBe('wander');
+});
+
+test('死因を伝え、死んだ後は操作も襲撃も受けない', () => {
+  const deaths: (string | undefined)[] = [];
+  const died: GameEvents['died'] = ({ by }) => deaths.push(by?.id);
+  const starved = setup({ events: { died } });
+  starved.run(180);
+  const eaten = setup({ events: { died } });
+  eaten.game.energy = { max: 20, current: 20, exhausted: false };
+  eaten.put('hunter', 20, 0, 5);
+  eaten.run(3);
+  eaten.game.bite();
+  eaten.run(1);
+  expect(deaths).toEqual([undefined, 'hunter']);
+});
+
+test('右クリックで画面の中央に近い相手を狙い、もう一度で外す', () => {
+  const { game, put, run } = setup();
+  const near = put('minnow', 7, 5, 8);
+  const center = put('minnow', 7, 0.5, 14);
+  put('hunter', 20, 4, 10);
+  game.safeTime = 10;
+  run(DT);
+  expect(game.toggleLock(0, 0)).toBe(true);
+  expect(game.locked).toBe(center);
+  expect(near.alive).toBe(true);
+  game.toggleLock(0, 0);
+  expect(game.locked).toBeNull();
+});
+
+test('狙った相手は、近くに別の獲物がいても優先して噛みつき、食べたら外れる', () => {
+  const { game, put, run } = setup();
+  const target = put('minnow', 7, 0, 1.8);
+  game.toggleLock(0, 0);
+  const other = put('insect', 4, 0.4, 1.2);
+  run(DT);
+  expect(game.aimed).toBe(target);
+  game.bite();
+  run(0.4);
+  expect(target.alive).toBe(false);
+  expect(other.alive).toBe(true);
+  expect(game.locked).toBeNull();
+});
+
+test('遠くへ逃げられると狙いが外れる', () => {
+  const { game, put, run } = setup();
+  const target = put('minnow', 7, 0, 10);
+  game.toggleLock(0, 0);
+  target.position.z += 30;
+  run(DT);
+  expect(game.locked).toBeNull();
+  expect(game.toggleLock(0, 0)).toBe(false);
+});
+
+/** 後ろの天敵に追わせる。z は天敵までの距離 */
+function chasedBy(options: Parameters<typeof setup>[0], distance: number) {
+  let evaded = 0;
+  const s = setup({ ...options, events: { evaded: () => evaded++ } });
+  const hunter = s.put('hunter', 20, 0, -distance);
+  hunter.yaw = 0;
+  s.run(DT);
+  return { ...s, hunter, evaded: () => evaded };
+}
+
+test('気づいた天敵は、少し構えてから襲いかかる', () => {
+  const { game, hunter, run } = chasedBy({}, 6);
+  expect(game.chaser).toBe(hunter);
+  run(0.9);
+  expect(hunter.velocity.length()).toBeLessThan(3);
+  run(0.6);
+  expect(hunter.velocity.length()).toBeGreaterThan(6);
+});
+
+test('水草へ逃げ込めば、すぐ後ろまで迫られていても振り切れる', () => {
+  // 1 だけ前へ泳げば水草に入る。ダッシュはしない
+  const { game, run, evaded } = chasedBy({ cover: (_x, _y, z) => z > 1 }, 5);
+  run(6, { ...STILL, thrust: true });
+  expect(game.bites).toBe(0);
+  expect(evaded()).toBe(1);
+});
+
+test.each([
+  ['止まった状態から', 0, false],
+  ['泳ぎながら', 7, false],
+  ['ダッシュで', 7, true],
+])('岩陰に入って視線を切れば、回り込まれずに振り切れる（%s）', (_label, speed, dash) => {
+  const rock = { center: [0, 18, 0] as const, radii: [4, 6, 1.5] as const, yaw: 0 };
+  const s = setup({ obstacles: createObstacles({ rocks: [rock], logs: [], weeds: [] }) });
+  s.game.player.place(5.5, 18, -2);
+  s.game.player.velocity.set(0, 0, speed);
+  const hunter = s.put('hunter', 20, 0, -8);
+  hunter.yaw = 0;
+  s.run(DT);
+  expect(s.game.chaser).toBe(hunter);
+  // 岩の横を抜けて、裏へ回る
+  s.run(0.6, { ...STILL, thrust: true, dash });
+  s.run(0.9, { ...STILL, thrust: true, dash, lookYaw: -Math.PI / 2 });
+  s.run(4);
+  expect(s.game.bites).toBe(0);
+  expect(s.game.chaser).toBeNull();
+});
+
+test('水草の中では、ダッシュしない限り見つからない', () => {
+  const look = (dash: boolean) => {
+    const s = setup({ cover: () => true });
+    const hunter = s.put('hunter', 20, 0, 4);
+    hunter.yaw = Math.PI;
+    s.run(0.1, { ...STILL, dash });
+    return hunter.mode;
+  };
+  expect(look(false)).toBe('wander');
+  expect(look(true)).toBe('chase');
+});
+
+test('一度に追ってくるのは1匹だけで、追われると狙いが外れる', () => {
+  const { game, put, run } = setup();
+  put('minnow', 7, 0, 9);
+  game.toggleLock(0, 0);
+  expect(game.locked).not.toBeNull();
+  for (const x of [-3, 3]) put('hunter', 20, x, -8).yaw = 0;
+  run(0.3);
+  expect(game.ecosystem.creatures.filter((c) => c.species.id === 'hunter' && c.mode === 'chase')).toHaveLength(1);
+  expect(game.locked).toBeNull();
+});
+
+test('どの生き物より大きく育つと、一度だけ知らせて、そのまま続けられる', () => {
+  let crowned = 0;
+  const { game, run } = setup({ events: { crowned: () => crowned++ } });
+  game.size = 62.4;
+  game.player.scale = 6.24;
+  run(20);
+  expect(crowned).toBe(1);
+  expect(game.death).toBeNull();
+});
+
+test('食べられない天敵も狙えるが、噛みつきは近くの獲物へ向かい、襲われたら外れる', () => {
+  const { game, put, run } = setup();
+  const apex = put('apex', 45, 0, 12);
+  apex.hungerTime = 999;
+  expect(game.toggleLock(0, 0)).toBe(true);
+  expect(game.locked).toBe(apex);
+  const prey = put('minnow', 7, 0.4, 1.7);
+  run(DT);
+  expect(game.locked).toBe(apex);
+  expect(game.aimed).toBe(prey);
+
+  // 天敵が小魚の方を追わないようにする
+  prey.alive = false;
+  apex.yaw = Math.PI;
+  apex.mode = 'wander';
+  apex.hungerTime = 0;
+  apex.senseTime = 0;
+  run(0.3);
+  expect(game.chaser).toBe(apex);
+  expect(game.locked).toBeNull();
+});

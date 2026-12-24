@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>minamo</title>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body data-screen="start">
+    <div id="weeds" class="veil"></div>
+    <div id="danger" class="veil"></div>
+    <div id="flash" class="veil"></div>
+    <div id="lock" class="sign" hidden></div>
+    <div id="pull" class="sign" hidden></div>
+    <p id="banner" role="status"></p>
+    <div id="fight" hidden>
+      <p id="fight-tip"></p>
+      <div id="line"><div></div></div>
+      <p id="shore"></p>
+    </div>
+    <div id="hud">
+      <div id="feed" role="status"></div>
+      <div id="size"></div>
+      <div id="gauge"><div id="gauge-max"></div><div id="gauge-gain"></div><div id="gauge-current"></div><div id="gauge-fed"></div></div>
+    </div>
+    <div id="overlay">
+      <h1>minamo</h1>
+      <section id="result">
+        <h2 id="cause"></h2>
+        <p id="final-size"></p>
+        <p>食べた数 <span id="final-catches"></span></p>
+        <p id="best" hidden>最高記録</p>
+        <p id="crown" hidden>この水場でいちばん大きな魚になった</p>
+      </section>
+      <dl id="controls">
+        <dt>マウス</dt><dd>見回す</dd>
+        <dt>W</dt><dd>見ている方へ泳ぐ（離すと惰性で進む）</dd>
+        <dt>S</dt><dd>止まる（押し続けると下がる）</dd>
+        <dt>A / D</dt><dd>左右に曲がる</dd>
+        <dt>左クリック</dt><dd>噛みつく（正面の近い獲物に飛びかかる）</dd>
+        <dt>右クリック</dt><dd>相手を狙う（もう一度で外す）。枠が黄緑なら食べられる、橙なら逃げられるかも、赤は天敵</dd>
+        <dt>Shift</dt><dd>ダッシュ（勢いよく水面へ向かうと高く跳ぶ）</dd>
+        <dt>ゲージ</dt><dd>腹が減ると縮み、なくなると餓死。縦線より長い間だけ育ち、長いほど速い</dd>
+        <dt>Esc</dt><dd>一時停止</dd>
+      </dl>
+      <button id="start" type="button">クリックして開始</button>
+      <button id="open-dex" type="button">図鑑</button>
+      <p id="note" role="status"></p>
+    </div>
+    <dialog id="dex" aria-labelledby="dex-title">
+      <header>
+        <h2 id="dex-title">図鑑</h2>
+        <p id="dex-total"></p>
+        <button type="button">閉じる</button>
+      </header>
+      <ul id="dex-species"></ul>
+      <h3 id="dex-lure-title">奪ったルアー</h3>
+      <ul id="dex-lures"></ul>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

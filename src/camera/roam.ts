@@ -1,0 +1,96 @@
+import { PerspectiveCamera, Vector3 } from 'three';
+import { describe, expect, test } from 'vitest';
+import { CONFIG } from '../config';
+import { Swimmer } from '../player/swimmer';
+import { createLayout, seeded } from '../world/layout';
+import { createObstacles } from '../world/obstacles';
+import { FollowCamera } from './followCamera';
+
+const DT = 1 / 60;
+const { waterLevel } = CONFIG.world;
+const obstacles = createObstacles(createLayout(7));
+
+/** 無作為に見回しながら、ダッシュや急停止も混ぜて泳ぎ続ける */
+function wander(scale: number, seed: number, seconds: number) {
+  const random = seeded(seed);
+  const swimmer = new Swimmer(obstacles);
+  swimmer.scale = scale;
+  swimmer.place(0, 18, 0);
+  const camera = new PerspectiveCamera(65, 16 / 9, 0.1, 250);
+  const follow = new FollowCamera(camera, obstacles);
+  const target = () => ({ position: swimmer.pose.position, scale, airborne: swimmer.airborne, dashing: false });
+  follow.snap(target());
+
+  const result = {
+    bodyDepth: Infinity, cameraGap: Infinity, underwaterCeiling: -Infinity,
+    surfaceGap: Infinity, offScreen: 0, close: 0, pops: 0, frames: 0, jumps: 0, reach: 0,
+  };
+  let turn = 0, tilt = 0, thrust = true, dash = false, steer = 0;
+  const view = new Vector3();
+  const last = new Vector3();
+  let wasAirborne = false;
+  for (let i = 0; i < seconds * 60; i++) {
+    if (i % 45 === 0) {
+      turn = (random() - 0.5) * 900;
+      tilt = (random() - 0.5) * 700;
+      thrust = random() < 0.85;
+      dash = random() < 0.35;
+      steer = random() < 0.2 ? (random() < 0.5 ? -1 : 1) : 0;
+    }
+    follow.rotate(turn * DT, tilt * DT);
+    swimmer.step(DT, { lookYaw: follow.yaw, lookPitch: follow.pitch, thrust, dash, brake: false, steer });
+    last.copy(camera.position);
+    follow.steer(steer * swimmer.steerRate, DT);
+    follow.update(DT, target());
+    camera.updateMatrixWorld();
+
+    const p = swimmer.pose.position;
+    const c = camera.position;
+    result.frames++;
+    result.reach = Math.max(result.reach, Math.abs(p.x), Math.abs(p.z));
+    result.bodyDepth = Math.min(result.bodyDepth, obstacles.distance(p.x, p.y, p.z));
+    result.cameraGap = Math.min(result.cameraGap, obstacles.solidDistance(c.x, c.y, c.z));
+    result.surfaceGap = Math.min(result.surfaceGap, Math.abs(c.y - waterLevel));
+    if (swimmer.airborne && !wasAirborne) result.jumps++;
+    wasAirborne = swimmer.airborne;
+    if (swimmer.depth > 2 * scale) result.underwaterCeiling = Math.max(result.underwaterCeiling, c.y);
+    if (follow.clearance < 0.5) result.close++;
+    else {
+      view.copy(p).project(camera);
+      if (Math.abs(view.x) > 1 || Math.abs(view.y) > 1 || view.z > 1) result.offScreen++;
+    }
+    if (last.distanceTo(c) > 1.2 * scale) result.pops++;
+  }
+  return result;
+}
+
+/** 時間がかかるため、サイズごとに別のテストファイルから呼び、並列に走らせる */
+export function describeRoam(size: number): void {
+  describe(`体長 ${size}cm で岩や壁際を含めて泳ぐ`, () => {
+    const scale = size / 10;
+    // 経路ごとのばらつきが大きいので、短い経路を多めに試す
+    const runs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => wander(scale, seed, 60));
+    const total = (key: 'offScreen' | 'close' | 'pops' | 'frames' | 'jumps') => runs.reduce((a, r) => a + r[key], 0);
+
+    test('魚は岩や水底に、カメラは岩や流木にめり込まない', () => {
+      for (const r of runs) {
+        expect(r.bodyDepth).toBeGreaterThan(0.1);
+        expect(r.cameraGap).toBeGreaterThan(0.05);
+      }
+    });
+
+    test('潜っている間は水面を越えず、またぐときも水面すれすれに留まらない', () => {
+      for (const r of runs) {
+        expect(r.underwaterCeiling).toBeLessThan(waterLevel);
+        expect(r.surfaceGap).toBeGreaterThan(0.19);
+      }
+      expect(total('jumps')).toBeGreaterThan(0);
+    });
+
+    test('魚が画面から外れず、カメラが乱れない', () => {
+      expect(total('offScreen') / total('frames')).toBeLessThan(0.002);
+      expect(total('close') / total('frames')).toBeLessThan(0.02);
+      expect(total('pops') / total('frames')).toBeLessThan(0.002);
+    });
+  });
+}

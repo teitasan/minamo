@@ -1,0 +1,58 @@
+import { LURES, type Lure } from '../angler/lures';
+import type { Portrait } from '../creatures/portraits';
+import { SPECIES, type Species, type SpeciesId } from '../creatures/species';
+import type { Records } from '../rules/records';
+
+/** 食べた生き物の一覧。まだの種は影絵だけを見せる */
+export function createDex(portraits: ReadonlyMap<SpeciesId, Portrait>, records: () => Records) {
+  const dialog = document.querySelector<HTMLDialogElement>('#dex')!;
+  const species = dialog.querySelector('#dex-species')!;
+  const lures = dialog.querySelector('#dex-lures')!;
+  const total = dialog.querySelector<HTMLElement>('#dex-total')!;
+
+  /** count がなければ、まだ見つけていないものとして影絵だけを見せる */
+  function card(id: SpeciesId, name: string, note: string, missing: string, count: string | null): HTMLLIElement {
+    const item = document.createElement('li');
+    const image = document.createElement('img');
+    const portrait = portraits.get(id)!;
+    image.src = count ? portrait.color : portrait.shadow;
+    image.alt = '';
+    const title = document.createElement('h3');
+    title.textContent = count ? name : '？？？';
+    const text = document.createElement('p');
+    text.textContent = count ? note : missing;
+    item.append(image, title, text);
+    if (count) {
+      const line = document.createElement('p');
+      line.className = 'count';
+      line.textContent = count;
+      item.append(line);
+    }
+    return item;
+  }
+
+  function speciesCard({ id, name, note }: Species): HTMLLIElement {
+    const entry = records().eaten[id];
+    return card(id, name, note, 'まだ食べていない', entry ? `${entry.count}匹　最大 ${entry.largest.toFixed(1)} cm` : null);
+  }
+
+  function lureCard({ id, name, note }: Lure): HTMLLIElement {
+    const count = records().lures[id];
+    const item = card(id, name, note, 'まだ奪っていない', count ? `${count}個` : null);
+    item.classList.add('lure');
+    return item;
+  }
+
+  dialog.querySelector('button')!.addEventListener('click', () => dialog.close());
+  return {
+    open() {
+      const { eaten, bestSize } = records();
+      total.textContent =
+        `${Object.keys(eaten).length} / ${SPECIES.length} 種` +
+        (bestSize > 0 ? `　最高記録 ${bestSize.toFixed(1)} cm` : '');
+      species.replaceChildren(...SPECIES.map(speciesCard));
+      lures.replaceChildren(...LURES.map(lureCard));
+      dialog.showModal();
+    },
+  };
+}

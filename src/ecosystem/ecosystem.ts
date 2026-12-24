@@ -1,0 +1,829 @@
+import { MathUtils, Vector3 } from 'three';
+import { CONFIG } from '../config';
+import { directionOf, shortestTurn } from '../core/angles';
+import { SPECIES, type Life, type Species, type SpeciesId } from '../creatures/species';
+import { appetite, huntingRange } from '../rules/appetite';
+import { biteChance } from '../rules/bite';
+import { eat, feed, hurt, isDead, spend, tick } from '../rules/energy';
+import { roamingPace, worth } from '../rules/forage';
+import { grow } from '../rules/growth';
+import { relationTo } from '../rules/size';
+import type { Obstacles } from '../world/obstacles';
+import { floorHeight } from '../world/terrain';
+import { createCreature, isExposed, resize, type Creature, type Quarry } from './creature';
+import { Pasture, type Carcass } from './food';
+
+const { waterLevel, width, depth } = CONFIG.world;
+const C = CONFIG.ecosystem;
+const D = CONFIG.danger;
+const L = CONFIG.life;
+const F = L.forage;
+const { damp, clamp, lerp } = MathUtils;
+
+/** 土台の餌を食べる大きさか */
+const grazes = ({ species: { life }, size }: Creature) => life !== null && size <= life.graze.until;
+
+/** 獲物を探しに出る積極さ（0〜1）。噛みつき始めるより少し早くから探す */
+const searching = ({ species: { hunt }, energy }: Creature) => (hunt ? appetite(hunt, energy.max - F.lead) : 0);
+
+/** その種を食べる種 */
+const PREDATORS = new Map(SPECIES.map((s) => [s.id, SPECIES.filter((p) => p.diet.includes(s.id)).map((p) => p.id)]));
+
+/** 生き物から見たプレイヤー。alive でない間は襲われない */
+export interface Visitor extends Quarry {
+  /** ダッシュや噛みつきで目立っているか。水草の中でも見つかる */
+  readonly loud?: boolean;
+}
+
+export interface EcosystemEvents {
+  /** 生き物が食べられた */
+  eaten?(prey: Creature, by: Creature): void;
+  /** プレイヤーに噛みついた */
+  attacked?(by: Creature): void;
+  /** プレイヤーを追っていたが、見失うか追いつけずに諦めた */
+  evaded?(by: Creature): void;
+  /** 砂に潜った */
+  buried?(c: Creature): void;
+  /** 水面が揺れた。strength は 0〜1 */
+  ripple?(x: number, z: number, strength: number): void;
+}
+
+interface School {
+  readonly goal: Vector3;
+  time: number;
+  /** 今の仲間。更新のたびに作り直す */
+  readonly members: Creature[];
+}
+
+export class Ecosystem {
+  readonly creatures: Creature[] = [];
+  readonly carcasses: Carcass[] = [];
+  /** 種ごとの一覧。更新のたびに作り直す */
+  private readonly groups = new Map<SpeciesId, Creature[]>(SPECIES.map((s) => [s.id, []]));
+  private readonly newborn: Creature[] = [];
+  readonly algae = new Pasture(L.pasture.algae);
+  readonly plankton = new Pasture(L.pasture.plankton);
+  private insectWait = 0;
+  private readonly schools = new Map<SpeciesId, School[]>();
+  private readonly desired = new Vector3();
+  private readonly offset = new Vector3();
+  private readonly ahead = new Vector3();
+  private readonly normal = new Vector3();
+  private readonly facing = new Vector3();
+
+  constructor(
+    private readonly obstacles: Obstacles,
+    private readonly hidden: (x: number, y: number, z: number) => boolean,
+    private readonly random: () => number,
+    private readonly events: EcosystemEvents = {},
+  ) {}
+
+  /** 最初の生き物を置く。visitor のすぐそばは避ける */
+  populate(visitor: Visitor): void {
+    for (const species of SPECIES) {
+      const schools = Array.from({ length: species.schools }, (): School => {
+        const goal = new Vector3();
+        this.findSpot(species, 1, null, 0, goal);
+        return { goal, time: this.between(8, 20), members: [] };
+      });
+      this.schools.set(species.id, schools);
+      for (let i = 0; i < species.population; i++) this.settle(species, visitor);
+    }
+  }
+
+  private *members(ids: readonly SpeciesId[]): Generator<Creature> {
+    for (const id of ids) yield* this.groups.get(id)!;
+  }
+
+  count(id: SpeciesId): number {
+    return this.creatures.reduce((n, c) => n + Number(c.species.id === id), 0);
+  }
+
+  /** visitor を追っている、一番近い生き物 */
+  chaserOf(visitor: Visitor): Creature | null {
+    let best: Creature | null = null;
+    let nearest = Infinity;
+    for (const c of this.creatures) {
+      if (!c.alive || c.target !== visitor) continue;
+      const d = c.position.distanceToSquared(visitor.position);
+      if (d < nearest) {
+        nearest = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** 噛まれたが逃げようとする。しばらく遅くなる。弱りきって逃げられなければ false */
+  wound(c: Creature, from: Vector3): boolean {
+    if (c.species.life) c.energy = hurt(c.energy, L.biteDamage);
+    if (isDead(c.energy)) return false;
+    c.woundTime = CONFIG.bite.woundTime;
+    c.mode = 'flee';
+    c.fleeTime = 2;
+    c.target = null;
+    c.threat.copy(from);
+    // 噛まれた勢いで、ひととき飛び出す
+    this.offset.subVectors(c.position, from).normalize();
+    c.velocity.addScaledVector(this.offset, c.species.burst * c.speed * 0.8);
+    return true;
+  }
+
+  /** 仲間が噛まれたので、近くの同じ種が一斉に散る */
+  startle(species: Species, from: Vector3): void {
+    if (species.alarm === 0) return;
+    for (const c of this.creatures) {
+      if (!isExposed(c) || c.species !== species || c.position.distanceTo(from) > CONFIG.bite.startleRange) continue;
+      c.mode = 'flee';
+      c.fleeTime = this.between(1.2, 2.4);
+      c.target = null;
+      c.threat.copy(from);
+    }
+  }
+
+  step(dt: number, visitor: Visitor): void {
+    for (const group of this.groups.values()) group.length = 0;
+    for (const schools of this.schools.values()) for (const school of schools) school.members.length = 0;
+    for (const c of this.creatures) {
+      if (!c.alive) continue;
+      this.groups.get(c.species.id)!.push(c);
+      this.schools.get(c.species.id)?.[c.school]?.members.push(c);
+    }
+    this.algae.step(dt);
+    this.plankton.step(dt);
+    this.steerSchools(dt);
+    for (const c of this.creatures) {
+      if (!c.alive || !this.live(c, dt)) continue;
+      c.previousPosition.copy(c.position);
+      c.previousYaw = c.yaw;
+      c.previousPitch = c.pitch;
+      c.senseTime -= dt;
+      if (c.senseTime <= 0) {
+        // プレイヤーを追っている間は、視線が切れたのを見落とさないよう細かく見る
+        c.senseTime = c.target === visitor ? 0.05 : this.between(0.12, 0.24);
+        this.sense(c, visitor);
+      }
+      c.hungerTime -= dt;
+      c.woundTime -= dt;
+      c.goalTime -= dt;
+      if (c.species.motion === 'surface') this.skate(c, dt);
+      else if (c.species.motion === 'bottom') this.crawl(c, dt);
+      else this.swim(c, dt, visitor);
+      this.animate(c, dt);
+    }
+    this.sinkCarcasses(dt);
+    this.renew(dt, visitor);
+  }
+
+  // ---- 見る ----
+
+  private sees(c: Creature, point: Vector3, range: number): boolean {
+    const reach = this.hidden(point.x, point.y, point.z) ? range * C.hiddenRatio : range;
+    const d = c.position.distanceTo(point);
+    if (d > reach) return false;
+    if (d > 1 + c.scale) {
+      directionOf(c.yaw, c.pitch, this.facing);
+      const cosine = this.offset.subVectors(point, c.position).dot(this.facing) / d;
+      if (cosine < C.viewCosine) return false;
+    }
+    return this.obstacles.sweep(c.position, point, 0.1) > 0.9;
+  }
+
+  private covers(p: Vector3): boolean {
+    return this.hidden(p.x, p.y, p.z);
+  }
+
+  private sense(c: Creature, visitor: Visitor): void {
+    const { species } = c;
+    if (c.buryTime > 0) c.mode = 'wander';
+    let nearest = Infinity;
+    if (species.alarm > 0) {
+      for (const o of this.members(PREDATORS.get(species.id)!)) {
+        if (!o.alive || relationTo(o.size, c.size) !== 'prey') continue;
+        // 狩りの最中の相手は遠くからでも気づき、狩る気のない相手は近くまで許す
+        const range = species.alarm * (o.mode === 'chase' ? 1.3 : lerp(0.6, 1, appetite(o.species.hunt!, o.energy.max)));
+        const d = o.position.distanceToSquared(c.position);
+        if (d < nearest && d < range * range && this.sees(c, o.position, range)) {
+          nearest = d;
+          c.threat.copy(o.position);
+        }
+      }
+      if (relationTo(visitor.size, c.size) === 'prey') {
+        // ゆっくり近づけば、速く寄るより近くまで許す
+        const range = species.alarm * clamp(visitor.velocity.length() / 9, 0.35, 1.1);
+        const d = visitor.position.distanceToSquared(c.position);
+        if (d < nearest && d < range * range && this.sees(c, visitor.position, range)) {
+          nearest = d;
+          c.threat.copy(visitor.position);
+        }
+      }
+    }
+    if (nearest < Infinity) {
+      c.mode = 'flee';
+      c.fleeTime = this.between(0.9, 1.6);
+      c.target = null;
+      return;
+    }
+    if (c.mode === 'chase' && c.target) {
+      const { position } = c.target;
+      // 岩陰に入られると見失う。プレイヤーが水草に入れば、どれだけ近くても見失う
+      const onVisitor = c.target === visitor;
+      c.sighted = !(onVisitor && this.covers(position)) && this.sees(c, position, species.sight);
+      if (c.sighted) c.lastSeen.copy(position);
+      if (!c.sighted) c.lostTime += c.senseTime;
+      else if (!onVisitor) c.lostTime = 0;
+      return;
+    }
+    const { hunt } = species;
+    if (c.mode !== 'wander' || !hunt) return;
+
+    const { max, current, exhausted } = c.energy;
+    // 休んだ後、息が整ってから追い始める
+    if (c.hungerTime > 0 || exhausted || current < max * 0.6) return;
+    let best: Quarry | null = null;
+    // 腹が減るほど、遠くの獲物まで狙う
+    const range = huntingRange(appetite(hunt, max), c.scale, species.sight);
+    // 飢えると、確実でない相手にも噛みつく
+    const least = max < Math.min(L.desperateAt, hunt.full) ? L.desperateLeast : 1;
+    for (const o of range > 0 ? this.members(species.diet) : []) {
+      if (!isExposed(o) || biteChance(c.size, o.size, false) < least) continue;
+      const d = o.position.distanceToSquared(c.position);
+      if (d < nearest && d < range ** 2 && this.sees(c, o.position, range)) {
+        nearest = d;
+        best = o;
+      }
+    }
+    // 小魚を食べる種は、小さなプレイヤーも狙う。普段の獲物より早い空腹で、遠くからでも寄ってくる
+    const temptedRange = huntingRange(appetite(hunt, max - D.temptation), c.scale, species.sight);
+    const tempted = visitor.alive && temptedRange > 0;
+    // 水草の中のプレイヤーには、目立つ動きをしない限り気づかない
+    const sheltered = this.covers(visitor.position) && !visitor.loud;
+    // 一度に追うのは1匹だけ
+    const free = tempted && !sheltered && !this.chaserOf(visitor);
+    if (free && species.diet.includes('minnow') && relationTo(c.size, visitor.size) === 'prey') {
+      const d = visitor.position.distanceToSquared(c.position);
+      if (d < nearest && d < temptedRange ** 2 && this.sees(c, visitor.position, temptedRange)) best = visitor;
+    }
+    if (best) {
+      c.mode = 'chase';
+      c.lostTime = 0;
+      c.sighted = true;
+      c.lastSeen.copy(best.position);
+      c.windTime = best === visitor ? D.windup : 0;
+      c.target = best;
+    }
+  }
+
+  // ---- 動く ----
+
+  private swim(c: Creature, dt: number, visitor: Visitor): void {
+    const { species, position, velocity } = c;
+    const cruise = species.cruise * c.speed;
+    const burst = species.burst * c.speed * (c.woundTime > 0 ? CONFIG.bite.woundSlow : 1) * (c.energy.exhausted ? L.tiredSpeed : 1);
+    const desired = this.desired.set(0, 0, 0);
+    let accel = species.cruise * 2;
+
+    if (c.mode === 'flee') {
+      c.fleeTime -= dt;
+      c.energy = spend(c.energy, CONFIG.swim.dashCostPerSecond * L.fleeCost * dt);
+      if (c.fleeTime <= 0) c.mode = 'wander';
+      desired.subVectors(position, c.threat).normalize();
+      // 群れが同じ方向へ固まらず、散るようにする
+      desired.x += Math.sin(c.swimPhase * 0.7 + c.size * 9) * 0.6;
+      desired.y = desired.y * 0.6 + Math.cos(c.size * 23) * 0.3;
+      desired.z += Math.cos(c.swimPhase * 0.6 + c.size * 5) * 0.6;
+      desired.normalize().multiplyScalar(burst);
+      accel = species.burst * 5;
+    } else if (c.mode === 'chase' && c.target) {
+      const { target } = c;
+      const onVisitor = target === visitor;
+      // 見えていない間は、相手の今の場所ではなく、最後に見た場所へ向かう
+      const blind = !c.sighted || (onVisitor && this.covers(target.position));
+      const d = target.position.distanceTo(position);
+      // 飢えているほど、必死に追う
+      const chase = burst * (onVisitor ? D.chaseRatio : 1) * lerp(1.05, 0.85, c.energy.max / CONFIG.energy.cap);
+      if (c.windTime > 0) c.windTime -= dt;
+      else c.energy = spend(c.energy, CONFIG.swim.dashCostPerSecond * dt);
+      if (!isExposed(target) || c.energy.exhausted || c.lostTime >= (onVisitor ? D : C).giveUpTime - 1e-6 || d > species.sight * 1.3) {
+        // 逃げられたら、しばらく息を整える
+        c.mode = 'wander';
+        c.target = null;
+        c.hungerTime = this.between(...L.missRest) * lerp(0.4, 1, c.energy.max / CONFIG.energy.cap);
+        if (onVisitor) {
+          c.hungerTime = this.between(...D.evadedRest);
+          // 見失ったあたりを少し探してから、離れていく
+          c.goal.copy(c.lastSeen);
+          c.goalTime = this.between(1, 2);
+          if (visitor.alive) this.events.evaded?.(c);
+        }
+      } else if (!blind && d < c.scale * 0.45 + target.size * 0.02 + 0.12) {
+        if (onVisitor) this.attack(c);
+        else this.snap(c, target as Creature);
+      } else {
+        // 逃げる先を少し読んで追う
+        desired
+          .copy(blind ? c.lastSeen : target.position)
+          .addScaledVector(target.velocity, blind ? 0 : Math.min(0.4, d / chase))
+          .sub(position)
+          .normalize()
+          .multiplyScalar(c.windTime > 0 ? cruise * 0.5 : chase);
+        accel = species.burst * 3;
+      }
+    }
+    if (c.mode === 'wander') this.wander(c, desired);
+
+    this.avoid(c, desired);
+    const change = this.offset.subVectors(desired, velocity);
+    const limit = accel * dt;
+    if (change.length() > limit) change.setLength(limit);
+    velocity.add(change);
+    position.addScaledVector(velocity, dt);
+    this.contain(c);
+
+    const speed = velocity.length();
+    if (speed > 0.2) {
+      const rate = 9 * c.scale ** -0.35;
+      const level = Math.hypot(velocity.x, velocity.z);
+      c.yaw += shortestTurn(c.yaw, Math.atan2(velocity.x, velocity.z)) * (1 - Math.exp(-rate * dt));
+      c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, level), -1.1, 1.1), rate, dt);
+    }
+  }
+
+  /** 追いも逃げもしていないときは、餌を探して泳ぐ */
+  private wander(c: Creature, desired: Vector3): void {
+    const { species, position } = c;
+    let pace = 1;
+    const school = this.schools.get(species.id)?.[c.school];
+    if (school) {
+      desired.subVectors(school.goal, position).normalize().multiplyScalar(0.7);
+      this.flock(c, school, desired);
+    } else {
+      if (c.goalTime <= 0 || position.distanceTo(c.goal) < 2 + c.scale) {
+        this.findFood(species, c.scale, position, this.foodFor(c), c.goal);
+        c.goalTime = this.between(8, 18);
+      }
+      if (!grazes(c)) pace = roamingPace(searching(c));
+      desired.subVectors(c.goal, position).normalize();
+      for (const o of this.groups.get(species.id)!) {
+        if (o === c || !o.alive) continue;
+        const gap = this.offset.subVectors(position, o.position);
+        const d = gap.length();
+        if (d > 0 && d < c.scale * 4) desired.addScaledVector(gap, (1 - d / (c.scale * 4)) / d);
+      }
+    }
+    desired.clampLength(0, 1).multiplyScalar(species.cruise * c.speed * pace);
+  }
+
+  /** ある場所の餌の多さ（0〜1）を答える関数。満ち足りていれば、どこも同じとみなして近場で過ごす */
+  private foodFor(c: Creature): (at: Vector3) => number {
+    if (grazes(c)) return ({ x, z }) => this.plankton.at(x, z);
+    if (searching(c) === 0) return () => 0;
+    return (at) => {
+      let count = 0;
+      for (const o of this.members(c.species.diet)) {
+        if (o.alive && relationTo(c.size, o.size) === 'prey' && o.position.distanceToSquared(at) < F.preyRange ** 2) count++;
+      }
+      return Math.min(1, count / F.plenty);
+    };
+  }
+
+  /** いくつかの場所を見比べ、餌が多くて近い所を選ぶ */
+  private findFood(species: Species, scale: number, from: Vector3, food: (at: Vector3) => number, out: Vector3): void {
+    const spot = new Vector3();
+    let best = -Infinity;
+    for (let i = 0; i < F.candidates; i++) {
+      if (!this.findSpot(species, scale, null, 0, spot)) continue;
+      const score = worth(food(spot), spot.distanceTo(from));
+      if (score <= best) continue;
+      best = score;
+      out.copy(spot);
+    }
+  }
+
+  /** 分離・整列・結合 */
+  private flock(c: Creature, { members }: School, desired: Vector3): void {
+    let count = 0;
+    let cx = 0, cy = 0, cz = 0, vx = 0, vy = 0, vz = 0;
+    for (const o of members) {
+      if (o === c || !o.alive) continue;
+      const dx = o.position.x - c.position.x;
+      const dy = o.position.y - c.position.y;
+      const dz = o.position.z - c.position.z;
+      const dd = dx * dx + dy * dy + dz * dz;
+      if (dd > C.flockRange ** 2 || dd === 0) continue;
+      const d = Math.sqrt(dd);
+      count++;
+      cx += dx; cy += dy; cz += dz;
+      vx += o.velocity.x; vy += o.velocity.y; vz += o.velocity.z;
+      if (d < C.flockSpacing) {
+        const push = ((1 - d / C.flockSpacing) * 2.2) / d;
+        desired.x -= dx * push; desired.y -= dy * push; desired.z -= dz * push;
+      }
+    }
+    if (count === 0) return;
+    const pull = C.flockPull / count;
+    const align = 0.8 / (count * c.species.cruise);
+    desired.x += cx * pull + vx * align;
+    desired.y += cy * pull + vy * align;
+    desired.z += cz * pull + vz * align;
+  }
+
+  /** 進む先に岩や水底があれば、面から離れる向きを足す */
+  private avoid(c: Creature, desired: Vector3): void {
+    const ahead = this.ahead.copy(c.position).addScaledVector(c.velocity, 0.5);
+    const margin = 0.5 + c.scale * 0.5;
+    const d = this.obstacles.distance(ahead.x, ahead.y, ahead.z);
+    if (d < margin) {
+      const speed = Math.max(c.species.cruise, desired.length());
+      this.obstacles.normal(ahead, this.normal);
+      desired.addScaledVector(this.normal, speed * 1.4 * clamp(1 - d / margin, 0, 1.5)).clampLength(0, speed);
+    }
+  }
+
+  private contain(c: Creature): void {
+    const { position, velocity } = c;
+    position.x = clamp(position.x, -width / 2 + 1.5, width / 2 - 1.5);
+    position.z = clamp(position.z, -depth / 2 + 1.5, depth / 2 - 1.5);
+    const radius = 0.17 * c.scale;
+    const gap = this.obstacles.distance(position.x, position.y, position.z) - radius;
+    if (gap < 0) {
+      this.obstacles.normal(position, this.normal);
+      position.addScaledVector(this.normal, -gap);
+      const into = velocity.dot(this.normal);
+      if (into < 0) velocity.addScaledVector(this.normal, -into);
+    }
+    const top = waterLevel - 0.16 * c.scale;
+    if (position.y > top) {
+      position.y = top;
+      velocity.y = Math.min(0, velocity.y);
+    }
+  }
+
+  /** 水底の生き物が、暮らす範囲の上の端まで来ているか */
+  private offShore(c: Creature): boolean {
+    return floorHeight(c.position.x, c.position.z) > c.species.height[1] - 1;
+  }
+
+  /** 近くの仲間から水平に離れる向き。近いほど大きく、range より遠ければ 0 */
+  private crowding(c: Creature, range: number): Vector3 {
+    const out = this.ahead.set(0, 0, 0);
+    for (const o of this.groups.get(c.species.id)!) {
+      if (o === c || !o.alive) continue;
+      const dx = c.position.x - o.position.x;
+      const dz = c.position.z - o.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= range) continue;
+      // ぴったり重なっていたら、それぞれの向いている方へ分かれる
+      const push = 1 - d / range;
+      out.x += d > 1e-3 ? (dx / d) * push : Math.sin(c.yaw);
+      out.z += d > 1e-3 ? (dz / d) * push : Math.cos(c.yaw);
+    }
+    return out;
+  }
+
+  /** 水底を這い、天敵が来ると後ろ向きに跳ねて離れ、砂に潜ってやり過ごす */
+  private crawl(c: Creature, dt: number): void {
+    const { species, position, velocity } = c;
+    if (c.buryTime > 0) {
+      c.buryTime -= dt;
+      velocity.set(0, 0, 0);
+      // まだ危ない相手がそばにいれば、出てこない
+      if (c.buryTime <= 0 && c.mode === 'flee') c.buryTime = 1.5;
+      return;
+    }
+    const ground = floorHeight(position.x, position.z) + 0.12 * c.scale;
+    const grounded = position.y <= ground + 0.02;
+    if (c.mode === 'flee') {
+      c.fleeTime -= dt;
+      if (c.fleeTime <= 0 && grounded) {
+        c.mode = 'wander';
+        c.buryTime = this.between(...C.buryTime);
+        this.events.buried?.(c);
+        return;
+      }
+      if (grounded) {
+        const away = this.offset.subVectors(position, c.threat).setY(0).normalize();
+        // 仲間のいる方を避け、ばらばらに逃げる
+        away.addScaledVector(this.crowding(c, C.territory), 0.8);
+        if (this.offShore(c)) away.set(-position.x, 0, -position.z);
+        away.normalize();
+        velocity.copy(away).multiplyScalar(species.burst * c.speed);
+        velocity.y = 3.2;
+        c.yaw = Math.atan2(-away.x, -away.z);
+      }
+    } else if (grounded) {
+      if (c.goalTime <= 0) {
+        // 近くに仲間がいれば離れる向きへ、いなければ気の向く方へ歩き出す
+        const crowd = this.crowding(c, C.territory);
+        if (this.offShore(c)) crowd.set(-position.x, 0, -position.z);
+        const heading = crowd.lengthSq() > 0.01 ? Math.atan2(crowd.x, crowd.z) : c.yaw;
+        const hungry = c.energy.max < L.scavenge.until;
+        const turn = hungry ? this.browse(c, heading) : heading + this.between(-1.2, 1.2);
+        const pause = this.random() < (hungry ? 0.2 : F.idle) ? 0 : species.cruise;
+        c.goal.set(Math.sin(turn) * pause, 0, Math.cos(turn) * pause);
+        c.goalTime = this.between(1.5, 5);
+      }
+      velocity.x = damp(velocity.x, c.goal.x, 5, dt);
+      velocity.z = damp(velocity.z, c.goal.z, 5, dt);
+      if (c.goal.lengthSq() > 0) c.yaw += shortestTurn(c.yaw, Math.atan2(c.goal.x, c.goal.z)) * (1 - Math.exp(-4 * dt));
+    }
+    const { x: fromX, y: fromY, z: fromZ } = position;
+    velocity.y -= 9 * dt;
+    velocity.multiplyScalar(Math.exp(-(grounded ? 0 : 1.2) * dt));
+    position.addScaledVector(velocity, dt);
+    // 体の長さ1つ分は空ける。逃げている間も効かせる
+    position.addScaledVector(this.crowding(c, c.scale * 1.3), Math.min(1, 6 * dt) * c.scale);
+    // 水底では面に垂直に押し戻さない。斜面を少しずつ滑り落ち、全員が窪地に溜まってしまう
+    position.x = clamp(position.x, -width / 2 + 1.5, width / 2 - 1.5);
+    position.z = clamp(position.z, -depth / 2 + 1.5, depth / 2 - 1.5);
+    const gap = this.obstacles.solidDistance(position.x, position.y, position.z) - 0.17 * c.scale;
+    if (gap < 0) {
+      this.obstacles.normal(position, this.normal).setY(0).normalize();
+      position.addScaledVector(this.normal, -gap);
+      c.goalTime = 0;
+    }
+    // 岸の斜面は登らない
+    const rise = floorHeight(position.x, position.z);
+    if (rise > species.height[1] && rise > floorHeight(fromX, fromZ)) {
+      position.x = fromX;
+      position.z = fromZ;
+      c.goalTime = 0;
+    }
+    const floor = floorHeight(position.x, position.z) + 0.12 * c.scale;
+    if (position.y < floor) {
+      position.y = floor;
+      velocity.y = 0;
+    }
+    // 岩の張り出しの下などで押し出しきれなければ、動く前に戻す
+    if (this.obstacles.solidDistance(position.x, position.y, position.z) < 0) {
+      position.set(fromX, fromY, fromZ);
+      velocity.set(0, 0, 0);
+      c.goalTime = 0;
+    }
+  }
+
+  /** 空から落ちてきて、水面を小刻みに滑る */
+  private skate(c: Creature, dt: number): void {
+    const { species, position, velocity } = c;
+    if (position.y > waterLevel) {
+      velocity.y -= 14 * dt;
+      position.addScaledVector(velocity, dt);
+      if (position.y > waterLevel) return;
+      position.y = waterLevel;
+      velocity.set(0, 0, 0);
+      this.events.ripple?.(position.x, position.z, 0.35);
+    }
+    if (c.goalTime <= 0) {
+      c.goalTime = this.between(1.2, 4);
+      c.yaw += this.between(-1.8, 1.8);
+      const push = this.between(species.cruise, species.burst);
+      velocity.set(Math.sin(c.yaw) * push, 0, Math.cos(c.yaw) * push);
+      this.events.ripple?.(position.x, position.z, 0.1);
+    }
+    velocity.multiplyScalar(Math.exp(-1.6 * dt));
+    position.addScaledVector(velocity, dt);
+    // 岸に乗り上げそうなら、中央へ向き直る
+    if (floorHeight(position.x, position.z) > waterLevel - 2.5) {
+      c.yaw = Math.atan2(-position.x, -position.z);
+      velocity.set(Math.sin(c.yaw) * species.burst, 0, Math.cos(c.yaw) * species.burst);
+    }
+  }
+
+  private animate(c: Creature, dt: number): void {
+    const effort = clamp(c.velocity.length() / c.species.burst, 0, 1);
+    c.swimEffort = damp(c.swimEffort, effort, 6, dt);
+    // 大きい魚ほど、ゆっくり尾を振る
+    c.swimPhase += dt * MathUtils.lerp(4, 24, c.swimEffort) * c.scale ** -0.4;
+  }
+
+  // ---- 食べる ----
+
+  /** プレイヤーに噛みつく。一口で満足して、しばらく離れる */
+  private attack(c: Creature): void {
+    c.mode = 'wander';
+    c.target = null;
+    c.goalTime = 0;
+    c.hungerTime = this.between(...D.rest);
+    this.events.attacked?.(c);
+  }
+
+  /** 獲物に噛みつく。体の大きさが近ければ、逃げられることもある */
+  private snap(c: Creature, prey: Creature): void {
+    c.mode = 'wander';
+    c.target = null;
+    c.hungerTime = this.between(...L.mealRest);
+    if (this.random() >= biteChance(c.size, prey.size, prey.woundTime > 0) && this.wound(prey, c.position)) return;
+    prey.alive = false;
+    c.energy = eat(c.energy, c.size, prey.size);
+    this.events.eaten?.(prey, c);
+  }
+
+  /** heading からあまり外れない向きのうち、藻の多い方を選ぶ */
+  private browse(c: Creature, heading: number): number {
+    let turn = heading;
+    let best = -Infinity;
+    for (let i = 0; i < F.candidates; i++) {
+      const offset = this.between(-2, 2);
+      const x = c.position.x + Math.sin(heading + offset) * F.browse;
+      const z = c.position.z + Math.cos(heading + offset) * F.browse;
+      const score = this.algae.at(x, z) - Math.abs(offset) * 0.1;
+      if (score <= best) continue;
+      best = score;
+      turn = heading + offset;
+    }
+    return turn;
+  }
+
+  /** 腹が膨れきっていなければ、近くの沈んだ死骸へ寄って食べる */
+  private scavenge(c: Creature, dt: number): void {
+    const { range, reach, rate, until } = L.scavenge;
+    if (c.energy.max > until) return;
+    for (const carcass of this.carcasses) {
+      const { x, y, z } = carcass.position;
+      const dx = x - c.position.x;
+      const dz = z - c.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d > range || y > floorHeight(x, z) + 0.6) continue;
+      if (d < reach) {
+        const got = Math.min(carcass.food, rate * dt);
+        carcass.food -= got;
+        c.energy = feed(c.energy, got);
+      } else if (c.goalTime < 1) {
+        c.goal.set(dx / d, 0, dz / d).multiplyScalar(c.species.cruise);
+        c.goalTime = 1;
+      }
+      return;
+    }
+  }
+
+  // ---- 育つ・産む・死ぬ ----
+
+  /** 腹が減り、満たされていれば育って産む。力尽きたら false */
+  private live(c: Creature, dt: number): boolean {
+    const { species } = c;
+    const { life } = species;
+    c.age += dt;
+    if (!life || !c.growth) return true;
+    const calm = c.mode === 'wander';
+    c.energy = tick(c.energy, dt, { recovery: calm ? 1 : 0, hunger: life.hunger });
+    if (calm && !(c.buryTime > 0)) {
+      const bottom = species.motion === 'bottom';
+      if (grazes(c) && c.energy.max < CONFIG.energy.cap) {
+        const pasture = bottom ? this.algae : this.plankton;
+        c.energy = feed(c.energy, pasture.graze(c.position.x, c.position.z, life.graze.rate * dt));
+      }
+      if (bottom) this.scavenge(c, dt);
+    }
+    if (isDead(c.energy)) {
+      this.perish(c);
+      return false;
+    }
+    resize(c, grow(c.size, c.growth, c.energy.max, dt));
+    c.breedTime -= dt;
+    if (this.canBreed(c, life)) this.breed(c, life);
+    return c.alive;
+  }
+
+  private canBreed(c: Creature, life: Life): boolean {
+    return c.alive && c.size >= life.mature && c.breedTime <= 0 && c.energy.max >= L.breedAt && c.mode === 'wander' && !(c.buryTime > 0);
+  }
+
+  /** 近くに相手がいれば、二匹とも活力を使って子を産む */
+  private breed(c: Creature, life: Life): void {
+    const group = this.groups.get(c.species.id)!;
+    const babies = this.newborn.reduce((n, b) => n + Number(b.species === c.species), 0);
+    if (group.length + babies >= life.crowd) return;
+    const mate = group.find(
+      (o) => o !== c && this.canBreed(o, life) && o.position.distanceToSquared(c.position) < L.breedRange ** 2,
+    );
+    if (!mate) return;
+    for (let i = 0; i < life.brood; i++) {
+      const at = new Vector3(this.between(-0.6, 0.6), 0, this.between(-0.6, 0.6)).add(c.position);
+      // 歩みの遅い水底の子は、親元に溜まらないよう、仲間のいない砂の中から出てこさせる
+      const settles = c.species.motion === 'bottom' && this.findHome(c.species, life.birth / 10, null, 0, at);
+      const baby = createCreature(c.species, life.birth, this.smallestSchool(c.species), at, this.random);
+      if (settles) baby.buryTime = this.between(1, 3);
+      baby.age = 0;
+      this.newborn.push(baby);
+    }
+    for (const parent of [c, mate]) {
+      parent.breedTime = life.rest * this.between(0.8, 1.2);
+      parent.energy = hurt(parent.energy, life.cost);
+      if (isDead(parent.energy)) this.perish(parent);
+    }
+  }
+
+  /** 食べられずに死んだ。死骸になって沈む */
+  private perish(c: Creature): void {
+    c.alive = false;
+    const { species, position, yaw, scale, size } = c;
+    const { time, foodPerCm } = L.carcass;
+    this.carcasses.push({ species, position: position.clone(), yaw, scale, food: size * foodPerCm, time });
+  }
+
+  private sinkCarcasses(dt: number): void {
+    for (let i = this.carcasses.length - 1; i >= 0; i--) {
+      const carcass = this.carcasses[i]!;
+      const { position, scale } = carcass;
+      position.y = Math.max(floorHeight(position.x, position.z) + 0.12 * scale, position.y - L.carcass.sinkSpeed * dt);
+      carcass.time -= dt;
+      if (carcass.time <= 0 || carcass.food <= 0) this.carcasses.splice(i, 1);
+    }
+  }
+
+  /** 死んだものを片付け、生まれたものを加える。魚とエビは産んで増えるだけで、よそからは来ない */
+  private renew(dt: number, visitor: Visitor): void {
+    for (let i = this.creatures.length - 1; i >= 0; i--) if (!this.creatures[i]!.alive) this.creatures.splice(i, 1);
+    this.creatures.push(...this.newborn.splice(0));
+    this.insectWait -= dt;
+    if (this.insectWait > 0) return;
+    for (const species of SPECIES) {
+      if (species.motion !== 'surface' || this.groups.get(species.id)!.length >= species.population) continue;
+      this.insectWait = C.insectInterval;
+      this.settle(species, visitor);
+    }
+  }
+
+  /** 大人を1匹、棲み家に置く。虫は空から落とす */
+  private settle(species: Species, visitor: Visitor): void {
+    const size = this.between(...species.size);
+    const position = new Vector3();
+    const surface = species.motion === 'surface';
+    if (!this.findHome(species, size / 10, visitor.position, surface ? 0 : C.startMinDistance, position)) return;
+    if (surface) position.y = waterLevel + this.between(5, 9);
+    const c = createCreature(species, size, this.smallestSchool(species), position, this.random);
+    // 全員が一斉に狩りや子育てを始めないよう、ずらしておく
+    c.hungerTime = this.random() * 3;
+    c.breedTime = this.random() * (species.life?.rest ?? 0);
+    this.creatures.push(c);
+  }
+
+  private smallestSchool(species: Species): number {
+    if (species.schools === 0) return -1;
+    const counts = new Array<number>(species.schools).fill(0);
+    for (const c of this.creatures) if (c.alive && c.species === species) counts[c.school]!++;
+    return counts.indexOf(Math.min(...counts));
+  }
+
+  private steerSchools(dt: number): void {
+    for (const species of SPECIES) {
+      for (const school of this.schools.get(species.id) ?? []) {
+        const { members, goal } = school;
+        school.time -= dt;
+        this.offset.set(0, 0, 0);
+        for (const o of members) this.offset.addScaledVector(o.position, 1 / members.length);
+        // 着いた餌場はすぐに食べ尽くすので、長居せずに次へ移る
+        const arrived = members.length > 0 && this.offset.distanceToSquared(goal) < F.arrive ** 2;
+        if (school.time > 0 && !arrived) continue;
+        const center = this.ahead.copy(members.length > 0 ? this.offset : goal);
+        this.findFood(species, 1, center, ({ x, z }) => this.plankton.at(x, z), goal);
+        school.time = this.between(10, 22);
+      }
+    }
+  }
+
+  /** 群れない種は、いくつかの候補から仲間と一番離れた場所を選び、水域全体に散らばらせる */
+  private findHome(species: Species, scale: number, from: Vector3 | null, minDistance: number, out: Vector3): boolean {
+    const spot = new Vector3();
+    let widest = -1;
+    for (let i = 0; i < (species.schools > 0 ? 1 : 6); i++) {
+      if (!this.findSpot(species, scale, from, minDistance, spot)) continue;
+      let gap = Infinity;
+      for (const c of this.creatures) {
+        if (c.alive && c.species === species) gap = Math.min(gap, c.position.distanceToSquared(spot));
+      }
+      if (gap <= widest) continue;
+      widest = gap;
+      out.copy(spot);
+    }
+    return widest >= 0;
+  }
+
+  /** その種がいられる場所を探す。見つからなければ false */
+  private findSpot(species: Species, scale: number, from: Vector3 | null, minDistance: number, out: Vector3): boolean {
+    const clear = 1 + scale * 0.4;
+    for (let i = 0; i < 40; i++) {
+      const x = this.between(-0.5, 0.5) * (width - 6);
+      const z = this.between(-0.5, 0.5) * (depth - 6);
+      const floor = floorHeight(x, z);
+      if (floor > waterLevel - 3 - clear) continue;
+      if (from && Math.hypot(from.x - x, from.z - z) < minDistance) continue;
+      if (species.motion === 'surface') return out.set(x, waterLevel, z), true;
+      if (species.motion === 'bottom') {
+        if (floor > species.height[1] - 1) continue;
+        const y = floor + 0.12 * scale;
+        if (this.obstacles.solidDistance(x, y, z) < 0.5) continue;
+        return out.set(x, y, z), true;
+      }
+      const low = Math.max(species.height[0], floor + clear);
+      const y = this.between(low, Math.max(low, species.height[1]));
+      if (y > waterLevel - clear * 0.5 || this.obstacles.distance(x, y, z) < clear) continue;
+      return out.set(x, y, z), true;
+    }
+    return false;
+  }
+
+  private between(min: number, max: number): number {
+    return min + (max - min) * this.random();
+  }
+}

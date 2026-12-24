@@ -1,0 +1,168 @@
+import { CONFIG } from '../config';
+import type { Energy } from '../rules/energy';
+import { GaugeGrowth } from './gaugeGrowth';
+
+const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+
+/** 今噛みついたらどうなるか。far は届かない、sure は確実に食べられる、risky は逃げられるかもしれない、deadly は食べられない天敵 */
+export type Prospect = 'far' | 'sure' | 'risky' | 'deadly';
+
+/** 狙っている相手に重ねる枠。大きさは相手によらず同じ */
+export interface Frame {
+  readonly x: number;
+  readonly y: number;
+  readonly prospect: Prospect;
+}
+
+/** 釣り人との引き合いの様子 */
+export interface Tug {
+  readonly x: number;
+  readonly y: number;
+  /** 糸に引かれる向き。上が 0、右回り */
+  readonly angle: number;
+  readonly reeling: boolean;
+  /** もうすぐ引き始める */
+  readonly warning: boolean;
+  readonly rubbing: boolean;
+  readonly exhausted: boolean;
+  /** 糸の傷み（0〜1） */
+  readonly wear: number;
+  /** 釣り上げられるまでの距離（m） */
+  readonly left: number;
+}
+
+function advise({ reeling, warning, rubbing, exhausted }: Tug): string {
+  if (rubbing && reeling) return '糸が岩にこすれている';
+  if (warning) return '引かれるぞ';
+  if (!reeling) return '糸が緩んだ　息を整える';
+  return exhausted ? '息切れ　A / D を交互に押して首を振る' : '矢印と逆へ Shift';
+}
+
+export type Tone = 'good' | 'plain' | 'bad';
+
+export function createHud() {
+  const gauge = find('#gauge');
+  const max = find('#gauge-max');
+  const gain = find('#gauge-gain');
+  const current = find('#gauge-current');
+  /** 遊びが変わるたびに作り直す */
+  let growth: GaugeGrowth | null = null;
+  const size = find('#size');
+  const feed = find('#feed');
+  const weeds = find('#weeds');
+  const danger = find('#danger');
+  const flash = find('#flash');
+  const lock = find('#lock');
+  const banner = find('#banner');
+  const fight = find('#fight');
+  const pull = find('#pull');
+  const tip = find('#fight-tip');
+  const line = find('#line div');
+  const shore = find('#shore');
+  const percent = (value: number) => `${(value / CONFIG.energy.cap) * 100}%`;
+  find('#gauge-fed').style.left = percent(CONFIG.growth.fedAt);
+  return {
+    update(energy: Energy, cm: number, hidden: boolean, dt: number) {
+      growth ??= new GaugeGrowth(energy.max);
+      growth.update(energy.max, dt);
+      max.style.width = percent(growth.shown);
+      gain.style.left = percent(growth.from);
+      gain.style.width = percent(growth.shown - growth.from);
+      gain.style.opacity = growth.glow.toFixed(2);
+      current.style.width = percent(Math.min(energy.current, growth.shown));
+      gauge.classList.toggle('exhausted', energy.exhausted && energy.max > 0);
+      gauge.classList.toggle('starving', energy.max < 25);
+      size.textContent = `${cm.toFixed(1)} cm`;
+      size.classList.toggle('growing', energy.max > CONFIG.growth.fedAt);
+      weeds.style.opacity = hidden ? '1' : '0';
+    },
+    /** 短い知らせを出す。しばらくすると消える */
+    say(text: string, tone: Tone = 'plain') {
+      const line = document.createElement('p');
+      line.textContent = text;
+      line.dataset.tone = tone;
+      line.addEventListener('animationend', () => line.remove());
+      feed.append(line);
+      while (feed.children.length > 3) feed.firstElementChild!.remove();
+    },
+    /** 追ってくる相手のいる側の画面の縁を暗くする。angle は上が 0、右回り */
+    warn(strength: number, angle: number) {
+      danger.style.opacity = strength.toFixed(2);
+      if (strength > 0) danger.style.setProperty('--angle', `${angle.toFixed(3)}rad`);
+    },
+    hurt() {
+      flash.getAnimations().forEach((a) => a.cancel());
+      flash.animate([{ opacity: 0.75 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+    },
+    frame(at: Frame | null) {
+      lock.hidden = !at;
+      if (!at) return;
+      lock.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      lock.dataset.prospect = at.prospect;
+    },
+    /** 引き合いの間だけ、糸の残りと引かれる向きを出す */
+    tug(t: Tug | null) {
+      fight.hidden = pull.hidden = !t;
+      if (!t) return;
+      const text = advise(t);
+      if (tip.textContent !== text) tip.textContent = text;
+      line.style.width = `${Math.max(0, 1 - t.wear) * 100}%`;
+      shore.textContent = `岸まで ${t.left.toFixed(1)} m`;
+      shore.classList.toggle('near', t.left < 1);
+      fight.classList.toggle('reeling', t.reeling);
+      pull.classList.toggle('reeling', t.reeling);
+      pull.style.transform = `translate(${t.x.toFixed(1)}px, ${t.y.toFixed(1)}px) rotate(${t.angle.toFixed(3)}rad)`;
+    },
+    /** 大事な知らせを、画面の上に長めに出す */
+    announce(text: string) {
+      banner.textContent = text;
+      banner.getAnimations().forEach((a) => a.cancel());
+      banner.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], 6000);
+    },
+    clear() {
+      growth = null;
+      feed.replaceChildren();
+      this.warn(0, 0);
+      this.frame(null);
+      this.tug(null);
+      banner.getAnimations().forEach((a) => a.cancel());
+    },
+  };
+}
+
+export type Screen = 'start' | 'pause' | 'playing' | 'over';
+
+const START_LABEL: Record<Screen, string> = {
+  start: 'クリックして開始',
+  pause: 'クリックして続ける',
+  playing: '',
+  over: 'もう一度',
+};
+
+export function createScreens(on: { start(): Promise<boolean>; dex(): void }) {
+  const overlay = find('#overlay');
+  const button = find('#start');
+  const note = find('#note');
+  overlay.addEventListener('click', async (e) => {
+    const target = e.target as Element;
+    if (target.closest('#open-dex')) return on.dex();
+    // 結果を読んでいる間の誤クリックで始めないよう、終わった後はボタンだけで始める
+    if (document.body.dataset.screen === 'over' && !target.closest('#start')) return;
+    note.textContent = '';
+    if (!(await on.start())) note.textContent = 'マウスを固定できませんでした。少し待って、もう一度クリックしてください。';
+  });
+  return {
+    show(screen: Screen) {
+      document.body.dataset.screen = screen;
+      button.textContent = START_LABEL[screen];
+      if (screen === 'playing') note.textContent = '';
+    },
+    result(cause: string, size: number, catches: number, best: boolean, crowned: boolean) {
+      find('#cause').textContent = cause;
+      find('#final-size').textContent = `${size.toFixed(1)} cm`;
+      find('#final-catches').textContent = `${catches}匹`;
+      find('#best').hidden = !best;
+      find('#crown').hidden = !crowned;
+    },
+  };
+}
