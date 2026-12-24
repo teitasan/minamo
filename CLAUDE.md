@@ -12,6 +12,8 @@ PS2『うお 7つの水と伝説のヌシ』の精神的後継作を目指す、
 - `npm test`：規則のテスト
 - `npm run build`：型検査とビルド
 
+`main` に送ると、GitHub Actions が https://teitasan.github.io/minamo/ へ自動で公開する（`.github/workflows/deploy.yml`）。
+
 ## 約束
 - 調整する数値は `src/config.ts`、種の追加は `src/creatures/species.ts` に書く。
 - `src/rules/` は Three.js を読み込まない純粋な関数だけにし、変更したらテストも直す。
