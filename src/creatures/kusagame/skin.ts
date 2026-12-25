@@ -352,33 +352,42 @@ vec4 coat(vec3 at, vec3 tint, vec4 rig, vec2 plate, float dress) {
     iris = mix(mix(iris, ${rgb(0x5d4c25)}, 1.0 - dress), ${rgb(0x17140d)}, smoothstep(0.88, 1.1, g.z));
     return vec4(mix(${rgb(0x050505)}, iris, smoothstep(0.36, 0.42, g.z)), 1.0);
   }
-  if (piece(rig, ${num(PIECE.lid)})) return vec4(mix(hideColor(at, 0.25, dress), headColor(at, rig, plate, dress), 0.4) * mix(1.0, 0.6, smoothstep(0.75, 1.0, plate.y)), 1.0);
   if (piece(rig, ${num(PIECE.mouth)})) {
     // 奥ほど暗い。くちばしの縁の裏は、外と同じ色
     vec3 flesh = mix(${rgb(0xb98a78)}, ${rgb(0x5b2a26)}, smoothstep(0.25, 1.0, fract(min(rig.z, 1.999)))) * mix(0.85, 1.1, cloud(at.xz * 160.0));
     float brim = max(smoothstep(0.36, 0.46, abs(plate.x - 0.5)), 1.0 - smoothstep(0.1, 0.2, plate.y));
     return vec4(mix(flesh, mix(${rgb(0x3f3a30)}, ${rgb(0x8f8963)}, dress), brim), 1.0);
   }
-  if (piece(rig, ${num(PIECE.head)}) || piece(rig, ${num(PIECE.jaw)})) return vec4(headColor(at, rig, plate, dress), 1.0);
-  if (piece(rig, ${num(PIECE.neck)}) || piece(rig, ${num(PIECE.collar)})) {
-    float s = 0.5 - at.z;
-    vec3 color = mix(headColor(at, rig, plate, dress), hideColor(at, smoothstep(0.02, -0.05, at.y) * 0.6, dress), smoothstep(0.15, 0.26, s) * 0.7);
+  if (piece(rig, ${num(PIECE.claw)})) return vec4(mix(${rgb(0x2a241b)}, ${rgb(0x8d7f5c)}, plate.y), 1.0);
+  // 頭と皮の色は、部位ごとに呼ばず、ここで1回だけ求める。何度も書くと GPU で急に重くなる
+  bool lid = piece(rig, ${num(PIECE.lid)}), leg = piece(rig, ${num(PIECE.leg)});
+  bool neck = piece(rig, ${num(PIECE.neck)}) || piece(rig, ${num(PIECE.collar)});
+  bool head = piece(rig, ${num(PIECE.head)}) || piece(rig, ${num(PIECE.jaw)});
+  float inner = smoothstep(0.9, 0.1, tint.z), palm = 1.0 - smoothstep(-0.6, 0.4, tint.y);
+  float pale = 0.6;
+  if (lid) pale = 0.25;
+  else if (neck) pale = smoothstep(0.02, -0.05, at.y) * 0.6;
+  else if (leg) pale = max(inner * 0.8, palm * 0.45);
+  else if (piece(rig, ${num(PIECE.tail)})) pale = smoothstep(-0.05, -0.08, at.y) * 0.4;
+  vec3 hide = hideColor(at, pale, dress), face = vec3(0);
+  if (head || neck || lid) face = headColor(at, rig, plate, dress);
+  if (head) return vec4(face, 1.0);
+  if (lid) return vec4(mix(hide, face, 0.4) * mix(1.0, 0.6, smoothstep(0.75, 1.0, plate.y)), 1.0);
+  if (neck) {
+    vec3 color = mix(face, hide, smoothstep(0.15, 0.26, 0.5 - at.z) * 0.7);
     return vec4(color * (1.0 - 0.16 * smoothstep(0.2, 1.0, folds(at)) * calm(at, 0.006)), 1.0);
   }
-  if (piece(rig, ${num(PIECE.claw)})) return vec4(mix(${rgb(0x2a241b)}, ${rgb(0x8d7f5c)}, plate.y), 1.0);
-  if (piece(rig, ${num(PIECE.leg)})) {
+  if (leg) {
     vec2 c = legCells(tint, plate);
-    float inner = smoothstep(0.9, 0.1, tint.z), palm = 1.0 - smoothstep(-0.6, 0.4, tint.y);
-    vec3 color = hideColor(at, max(inner * 0.8, palm * 0.45), dress) * mix(0.8, 1.16, c.y);
+    vec3 color = hide * mix(0.8, 1.16, c.y);
     color *= 1.0 - 0.4 * (1.0 - smoothstep(0.05, 0.2, c.x)) * calm(at, 0.008);
     // 前の縁に並ぶ、淡い大きな鱗
     color = mix(color, mix(${rgb(0x35322a)}, ${rgb(0x8d8866)}, dress), smoothstep(0.55, 0.95, abs(tint.x)) * step(tint.z, 2.4) * 0.35);
     return vec4(color * mix(0.78, 1.0, max(digit(tint), 1.0 - smoothstep(2.1, 2.5, tint.z))), 1.0);
   }
-  float pale = piece(rig, ${num(PIECE.tail)}) ? smoothstep(-0.05, -0.08, at.y) * 0.4 : 0.6;
   // 甲羅の奥ほど陰になる
   float shade = piece(rig, ${num(PIECE.body)}) ? mix(0.45, 1.0, smoothstep(0.0, 0.5, plate.y)) : 1.0;
-  return vec4(hideColor(at, pale, dress) * shade, 1.0);
+  return vec4(hide * shade, 1.0);
 }
 vec2 finish(vec3 at, vec4 rig, vec2 plate) {
   if (piece(rig, ${num(PIECE.eye)})) return vec2(0.08, 0.0);
