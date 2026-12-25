@@ -186,13 +186,16 @@ const START_LABEL: Record<Screen, string> = {
   over: 'もう一度',
 };
 
-export function createScreens(on: { start(): Promise<boolean>; dex(): void }) {
+export function createScreens(on: { start(): Promise<boolean>; dex(): void; fullscreen(): void }) {
   const overlay = find('#overlay');
   const button = find('#start');
   const note = find('#note');
   overlay.addEventListener('click', async (e) => {
     const target = e.target as Element;
     if (target.closest('#open-dex')) return on.dex();
+    if (target.closest('#fullscreen')) return on.fullscreen();
+    // ボタンの間を押し損ねても、泳ぎ始めない
+    if (target.closest('#extras')) return;
     // 結果を読んでいる間の誤クリックで始めないよう、終わった後はボタンだけで始める
     if (document.body.dataset.screen === 'over' && !target.closest('#start')) return;
     note.textContent = '';
@@ -203,6 +206,13 @@ export function createScreens(on: { start(): Promise<boolean>; dex(): void }) {
       document.body.dataset.screen = screen;
       button.textContent = START_LABEL[screen];
       if (screen === 'playing') note.textContent = '';
+    },
+    /** フルスクリーンにできる環境でだけ、ボタンと説明を出す */
+    offerFullscreen() {
+      for (const el of document.querySelectorAll<HTMLElement>('.wide')) el.hidden = false;
+    },
+    fullscreen(full: boolean) {
+      find('#fullscreen').textContent = full ? '元の大きさに戻す' : 'フルスクリーン';
     },
     result(cause: string, size: number, catches: number, best: boolean, crowned: boolean, line: string) {
       find('#cause').textContent = cause;

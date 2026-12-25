@@ -2,8 +2,8 @@ import { Euler, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { floorHeight, leanOnFloor } from './terrain';
 
-/** 池の岸へ向かって上る所 */
-const [x, z] = [-44, 3];
+/** 池の西の岸へ向かって上る、なめらかな坂 */
+const [x, z] = [-50, 0];
 
 test('水底に沿う傾きは、上り坂へ向けば頭が上がり、振り返れば下がる', () => {
   expect(floorHeight(x - 1, z)).toBeGreaterThan(floorHeight(x + 1, z));

@@ -841,6 +841,12 @@ export class Ecosystem {
     position.addScaledVector(velocity, dt).addScaledVector(c.flow, dt);
     // 流れ着いた先で消え、また別の所に落ちてくる
     if (c.flow.lengthSq() > 0 && this.washedOut(position)) c.alive = false;
+    // 水面から突き出た倒木や岩は、よけて滑る
+    const gap = this.obstacles.solidDistance(position.x, position.y, position.z) - 0.17 * c.scale;
+    if (gap < 0) {
+      this.obstacles.normal(position, this.normal).setY(0).normalize();
+      position.addScaledVector(this.normal, -gap);
+    }
     // 岸に乗り上げそうなら、中央へ向き直る
     if (floorHeight(position.x, position.z) > waterLevel - 2.5) {
       this.inward(position, this.offset);

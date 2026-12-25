@@ -12,11 +12,10 @@ import { floorHeight, leanOnFloor } from '../world/terrain';
 import { footing, type Creature } from './creature';
 import { sideOf } from './feeding';
 import type { Carcass } from './food';
+import type { Sight } from './sight';
 
 /** 生まれた子が、元の大きさで見えるようになるまでの秒数 */
 const HATCH_TIME = 0.8;
-/** これより遠いものは、水に霞んで見えないので描かない */
-const DRAW_RANGE = 90;
 /** 死骸が、消える前に砂へ沈みきるまでの秒数 */
 const FADE_TIME = 3;
 
@@ -34,7 +33,8 @@ export const createShoal = (renderer: WebGLRenderer, species: Species, surroundi
 export function createEcosystemView(
   scene: Scene,
   shoals: ReadonlyMap<SpeciesId, Shoal>,
-): (creatures: Iterable<Creature>, carcasses: Iterable<Carcass>, eye: Vector3, alpha: number, dt: number) => void {
+  { eye, presence }: Sight,
+): (creatures: Iterable<Creature>, carcasses: Iterable<Carcass>, alpha: number, dt: number) => void {
   for (const shoal of shoals.values()) scene.add(shoal.group);
   const position = new Vector3();
   /** 砂に沈んでいる割合。見た目だけを滑らかにする */
@@ -52,8 +52,8 @@ export function createEcosystemView(
   let clock = 0;
   const [mouthAt, preyAt, facing] = [new Vector3(), new Vector3(), new Vector3()];
   const ease = (from: WeakMap<Creature, number>, c: Creature, goal: number, rate: number, dt: number) => {
-    const now = from.get(c) ?? 0;
-    if (now === goal) return goal;
+    const now = from.get(c) ?? goal;
+    if (now === goal && from.has(c)) return goal;
     const next = Math.abs(now - goal) < 1e-3 ? goal : MathUtils.damp(now, goal, rate, dt);
     from.set(c, next);
     return next;
@@ -95,20 +95,28 @@ export function createEcosystemView(
       scale, swimPhase: prey.swimPhase + bite.time * 30, swimEffort: 0.6 * (1 - sunk),
     }, prey.size, prey.quirk, 0);
   };
-  const seen = (at: Vector3, eye: Vector3) => at.distanceToSquared(eye) < DRAW_RANGE ** 2;
+  /** 見えない間は動きを追わない。次に映るときは、そのときの姿から始める */
+  const forget = (c: Creature) => {
+    for (const from of [buried, bends, feasts, coils]) from.delete(c);
+  };
   const bendOf = (c: Creature, dt: number) => {
     // 横に歩く種では、体の右と左のどちらへ進むかを渡す
     if (c.species.sideways) return -sideOf(c);
     const goal = MathUtils.clamp(((c.yaw - c.previousYaw) / STEP) * 0.3, -1, 1);
-    const bend = MathUtils.damp(bends.get(c) ?? 0, goal, 7, dt);
+    const bend = MathUtils.damp(bends.get(c) ?? goal, goal, 7, dt);
     bends.set(c, bend);
     return bend;
   };
-  return (creatures, carcasses, eye, alpha, dt) => {
+  return (creatures, carcasses, alpha, dt) => {
     clock += dt;
     for (const shoal of shoals.values()) shoal.begin(eye);
     for (const c of creatures) {
-      if (!c.alive || !seen(c.position, eye)) continue;
+      if (!c.alive) continue;
+      const share = presence(c.position, c.scale);
+      if (share === 0) {
+        forget(c);
+        continue;
+      }
       const goal = c.buryTime > 0 ? 1 : 0;
       // 初めて描くときに潜っていれば、砂の中から始める
       const depth = buried.get(c) ?? goal;
@@ -131,18 +139,19 @@ export function createEcosystemView(
       if (ahead) position.addScaledVector(directionOf(turned, tilted, facing), ahead * c.scale);
       draw(c.species.id, {
         position, yaw: turned, pitch: tilted, roll: tipped,
-        scale: c.scale * MathUtils.smoothstep(c.age, -0.2, HATCH_TIME),
+        scale: c.scale * share * MathUtils.smoothstep(c.age, -0.2, HATCH_TIME),
         swimPhase: c.swimPhase,
         swimEffort: Math.max(c.swimEffort, kick),
       }, c.size, c.quirk, MathUtils.clamp(bendOf(c, dt) + bend, -1.2, 1.2), gape);
     }
     for (const { species, position: at, yaw, scale, time, quirk } of carcasses) {
-      if (!seen(at, eye)) continue;
+      const share = presence(at, scale);
+      if (share === 0) continue;
       const depth = 1 - MathUtils.clamp(time / FADE_TIME, 0, 1);
       // 腹を上に向けて沈む
       draw(species.id, {
         position: position.copy(at).setY(at.y - depth * scale * 0.4),
-        yaw, pitch: 0, roll: Math.PI, scale, swimPhase: 0, swimEffort: 0,
+        yaw, pitch: 0, roll: Math.PI, scale: scale * share, swimPhase: 0, swimEffort: 0,
       }, scale * 10, quirk, 0);
     }
     for (const shoal of shoals.values()) shoal.end();

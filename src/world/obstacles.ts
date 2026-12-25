@@ -4,7 +4,7 @@ import { floorHeight } from './terrain';
 
 /**
  * 水底・岩・流木までの距離を返す。中にいるときは負の値になる。
- * 水底から大きく離れた場所では、実際より短めの値を返すことがある。
+ * 面から大きく離れた場所では、実際より短めの値を返すことがある。
  * 衝突、カメラの遮り、視線の判定に共通で使う。
  */
 export interface Obstacles {
@@ -75,26 +75,36 @@ function logSolid(log: Log): Solid {
   };
 }
 
-/** 池と川を分ける x と、そこから両側の岩や流木までの、少なめに見た距離 */
-const DIVIDE = 80;
-const FAR_SIDE = 12;
+/** 岩や流木を振り分けておく区画の大きさと、これより遠いものは調べず、この距離とみなす長さ */
+const PLOT = 4;
+const HORIZON = 8;
 
-export function createObstacles(layout: Layout): Obstacles {
-  const all = [...layout.rocks.map(rockSolid), ...layout.logs.map(logSolid)];
-  // 池と川は水路を挟んで離れているので、いる側のものだけを調べる
-  const sides = [all.filter((s) => s.center[0] < DIVIDE), all.filter((s) => s.center[0] >= DIVIDE)].map((solids) => ({
-    solids,
-    // 毎秒何万回も調べるので、囲む球を平らな配列に並べておく（x, y, z, 半径）
-    bounds: new Float64Array(solids.flatMap((s) => [...s.center, s.reach])),
-  }));
+export function createObstacles(layout: Pick<Layout, 'rocks' | 'logs'> & Partial<Layout>): Obstacles {
+  const solids = [...layout.rocks.map(rockSolid), ...layout.logs.map(logSolid)];
+  // 毎秒何万回も調べるので、囲む球を平らな配列に並べ（x, y, z, 半径）、区画ごとに、近くにあるものの番号を持っておく
+  const bounds = new Float64Array(solids.flatMap((s) => [...s.center, s.reach]));
+  const plots = new Map<number, number[]>();
+  const plotAt = (x: number, z: number) => Math.floor(x / PLOT) * 4096 + Math.floor(z / PLOT);
+  solids.forEach(({ center: [cx, , cz], reach }, i) => {
+    const far = reach + HORIZON;
+    for (let px = Math.floor((cx - far) / PLOT); px <= Math.floor((cx + far) / PLOT); px++) {
+      for (let pz = Math.floor((cz - far) / PLOT); pz <= Math.floor((cz + far) / PLOT); pz++) {
+        const key = px * 4096 + pz;
+        const plot = plots.get(key);
+        if (plot) plot.push(i);
+        else plots.set(key, [i]);
+      }
+    }
+  });
 
-  /** within より近いものがあればその距離を、なければ within を返す */
+  /** within より近いものがあればその距離を、なければ within を返す。HORIZON より遠いものは見ない */
   const nearest = (x: number, y: number, z: number, within: number) => {
-    const near = x < DIVIDE ? 0 : 1;
-    const { solids, bounds } = sides[near]!;
-    // 反対側のものは、少なくともこれだけ離れている
-    let d = sides[1 - near]!.solids.length > 0 ? Math.min(within, Math.abs(x - DIVIDE) + FAR_SIDE) : within;
-    for (let i = 0, b = 0; i < solids.length; i++, b += 4) {
+    let d = Math.min(within, HORIZON);
+    const plot = plots.get(plotAt(x, z));
+    if (!plot) return d;
+    for (let n = 0; n < plot.length; n++) {
+      const i = plot[n]!;
+      const b = i * 4;
       const dx = x - bounds[b]!;
       const dy = y - bounds[b + 1]!;
       const dz = z - bounds[b + 2]!;

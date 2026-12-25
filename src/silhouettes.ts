@@ -17,7 +17,7 @@ const { width, height } = FRAME;
 const TONES = [0.5, 0.84];
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-const light = { time: { value: 0 }, glow: { value: 1 } };
+const light = { time: { value: 0 }, web: { value: new THREE.Texture() }, glow: { value: 1 } };
 const parts = createBassParts(renderer);
 const bass = new BlackBass(parts, light, 1);
 bass.begin();

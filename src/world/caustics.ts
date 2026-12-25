@@ -1,9 +1,16 @@
-/** 水面で集まった光の網目。水底と、その下を泳ぐ体の両方に描く */
+/** 波の絵と、網目の光の絵が、一枚で覆う広さ */
+export const WAVE_TILE = 18;
+
+/**
+ * 水面で集まった光の網目。水底と、その下を泳ぐ体の両方に描く。
+ * 絵は look/waves.ts が毎回描き直し、uWeb に入れて渡す
+ */
 export const CAUSTIC_WEB = /* glsl */ `
-float causticWeb(vec2 p, float t) {
-  float a = sin(p.x + 1.7 * sin(p.y * 0.7 + t * 0.6)) + sin(p.y * 1.1 + 1.5 * sin(p.x * 0.8 - t * 0.5));
-  return pow(1.0 - min(abs(a) * 0.5, 1.0), 7.0);
-}
+uniform sampler2D uWeb;
 float causticsAt(vec2 at, float t) {
-  return causticWeb(at * 0.9, t) + causticWeb(at.yx * 1.3 + 7.0, t * 1.2);
+  vec2 u = at / ${WAVE_TILE.toFixed(1)};
+  // 向きと大きさの違うもう一枚を重ね、繰り返しを目立たなくする
+  float a = texture2D(uWeb, u).r, b = texture2D(uWeb, mat2(0.52, 0.41, -0.41, 0.52) * u + 0.37).g;
+  float web = a * 4.0 * mix(0.55, 1.0, b * 4.0);
+  return max(0.0, web - 0.42) * 0.95;
 }`;

@@ -40,8 +40,19 @@ test('生まれた子が泳ぎ始める場所は、岩から離れた水中に�
   for (const { start, name } of AREAS) expect(obstacles.distance(...start), name).toBeGreaterThan(3);
 });
 
-test('池は止まり、川は下流へ流れる。瀬は淵より速く、岸ぎわ、水底、岩のそばは緩い', () => {
-  for (const [x, z] of [[0, 0], [30, 10], [-40, -30]] as const) expect(flowAt(x, 20, z).length()).toBe(0);
+test('池の水は、流れ込みから出口へ緩く抜ける。筋から外れた深みと入り江は、よどんで動かない', () => {
+  for (const [x, z] of [[0, 0], [-10, 25], [30, -40], [-20, 45]] as const) expect(flowAt(x, 26, z).length()).toBe(0);
+  const inflow = flowAt(-46, 29, -22.5);
+  expect(inflow.x).toBeGreaterThan(1);
+  for (const [x, z] of [[-20, -13], [2, -15], [20, -10], [38, -2]] as const) {
+    const { x: along } = flowAt(x, 26, z);
+    expect(along, `x=${x}`).toBeGreaterThan(0.2);
+    // 泳ぎの邪魔にはならない
+    expect(along, `x=${x}`).toBeLessThan(1.2);
+  }
+});
+
+test('川は下流へ流れる。瀬は淵より速く、岸ぎわ、水底、岩のそばは緩い', () => {
   for (let z = -100; z <= 100; z += 10) expect(flowAt(riverCenter(z), 28, z).z).toBeGreaterThan(0);
   expect(riffle(RIFFLE)).toBeCloseTo(1);
   const middle = flowAt(riverCenter(RIFFLE), 28, RIFFLE).length();

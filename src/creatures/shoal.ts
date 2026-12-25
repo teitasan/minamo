@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { fishParts, type FishPlan } from './fish/plan';
-import { reflectionAt, type WaterLight } from './fish/light';
+import { castShade, reflectionAt, type WaterLight } from './fish/light';
 import { shellParts, type ShellPlan } from './shell/plan';
 
 /** 描画に渡す1匹分の姿勢 */
@@ -90,6 +90,8 @@ export class Shoal {
       mesh.instanceMatrix = matrix;
       // 群れは広く散らばるので、まとめての画面外判定はしない
       mesh.frustumCulled = false;
+      // 遠くの小さな影は見えないので、描かない
+      if (level !== 'far') castShade(mesh, material);
       this.group.add(mesh);
       return mesh;
     });
@@ -130,6 +132,17 @@ export class Shoal {
       if (used > 0) matrix.needsUpdate = move.needsUpdate = look.needsUpdate = gape.needsUpdate = true;
     }
     for (const { material } of this.parts) material.envMapIntensity = reflectionAt(this.light);
+  }
+
+  /** 影を落とす細かさのすべてで、1匹ずつ置く。描き方を先に用意しておくために使う */
+  rehearse(position: THREE.Vector3): void {
+    this.begin(ORIGIN);
+    for (const level of ['near', 'mid'] as const) {
+      this.only = level;
+      this.add({ position, yaw: 0, pitch: 0, roll: 0, scale: 1, swimPhase: 0, swimEffort: 0 }, { dress: 0, tone: 1, bend: 0 });
+    }
+    this.only = null;
+    this.end();
   }
 
   /** 図鑑に載せる、装った1匹。長さは 1 */

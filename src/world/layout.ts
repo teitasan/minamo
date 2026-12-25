@@ -1,7 +1,6 @@
 import { CONFIG } from '../config';
-import { channelEdge, floorHeight, riffle, riverCenter } from './terrain';
-
-const { width, depth } = CONFIG.world;
+import { pondLimbs, pondRocks, pondWeeds } from './pond/place';
+import { floorHeight, riffle, riverCenter } from './terrain';
 
 export interface Rock {
   readonly center: readonly [number, number, number];
@@ -15,15 +14,28 @@ export interface Log {
   readonly radius: number;
 }
 
+/** 曲がりながら細くなる幹や枝。当たり判定には、節ごとの Log に分けて使う */
+export interface Limb {
+  readonly points: readonly (readonly [number, number, number])[];
+  readonly radii: readonly number[];
+  readonly kind: 'trunk' | 'branch' | 'root' | 'stump';
+}
+
+/** ribbon はセキショウモ、pondweed はササバモ、hornwort はマツモ、reed はヨシ */
+export type WeedKind = 'ribbon' | 'pondweed' | 'hornwort' | 'reed';
+
 export interface WeedPatch {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
+  readonly kind: WeedKind;
 }
 
 export interface Layout {
   readonly rocks: readonly Rock[];
   readonly logs: readonly Log[];
+  /** logs の元になった、描くための形 */
+  readonly limbs: readonly Limb[];
   readonly weeds: readonly WeedPatch[];
 }
 
@@ -36,43 +48,24 @@ export function seeded(seed: number): () => number {
   };
 }
 
+/** これより細い枝は、当たらずにすり抜ける */
+const THINNEST = 0.2;
+
+/** 幹や枝を、当たり判定に使う短い棒に分ける */
+const solidParts = (limbs: readonly Limb[]): Log[] =>
+  limbs.flatMap(({ points, radii }) =>
+    points.slice(1).flatMap((to, i) => {
+      const radius = (radii[i]! + radii[i + 1]!) / 2;
+      return radius < THINNEST ? [] : [{ from: points[i]!, to, radius }];
+    }),
+  );
+
 /** 池の、岩・流木・水草の置き場所。描画と衝突の両方がこれを使う。 */
 export function createLayout(seed: number): Layout {
   const random = seeded(seed);
-  const spread = (size: number, ratio: number) => (random() - 0.5) * size * ratio;
-
-  const rocks = Array.from({ length: 44 }, (): Rock => {
-    const x = spread(width, 0.8);
-    const z = spread(depth, 0.8);
-    const r = 0.8 + random() ** 3 * 6;
-    const radii = [r * (0.8 + random() * 0.6), r * (0.7 + random() * 0.6), r] as const;
-    return { center: [x, floorHeight(x, z) + radii[1] * 0.3, z], radii, yaw: random() * Math.PI * 2 };
-  });
-
-  const logs = Array.from({ length: 9 }, (): Log => {
-    const x = spread(width, 0.65);
-    const z = spread(depth, 0.65);
-    const angle = random() * Math.PI * 2;
-    const length = 9 + random() * 9;
-    const radius = 0.45 + random() * 0.6;
-    const x2 = x + Math.cos(angle) * length;
-    const z2 = z + Math.sin(angle) * length;
-    // 片側が浮いた流木にして、下をくぐれる隙間を作る
-    const lift = 1 + random() * 6;
-    return {
-      from: [x, floorHeight(x, z) + radius * 0.4, z],
-      to: [x2, floorHeight(x2, z2) + radius + lift, z2],
-      radius,
-    };
-  });
-
-  const weeds = Array.from({ length: 14 }, (): WeedPatch => ({
-    x: spread(width, 0.65),
-    z: spread(depth, 0.65),
-    radius: 3.5 + random() * 2.5,
-  }));
-
-  return { rocks, logs, weeds };
+  const between = (min: number, max: number) => min + (max - min) * random();
+  const limbs = pondLimbs(floorHeight, between);
+  return { rocks: pondRocks(floorHeight, between), limbs, logs: solidParts(limbs), weeds: pondWeeds() };
 }
 
 /** 川の置き場所。瀬には丸い岩を多く、淵には大岩と流木、岸ぎわには水草を置く */
@@ -99,34 +92,33 @@ function createRiver(seed: number): Layout {
     ...Array.from({ length: 34 }, () => boulder(between(0.9, 2.8), spot(0.6, (z) => riffle(z) > 0.35))),
     ...Array.from({ length: 16 }, () => boulder(between(2, 6), spot(0.65, (z) => riffle(z) < 0.3))),
   ];
-  const logs = Array.from({ length: 6 }, (): Log => {
+  const limbs = Array.from({ length: 6 }, (): Limb => {
     const [x, z] = spot(0.45, (at) => riffle(at) < 0.25);
     const angle = random() * Math.PI * 2;
     const reach = between(9, 16);
     const radius = between(0.5, 1);
     const [x2, z2] = [x + Math.cos(angle) * reach, z + Math.sin(angle) * reach];
     return {
-      from: [x, floorHeight(x, z) + radius * 0.4, z],
-      to: [x2, floorHeight(x2, z2) + radius + between(1, 6), z2],
-      radius,
+      points: [[x, floorHeight(x, z) + radius * 0.4, z], [x2, floorHeight(x2, z2) + radius + between(1, 6), z2]],
+      radii: [radius, radius],
+      kind: 'trunk',
     };
   });
   const weeds = Array.from({ length: 12 }, (): WeedPatch => {
     const [x, z] = spot(0.6, (at) => riffle(at) < 0.35);
-    return { x, z, radius: between(3.5, 6) };
+    return { x, z, radius: between(3.5, 6), kind: 'ribbon' };
   });
-  return { rocks, logs, weeds };
+  return { rocks, limbs, logs: solidParts(limbs), weeds };
 }
 
 /** 池と川を合わせた、すべての置き場所 */
 export function createWorldLayout(): Layout {
   const pond = createLayout(7);
   const river = createRiver(21);
-  // 水路の口をふさぐものは除く
-  const clear = (x: number, z: number, reach: number) => x + reach < 42 || channelEdge(x, z) > 1 + reach / 14;
   return {
-    rocks: [...pond.rocks.filter((r) => clear(r.center[0], r.center[2], r.radii[0])), ...river.rocks],
-    logs: [...pond.logs.filter((l) => clear(Math.max(l.from[0], l.to[0]), l.to[2], l.radius)), ...river.logs],
+    rocks: [...pond.rocks, ...river.rocks],
+    limbs: [...pond.limbs, ...river.limbs],
+    logs: [...pond.logs, ...river.logs],
     weeds: [...pond.weeds, ...river.weeds],
   };
 }

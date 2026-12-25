@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { num } from '../fish/glsl';
-import { FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, SHINE_THROUGH, skinNormal, spine, type WaterLight } from '../fish/light';
+import { FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, shadeFor, SHINE_THROUGH, skinNormal, spine, type WaterLight } from '../fish/light';
 import { FIN, PART } from '../fish/mold';
 import { JAW, LIP, THROAT } from './form';
 import type { Skin } from './skin';
@@ -129,6 +129,9 @@ follow(p, n, node, lag);
 vec3 objectNormal = n;
 `;
 
+const BODY_HEAD = `${MOVES}\nvarying vec2 vSkin;\nvarying float vPart;\nvarying vec2 vSlit;`;
+const FIN_HEAD = `${MOVES}\nvarying vec4 vFin;`;
+
 const BODY_LOOK = /* glsl */ `
 uniform sampler2D uSkin;
 uniform sampler2D uRelief;
@@ -157,9 +160,9 @@ export function createBodyMaterial(skin: Skin, surroundings: THREE.Texture, ligh
   });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
-      uSkin: { value: skin.color }, uRelief: { value: skin.relief }, uTime: light.time, uGlow: light.glow,
+      uSkin: { value: skin.color }, uRelief: { value: skin.relief }, uTime: light.time, uGlow: light.glow, uWeb: light.web,
     });
-    shader.vertexShader = `${MOVES}\nvarying vec2 vSkin;\nvarying float vPart;\nvarying vec2 vSlit;\n${patch(shader.vertexShader, [
+    shader.vertexShader = `${BODY_HEAD}\n${patch(shader.vertexShader, [
       ['#include <beginnormal_vertex>', BODY_MOVE],
       ['#include <begin_vertex>', PLACE],
     ])}`;
@@ -204,14 +207,15 @@ export function createBodyMaterial(skin: Skin, surroundings: THREE.Texture, ligh
     ]);
   };
   material.customProgramCacheKey = () => 'blackbass-body';
+  material.userData.shade = shadeFor('blackbass-body', BODY_HEAD, BODY_MOVE);
   return material;
 }
 
 export function createFinMaterial(surroundings: THREE.Texture, light: WaterLight): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ envMap: surroundings, roughness: 0.42, alphaToCoverage: true });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime: light.time, uGlow: light.glow });
-    shader.vertexShader = `${MOVES}\nvarying vec4 vFin;\n${patch(shader.vertexShader, [
+    Object.assign(shader.uniforms, { uTime: light.time, uGlow: light.glow, uWeb: light.web });
+    shader.vertexShader = `${FIN_HEAD}\n${patch(shader.vertexShader, [
       ['#include <beginnormal_vertex>', FIN_MOVE],
       ['#include <begin_vertex>', PLACE],
     ])}`;
@@ -243,5 +247,6 @@ export function createFinMaterial(surroundings: THREE.Texture, light: WaterLight
     ]);
   };
   material.customProgramCacheKey = () => 'blackbass-fin';
+  material.userData.shade = shadeFor('blackbass-fin', FIN_HEAD, FIN_MOVE);
   return material;
 }

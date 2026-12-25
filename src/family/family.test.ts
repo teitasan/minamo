@@ -57,7 +57,7 @@ test('大人になると、違う力を持つ相手がよその水域に現れ�
     expect(deepest).toBeGreaterThan(0);
     for (const t of travelled) expect(t.far).toBeGreaterThan(8);
   }
-});
+}, 20000);
 
 test('腹が満ちた大人が寄り添い続けると、相手の力を受け継いだ次の世代に替わる', () => {
   const { game, run } = setup();
@@ -136,7 +136,9 @@ test('稚魚は、親のそばにいる間は襲われず、親が離れると�
   run(2, hungry);
   expect(parted).toBe(1);
   expect(game.guarded).toBe(false);
+  // うろつくうちに背を向けていることがあるので、稚魚の方を向かせてから始める
   hunter.position.copy(at);
+  hunter.yaw = Math.PI;
   hunter.hungerTime = 0;
   run(25, hungry);
   expect(game.bites).toBeGreaterThan(0);

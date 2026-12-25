@@ -171,21 +171,30 @@ test('糸は、噛みつきが届く手前まで近づいたときだけ、運�
 });
 
 test('エビのルアーは、水底から跳ねては沈みながら引かれる', () => {
-  for (let seed = 1; seed < 40; seed++) {
+  for (let seed = 1; seed < 80; seed++) {
     const { game } = setup({ seed });
     const { angler, player } = game;
     if (!angler.cast(player.pose.position, 12) || angler.lure!.species.id !== 'shrimp') continue;
+    // 段差から落ちる分を跳ねた高さと取り違えないよう、行く手に落ち込みのない回を選ぶ
+    const { x: fromX, z: fromZ } = angler.lure!.position;
+    const beds = Array.from({ length: 24 }, (_, i) => floorHeight(fromX + ((angler.tip.x - fromX) * i) / 40, fromZ + ((angler.tip.z - fromZ) * i) / 40));
+    if (beds.some((bed, i) => i > 0 && beds[i - 1]! - bed > 0.5)) continue;
     const heights: number[] = [];
     for (let t = 0; t < 30 && angler.lure; t += DT) {
       const { x, y, z } = angler.lure.position;
       // 竿のそばまで来ると、引き上げられる
       if (Math.hypot(angler.tip.x - x, angler.tip.z - z) < CONFIG.angling.retrieveUntil + 0.5) break;
-      if (t > 7) heights.push(y - floorHeight(x, z));
+      const height = y - floorHeight(x, z);
+      // 沈みきって、水底に着いてから
+      if (heights.length > 0 || height < 0.3) heights.push(height);
       angler.step(DT, player, 12, STILL, true);
     }
+    // 竿の近くに落ちて、すぐ引き上げられた回は、跳ねる所まで見られない
+    if (heights.length < 3.4 / DT) continue;
     expect(Math.min(...heights)).toBeGreaterThan(0);
     expect(Math.min(...heights)).toBeLessThan(0.3);
-    expect(Math.max(...heights)).toBeGreaterThan(0.6);
+    // 上り坂を引かれる分、水底からの高さは低めに出る
+    expect(Math.max(...heights)).toBeGreaterThan(0.5);
     expect(Math.max(...heights)).toBeLessThan(2);
     return;
   }

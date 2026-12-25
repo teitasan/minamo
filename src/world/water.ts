@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import { WAVE_TILE } from './caustics';
 import { surfaceFlow } from './current';
+import { SKY_LOOK } from './look/sky';
+import type { Waves } from './look/waves';
 import { BOUNDS } from './terrain';
 
 const { waterLevel } = CONFIG.world;
@@ -26,29 +29,23 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform float uTime;
   uniform vec4 uRipples[${MAX_RIPPLES}]; // x, z, 始まった時刻, 強さ
-  uniform vec3 uSunDirection;
-  uniform vec3 uSunColor;
-  uniform vec3 uSky;
-  uniform float uGlow; // 波の照り返し
   uniform vec3 uDeep;
+  uniform sampler2D uSlope;
+  uniform sampler2D uWeb;
   varying vec3 vWorld;
   varying vec2 vFlow;
+  #include <common>
   #include <fog_pars_fragment>
+  ${SKY_LOOK}
 
-  vec2 waveSlope(vec2 p) {
-    vec2 s = vec2(0.0);
-    s += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 0.9 + uTime * 1.1) * 0.06;
-    s += vec2(-0.5, 0.86) * cos(dot(p, vec2(-0.5, 0.86)) * 1.7 + uTime * 1.6) * 0.06;
-    s += vec2(0.95, -0.3) * cos(dot(p, vec2(0.95, -0.3)) * 3.1 - uTime * 2.1) * 0.05;
-    s += vec2(-0.7, -0.7) * cos(dot(p, vec2(-0.7, -0.7)) * 5.3 + uTime * 2.7) * 0.035;
-    return s;
-  }
-
+  /** 波の傾き。大きさと向きの違う二枚を重ね、繰り返しを目立たなくする */
   vec2 waves(vec2 p) {
-    return waveSlope(p + 0.6 * sin(p.yx * 0.35 + uTime * 0.3));
+    vec2 a = texture2D(uSlope, p / ${WAVE_TILE.toFixed(1)}).rg;
+    vec2 b = texture2D(uSlope, mat2(0.29, 0.21, -0.21, 0.29) * p / ${WAVE_TILE.toFixed(1)} + 0.3).rg;
+    return a * 0.8 + mat2(0.81, -0.59, 0.59, 0.81) * b * 0.9;
   }
 
-  float hash(vec2 p) {
+  float hashAt(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
   }
 
@@ -56,7 +53,7 @@ const fragmentShader = /* glsl */ `
     vec2 i = floor(p);
     vec2 f = p - i;
     f *= f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y);
+    return mix(mix(hashAt(i), hashAt(i + vec2(1, 0)), f.x), mix(hashAt(i + vec2(0, 1)), hashAt(i + 1.0), f.x), f.y);
   }
 
   /** 瀬の白い泡。流れの向き（z）に長く伸びる */
@@ -71,7 +68,7 @@ const fragmentShader = /* glsl */ `
     vec2 late = vWorld.xz - vFlow * (fract(phase + 0.5) / 0.7);
     float swap = abs(phase * 2.0 - 1.0);
     float rapid = smoothstep(3.0, 8.0, length(vFlow));
-    vec2 slope = mix(waves(early), waves(late), swap) * (1.0 + rapid * 1.4);
+    vec2 slope = mix(waves(early), waves(late), swap) * (0.9 + rapid * 2.4);
     float froth = rapid > 0.0 ? mix(foam(early), foam(late), swap) * rapid : 0.0;
     float crest = 0.0;
     for (int i = 0; i < ${MAX_RIPPLES}; i++) {
@@ -90,22 +87,30 @@ const fragmentShader = /* glsl */ `
     vec3 up = normalize(vec3(-slope.x, 1.0, -slope.y));
     vec3 color;
     float alpha;
-    if (cameraPosition.y < vWorld.y) {
-      // 水中から見上げると、真上の円い範囲だけ空が透け、外側は水の色を映す
+    bool under = cameraPosition.y < vWorld.y;
+    if (under) {
+      // 水中から見上げると、真上の円い範囲だけ外が透け、その外側は水の中を鏡のように映す
       float cosine = dot(toFragment, up);
-      float window = smoothstep(0.6, 0.74, cosine);
       vec3 refracted = refract(toFragment, -up, 1.33);
-      float sun = pow(max(dot(refracted, uSunDirection), 0.0), 90.0);
-      vec3 mirrored = uDeep * (1.1 + 1.6 * smoothstep(0.0, 0.6, cosine));
-      color = mix(mirrored, uSky + sun * uSunColor, window);
+      float window = dot(refracted, refracted) > 0.0 ? 1.0 - (0.02 + 0.98 * pow(1.0 - clamp(refracted.y, 0.0, 1.0), 5.0)) : 0.0;
+      vec3 outside = window > 0.0 ? skyAt(normalize(refracted), uTime) : vec3(0.0);
+      vec3 mirror = reflect(toFragment, -up);
+      // 映るのは、下の方の暗い水と、日の当たった底の照り返し
+      vec3 mirrored = uDeep * mix(0.75, 2.3, smoothstep(-0.9, -0.05, mirror.y));
+      // 間近では、絵の粗さが見えないようぼかして読む
+      vec2 lit = vWorld.xz / 23.0 + mirror.xz * 0.35;
+      float shine = mix(textureLod(uWeb, lit, 2.6).g, texture2D(uWeb, lit, 2.5).g, smoothstep(4.0, 14.0, distance(vWorld, cameraPosition)));
+      mirrored += uDeep * shine * 1.6 * uGlow;
+      color = mix(mirrored, outside, window);
       color += (max(crest, 0.0) * 0.35 + froth * 0.3) * uGlow;
-      alpha = max(mix(0.92, 0.55, window), froth * 0.9);
+      alpha = max(mix(0.97, 0.8, window), froth * 0.9);
     } else {
       float facing = max(dot(-toFragment, up), 0.0);
       float fresnel = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
-      float glint = pow(max(dot(reflect(toFragment, up), uSunDirection), 0.0), 220.0);
-      color = mix(uDeep * 1.2, uSky, fresnel) + glint * uSunColor * 1.15 + (max(crest, 0.0) * 0.3 + froth * 0.55) * uGlow;
-      alpha = max(mix(0.72, 0.98, fresnel), froth);
+      vec3 bounced = reflect(toFragment, up);
+      bounced.y = abs(bounced.y);
+      color = mix(uDeep * 0.9, skyAt(bounced, uTime), fresnel) + (max(crest, 0.0) * 0.3 + froth * 0.55) * uGlow;
+      alpha = max(mix(0.62, 0.98, fresnel), froth);
     }
     gl_FragColor = vec4(color, alpha);
     #include <tonemapping_fragment>
@@ -130,7 +135,7 @@ export interface WaterLight {
   readonly glow: { value: number };
 }
 
-export function createWater(light: WaterLight): Water {
+export function createWater(light: WaterLight, waves: Waves): Water {
   const ripples = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -100, 0));
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
@@ -141,6 +146,8 @@ export function createWater(light: WaterLight): Water {
     uSky: { value: light.sky },
     uDeep: { value: light.deep },
     uGlow: light.glow,
+    uSlope: { value: waves.slope },
+    uWeb: { value: waves.web },
   };
   const material = new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader,

@@ -51,11 +51,16 @@
         <dt>ゲージ</dt><dd>腹が減ると縮み、なくなると餓死。縦線より長い間だけ育ち、長いほど速い</dd>
         <dt>子を残す</dt><dd>40cmで大人。腹を満たして、同じ種の相手に寄り添う。力を一つ受け継いだ子で続ける</dd>
         <dt>Esc</dt><dd>一時停止</dd>
+        <dt class="wide" hidden>F</dt><dd class="wide" hidden>フルスクリーンにする（もう一度で戻す）</dd>
       </dl>
       <button id="start" type="button">クリックして開始</button>
-      <button id="open-dex" type="button">図鑑</button>
+      <div id="extras">
+        <button id="open-dex" type="button">図鑑</button>
+        <button id="fullscreen" class="wide" type="button" hidden>フルスクリーン</button>
+      </div>
       <p id="note" role="status"></p>
     </div>
+    <div id="debug" hidden><pre></pre><canvas width="360" height="80"></canvas></div>
     <dialog id="dex" aria-labelledby="dex-title">
       <header>
         <h2 id="dex-title">図鑑</h2>

@@ -5,7 +5,7 @@ import { Swimmer } from '../player/swimmer';
 import { createCurrent } from '../world/current';
 import { createLayout, createWorldLayout, seeded } from '../world/layout';
 import { createObstacles, type Obstacles } from '../world/obstacles';
-import { channelCenter, riverCenter } from '../world/terrain';
+import { channelCenter, floorHeight, riverCenter } from '../world/terrain';
 import { FollowCamera } from './followCamera';
 
 const DT = 1 / 60;
@@ -39,7 +39,7 @@ function wander({ obstacles, start }: Place, scale: number, seed: number, second
   follow.snap(target());
 
   const result = {
-    bodyDepth: Infinity, cameraGap: Infinity, underwaterCeiling: -Infinity,
+    bodyDepth: Infinity, cameraGap: Infinity, cameraFloor: Infinity, underwaterCeiling: -Infinity,
     surfaceGap: Infinity, offScreen: 0, close: 0, pops: 0, frames: 0, jumps: 0, reach: 0,
   };
   let turn = 0, tilt = 0, thrust = true, dash = false, steer = 0;
@@ -67,6 +67,7 @@ function wander({ obstacles, start }: Place, scale: number, seed: number, second
     result.reach = Math.max(result.reach, Math.abs(p.x), Math.abs(p.z));
     result.bodyDepth = Math.min(result.bodyDepth, obstacles.distance(p.x, p.y, p.z));
     result.cameraGap = Math.min(result.cameraGap, obstacles.solidDistance(c.x, c.y, c.z));
+    result.cameraFloor = Math.min(result.cameraFloor, c.y - floorHeight(c.x, c.z));
     result.surfaceGap = Math.min(result.surfaceGap, Math.abs(c.y - waterLevel));
     if (swimmer.airborne && !wasAirborne) result.jumps++;
     wasAirborne = swimmer.airborne;
@@ -89,10 +90,11 @@ export function describeRoam(size: number, place = pond): void {
     const runs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => wander(place, scale, seed, 60));
     const total = (key: 'offScreen' | 'close' | 'pops' | 'frames' | 'jumps') => runs.reduce((a, r) => a + r[key], 0);
 
-    test('魚は岩や水底に、カメラは岩や流木にめり込まない', () => {
+    test('魚は岩や水底に、カメラは岩や流木、岸の土にめり込まない', () => {
       for (const r of runs) {
         expect(r.bodyDepth).toBeGreaterThan(0.1);
         expect(r.cameraGap).toBeGreaterThan(0.05);
+        expect(r.cameraFloor).toBeGreaterThan(0.1);
       }
     });
 

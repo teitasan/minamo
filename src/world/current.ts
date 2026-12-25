@@ -1,6 +1,7 @@
 import { MathUtils, type Vector3 } from 'three';
 import { CONFIG } from '../config';
 import type { Obstacles } from './obstacles';
+import { pondFlow } from './pond/shape';
 import { channelCenter, channelEdge, floorHeight, riffle, riverCenter, riverEdge } from './terrain';
 
 const { smoothstep, lerp } = MathUtils;
@@ -15,7 +16,13 @@ export type Current = (x: number, y: number, z: number, out: Vector3) => Vector3
 /** 水面近くの、岩の影響を受けない流れ。水面の描画にも使う */
 export function surfaceFlow(x: number, z: number, out: Vector3): Vector3 {
   out.set(0, 0, 0);
-  if (x < C.from) return out;
+  // 池：小川から出口へ、ゆっくり抜ける。水路の流れに変わるにつれて弱まる
+  if (x < C.from + 20) {
+    const [px, pz] = pondFlow(x, z);
+    const share = floorHeight(x, z) < waterLevel ? 1 - smoothstep(x, C.from + 6, C.from + 20) : 0;
+    out.set(px * share, 0, pz * share);
+    if (x < C.from) return out;
+  }
   // 川：上流（-z）から下流（+z）へ。浅い瀬ほど速く、岸に近いほど緩い
   const across = 1 - (riverEdge(x, z) / 0.95) ** 2;
   if (across > 0) {
@@ -46,6 +53,8 @@ export function createCurrent(obstacles: Obstacles, hidden: (x: number, y: numbe
     if (hidden(x, y, z)) return out.multiplyScalar(F.weedShelter);
     const above = lerp(F.floorShelter, 1, smoothstep(y - floorHeight(x, z), 0.3, F.floorReach));
     const beside = lerp(F.rockShelter, 1, smoothstep(obstacles.solidDistance(x, y, z), 0.3, F.rockReach));
-    return out.multiplyScalar(Math.min(above, beside));
+    // 池では、沢の水は上の方を抜けていき、深みの水はあまり動かない
+    const deep = lerp(lerp(F.pondDeep, 1, smoothstep(y, 10, waterLevel - 2)), 1, smoothstep(x, C.from - 10, C.from + 10));
+    return out.multiplyScalar(Math.min(above, beside) * deep);
   };
 }

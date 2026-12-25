@@ -83,7 +83,11 @@ test('満たされていれば育ち、空腹なら育たない', () => {
   const fed = s.put('hunter', 10, -20, 0, 100);
   const hungry = s.put('hunter', 10, 20, 0, 50);
   const speed = fed.speed;
-  s.run(20);
+  for (let i = 0; i < 20; i++) {
+    s.run(1);
+    // 落ちてきた虫を食べて育たないよう、片付けておく
+    for (const c of s.eco.creatures) if (c !== fed && c !== hungry) c.alive = false;
+  }
   expect(fed.size).toBeGreaterThan(11);
   expect(fed.scale).toBeCloseTo(fed.size / 10);
   expect(fed.speed).toBeGreaterThan(speed);

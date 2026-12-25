@@ -132,7 +132,7 @@ renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
   }
 };
 const scene = new THREE.Scene();
-const scenery = createScenery(scene, createWorldLayout());
+const scenery = createScenery(renderer, scene, createWorldLayout());
 const surroundings = createSurroundings(renderer);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 250);
 

@@ -58,8 +58,11 @@ test('水底を追い回されても、エビは一か所に集まらない', ()
       crowd = Math.max(crowd, near);
     }
   }
-  // 26匹が散らばっていても、12以内に自分を含めて2〜3匹はいる
-  expect(crowd).toBeLessThanOrEqual(4);
+  // でたらめに散らばった場合に、12以内にいる平均の数の、2倍までに収まる
+  let room = 0;
+  for (let x = -60; x < 60; x++) for (let z = -60; z < 60; z++) if (floorHeight(x, z) < speciesOf('shrimp').height[1]) room++;
+  const scattered = (eco.count('shrimp') * Math.PI * 12 ** 2) / room;
+  expect(crowd).toBeLessThanOrEqual(2 * scattered);
 }, 30_000);
 
 test('誰も来なければ、エビは斜面を滑り落ちず、暮らす場所に留まる', () => {

@@ -90,6 +90,8 @@ export class Game {
   /** 今の時刻（0〜1）。0 が真夜中 */
   time: number = CONFIG.day.start;
   energy: Energy = fullEnergy();
+  /** 時間がたっても腹が減らない。負荷などを調べるときに使う */
+  sated = false;
   /** 体長（cm）。見た目と動きの大きさは、これに少し遅れて追いつく */
   size: number = CONFIG.size.playerStart;
   catches = 0;
@@ -309,7 +311,7 @@ export class Game {
         spend: this.dashing ? CONFIG.swim.dashCostPerSecond : 0,
         // 噛みつきの合間は回復させず、連打すると息切れするようにする
         recovery: this.biteWait > 0 ? 0 : resting ? CONFIG.energy.hiddenRest : 1,
-        hunger: CONFIG.energy.hungerPerSecond / boost(this.lineage, 'belly'),
+        hunger: this.sated ? 0 : CONFIG.energy.hungerPerSecond / boost(this.lineage, 'belly'),
       });
       this.size = grow(this.size, GROWTH, this.energy.max, dt);
       if (!this.crowned && this.size >= PEAK_SIZE) {

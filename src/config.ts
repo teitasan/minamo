@@ -4,8 +4,8 @@ export const CONFIG = {
     width: 120,
     depth: 120,
     waterLevel: 30,
-    fogColor: 0x1f6f73,
-    fogDensity: 0.04,
+    fogColor: 0x25808a,
+    fogDensity: 0.025,
     /** 水から遠い陸の高さ */
     landHeight: 60,
   },
@@ -28,7 +28,7 @@ export const CONFIG = {
   /** 池と川をつなぐ水路。x の範囲、真ん中の z、曲がりの幅、縁までの幅の半分、水底の高さ、流れの速さ */
   channel: { from: 40, to: 118, z: 0, bend: 5, half: 14, floor: 18, flow: 2 },
   /** 流れの緩む所。水底と岩のそば、水草の中に残る流れの割合と、緩みが届く距離。carry は体が流れに乗る早さ */
-  current: { floorShelter: 0.35, floorReach: 4, rockShelter: 0.2, rockReach: 3, weedShelter: 0.15, carry: 4 },
+  current: { floorShelter: 0.35, floorReach: 4, rockShelter: 0.2, rockReach: 3, weedShelter: 0.15, pondDeep: 0.25, carry: 4 },
   size: {
     /** 相手よりこの倍率以上大きければ一口で食べられる */
     swallowRatio: 1.25,
@@ -259,8 +259,8 @@ export const CONFIG = {
     glintChance: 0.6,
     glintLead: 0.45,
     glintTime: 0.35,
-    /** 竿先の、岸からの張り出しと水面からの高さ */
-    tipReach: 50,
+    /** 竿先の、足元からの張り出しと水面からの高さ */
+    rodReach: 9,
     tipHeight: 14,
     /** 引き合いで、釣り人が引く秒数と緩める秒数 */
     reelTime: [2.6, 3.6],
@@ -333,6 +333,28 @@ export const CONFIG = {
   view: {
     /** 作り込んだ魚を、どの細かさで描くかの境目。体長 ÷ カメラからの距離で、0.06 が画面の高さの約5% */
     detail: { near: 0.06, mid: 0.018 },
+    /** 描く細かさの自動調整。保ちたい速さ、始めに描く画素の数、端末の細かさに対する下限 */
+    sharpness: { fps: 60, start: 3.4e6, least: 0.65 },
+    /**
+     * 遠くの草や小物の減らし方。whole までは全部を描き、そこから far までの間に、一つずつ背丈を縮めて消す。
+     * 水の中では、70 離れると 2割、100 離れると 1割も見えない
+     */
+    reach: {
+      ribbon: { whole: 72, far: 125 },
+      pondweed: { whole: 72, far: 125 },
+      hornwort: { whole: 66, far: 120 },
+      reed: { whole: 80, far: 135 },
+      lawn: { whole: 46, far: 100 },
+      /** 岸の草木は、水の上から見渡すと遠くまで見える */
+      grass: { whole: 100, far: 200 },
+      shrub: { whole: 140, far: 240 },
+      stones: { whole: 50, far: 95 },
+      grit: { whole: 32, far: 70 },
+      leaves: { whole: 40, far: 95 },
+      twigs: { whole: 46, far: 100 },
+      shells: { whole: 40, far: 85 },
+      creatures: { whole: 75, far: 105 },
+    },
   },
   /** 距離と高さは体長10cmのときの値 */
   camera: {

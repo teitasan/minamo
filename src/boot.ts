@@ -1,3 +1,4 @@
+import { CONFIG } from './config';
 import { load } from './core/storage';
 import { SPECIES } from './creatures/species';
 import { RECORDS_KEY } from './rules/records';
@@ -16,7 +17,7 @@ export const voyage = await loading.open({
     body: { label: '主人公を起こしている', weight: 1 },
     shapes: { label: '生き物の形をつくっている', weight: 4, steps: SPECIES.length },
     creatures: { label: '生き物が集まってくる', weight: 18, steps: SPECIES.length, counted: true, halting: true },
-    scenery: { label: '水面が近い', weight: 2, steps: 4 },
+    scenery: { label: '水面が近い', weight: 3, steps: 4 + Math.ceil(SPECIES.length / CONFIG.loading.crowd) },
   },
 });
 

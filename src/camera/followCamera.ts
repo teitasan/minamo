@@ -2,7 +2,7 @@ import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
 import type { Obstacles } from '../world/obstacles';
-import { cameraFloorHeight } from '../world/terrain';
+import { floorHeight } from '../world/terrain';
 
 const { damp, clamp } = MathUtils;
 const C = CONFIG.camera;
@@ -18,12 +18,14 @@ export interface CameraTarget {
 
 /** 後ろが塞がれているときに試す、上下に回り込む角度 */
 const LIFTS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2];
+/** 斜面を避けて見上げる角度を探す刻み（ラジアン） */
+const CLIMB = 0.12;
 /** これだけ離れられれば、ほかの角度は試さない */
 const ENOUGH_REACH = 0.8;
 
 /**
  * 魚の後ろにつくカメラ。向きはマウスで決まり、常に水平を保つ。獲物を狙っている間は、そちらへ向く。
- * 水面や水底で下がれないときは、縮める代わりに横へ滑らせて距離を保つ。
+ * 水面で上がれないときは横へ、岸や水底で下がれないときは斜面に沿って上へ回り、距離を保つ。
  * 後ろが岩や流木で塞がっているときは、上か下へ回り込む。
  */
 export class FollowCamera {
@@ -35,12 +37,15 @@ export class FollowCamera {
   private readonly look = new Vector3();
   private readonly goal = new Vector3();
   private readonly aim = new Vector3();
+  private readonly probe = new Vector3();
   /** カメラの距離の倍率。魚ほどは大きくせず、育つほど画面の中でも大きく見せる */
   private scale = 1;
   private arm = 0;
   private steerRate = 0;
   /** 上下に回り込んでいる角度。上が正 */
   private lift = 0;
+  /** 斜面を避けて上へ回っている角度 */
+  private climb = 0;
   private ceiling = waterLevel - C.surfaceGap;
 
   constructor(
@@ -76,6 +81,7 @@ export class FollowCamera {
     this.scale = target.scale ** C.distanceGrowth;
     this.arm = C.distance * this.scale;
     this.lift = 0;
+    this.climb = 0;
     this.ceiling = waterLevel - C.surfaceGap;
     this.update(1 / 60, target);
   }
@@ -114,24 +120,31 @@ export class FollowCamera {
       if (best >= ENOUGH_REACH) break;
     }
     this.lift = damp(this.lift, bestLift, 8, dt);
-    this.placeGoal(distance, this.lift);
+    // 斜面からはすぐ離れ、過ぎたらゆっくり戻る
+    this.climb = Math.max(damp(this.climb, 0, 3, dt), this.placeGoal(distance, this.lift));
+    this.placeGoal(distance, this.lift, this.climb);
 
     const full = goal.distanceTo(target.position);
     const free = full * this.obstacles.sweep(target.position, goal, C.radius);
     // 遮られたらすぐ寄せ、空いたらゆっくり離す
     this.arm = free < this.arm ? free : damp(this.arm, free, 5, dt);
-    const reach = full > 0 ? this.arm / full : 0;
+    let reach = full > 0 ? this.arm / full : 0;
     camera.position.lerpVectors(target.position, goal, reach);
+    for (let i = 0; i < 20 && !this.clearOf(camera.position, 0.6); i++) camera.position.lerpVectors(target.position, goal, (reach *= 0.9));
     const above = camera.position.y - waterLevel;
     if (Math.abs(above) < C.surfaceSkip) {
       camera.position.y = waterLevel + (above > 0 ? C.surfaceSkip : -C.surfaceSkip);
+      // 水面から突き出た倒木や岩に、ずらした先でめり込まないようにする
+      const { x, y, z } = camera.position;
+      const gap = this.obstacles.solidDistance(x, y, z) - C.radius;
+      if (gap < 0) camera.position.addScaledVector(this.obstacles.normal(camera.position, look).setY(0).normalize(), -gap);
     }
 
     // 回り込んだ分だけ視線を戻し、魚を画面に残す
-    directionOf(this.yaw, clamp(this.pitch - this.lift * 0.5, -C.maxPitch, C.maxPitch), look);
+    directionOf(this.yaw, clamp(this.pitch - (this.lift + this.climb) * 0.5, -C.maxPitch, C.maxPitch), look);
     // 寄った分だけ注視点も魚に近づけ、画面の中の魚の位置を変えない
     aim.copy(pivot).addScaledVector(look, C.lookAhead * this.scale);
-    aim.lerpVectors(target.position, aim, reach);
+    aim.lerpVectors(target.position, aim, Math.min(1, camera.position.distanceTo(target.position) / distance));
     camera.lookAt(aim);
 
     const fov = damp(camera.fov, target.dashing ? C.dashFov : C.fov, 5, dt);
@@ -141,19 +154,63 @@ export class FollowCamera {
     }
   }
 
-  /** 魚の後ろ distance の位置を、水面と水底の間に収めて goal に入れる */
-  private placeGoal(distance: number, lift: number): void {
+  /**
+   * 魚の後ろ distance の位置を、水面と水底の間に収めて goal に入れる。
+   * 斜面にめり込むときは、上へ回り込む。回り込んだ角度を返す
+   */
+  private placeGoal(distance: number, lift: number, climb = 0): number {
+    const lowest = clamp(lift - this.pitch, -C.maxPitch, C.maxPitch);
+    let blocked = lowest;
+    let elevation = Math.min(C.maxPitch, lowest + climb);
+    while (!this.reachGoal(distance, elevation)) {
+      if (elevation >= C.maxPitch) {
+        this.shortenGoal();
+        return elevation - lowest;
+      }
+      blocked = elevation;
+      elevation = Math.min(C.maxPitch, elevation + CLIMB);
+    }
+    if (blocked < elevation && elevation > lowest + climb) {
+      let free = elevation;
+      for (let i = 0; i < 5; i++) {
+        const middle = (blocked + free) / 2;
+        if (this.reachGoal(distance, middle)) free = middle;
+        else blocked = middle;
+      }
+      elevation = free;
+      this.reachGoal(distance, elevation);
+    }
+    return elevation - lowest;
+  }
+
+  /** elevation だけ見下ろす位置を goal に入れ、地面に遮られずに置けるかを返す */
+  private reachGoal(distance: number, elevation: number): boolean {
     const { pivot, goal } = this;
-    const elevation = clamp(lift - this.pitch, -C.maxPitch, C.maxPitch);
-    const height = pivot.y + Math.sin(elevation) * distance;
-    let back = Math.cos(elevation) * distance;
-    for (let i = 0; i < 2; i++) {
-      const x = pivot.x - Math.sin(this.yaw) * back;
-      const z = pivot.z - Math.cos(this.yaw) * back;
-      const y = Math.min(this.ceiling, Math.max(cameraFloorHeight(x, z) + C.floorGap, height));
-      const drop = clamp(y - pivot.y, -distance, distance);
-      goal.set(x, y, z);
-      back = Math.sqrt(distance * distance - drop * drop);
+    const y = Math.min(this.ceiling, pivot.y + Math.sin(elevation) * distance);
+    const drop = clamp(y - pivot.y, -distance, distance);
+    const back = Math.sqrt(distance * distance - drop * drop);
+    goal.set(pivot.x - Math.sin(this.yaw) * back, y, pivot.z - Math.cos(this.yaw) * back);
+    return this.clearAt(1) && this.clearAt(0.7) && this.clearAt(0.4);
+  }
+
+  /** 魚から goal まで、t だけ進んだ所が地面から離れているか */
+  private clearAt(t: number): boolean {
+    return this.clearOf(this.probe.lerpVectors(this.pivot, this.goal, t), t);
+  }
+
+  /** 地面から floorGap の share 倍より離れているか。急な斜面でも画面の端が地面を切らないよう、まわりの一番高い所から測る */
+  private clearOf({ x, y, z }: Vector3, share: number): boolean {
+    const e = C.radius;
+    const floor = Math.max(floorHeight(x + e, z), floorHeight(x - e, z), floorHeight(x, z + e), floorHeight(x, z - e));
+    return y > floor + C.floorGap * share;
+  }
+
+  /** 水面と斜面に挟まれて下がれないときは、置ける所まで魚に寄る */
+  private shortenGoal(): void {
+    const { pivot, goal } = this;
+    for (let i = 0; i < 24 && !(this.clearAt(1) && this.clearAt(0.6)); i++) {
+      goal.x += (pivot.x - goal.x) * 0.1;
+      goal.z += (pivot.z - goal.z) * 0.1;
     }
   }
 }

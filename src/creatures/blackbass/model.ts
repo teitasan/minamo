@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../config';
-import { reflectionAt, thinFilm, type WaterLight } from '../fish/light';
+import { castShade, reflectionAt, thinFilm, type WaterLight } from '../fish/light';
 import { createSurroundings } from '../fish/sky';
 import type { Stance } from '../shoal';
 import { createBodyGeometry, createFinGeometry } from './form';
@@ -48,6 +48,7 @@ export class BlackBass {
     this.fins = new THREE.InstancedMesh(own(parts.fins), createFinMaterial(surroundings, light), capacity);
     this.fins.instanceMatrix = this.body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.body.frustumCulled = this.fins.frustumCulled = false;
+    for (const mesh of [this.body, this.fins]) castShade(mesh, mesh.material);
     this.group.add(this.body, this.fins);
     this.dummy.rotation.order = 'YXZ';
     this.setVisibility(1, false);

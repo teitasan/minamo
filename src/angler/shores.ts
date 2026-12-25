@@ -4,11 +4,10 @@ import type { Area } from '../world/areas';
 import { floorHeight, riverCenter } from '../world/terrain';
 
 const { clamp } = MathUtils;
-const { width, waterLevel } = CONFIG.world;
+const { waterLevel } = CONFIG.world;
 const R = CONFIG.river;
-const REACH = CONFIG.angling.tipReach;
 /** 釣り人の立つ所から竿先まで */
-const ROD = width / 2 - 1 - REACH;
+const ROD = CONFIG.angling.rodReach;
 
 /** 立てる岸。足元と竿先の、水平な位置 */
 export interface Shore {
@@ -18,16 +17,17 @@ export interface Shore {
 
 type Between = (min: number, max: number) => number;
 
+/** 池の四方の岸。岸の線は入り組んでいるので、真ん中から外へ歩き、水から上がった所に立つ */
 function pondShores(x: number, z: number, between: Between): Shore[] {
   const along = (v: number) => clamp(v + between(-8, 8), -30, 30);
-  const foot = REACH + ROD;
-  const [east, west, south, north] = [along(z), along(z), along(x), along(x)];
-  return [
-    { tip: [REACH, east], foot: [foot, east] },
-    { tip: [-REACH, west], foot: [-foot, west] },
-    { tip: [south, REACH], foot: [south, foot] },
-    { tip: [north, -REACH], foot: [north, -foot] },
-  ];
+  return ([[1, 0, z], [-1, 0, z], [0, 1, x], [0, -1, x]] as const).flatMap(([east, south, at]) => {
+    const side = along(at);
+    const place = (out: number) => [east * out + Math.abs(south) * side, south * out + Math.abs(east) * side] as const;
+    for (let out = 36; out < 62; out += 0.5) {
+      if (floorHeight(...place(out)) >= waterLevel + 1) return [{ foot: place(out), tip: place(out - ROD) }];
+    }
+    return [];
+  });
 }
 
 /** 川幅は糸の長さに足りないので、上流か下流へ離れた岸に立つ */

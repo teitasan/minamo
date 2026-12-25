@@ -5,8 +5,10 @@ import { createAnglerView } from './angler/view';
 import { voyage } from './boot';
 import { FollowCamera } from './camera/followCamera';
 import { CONFIG } from './config';
+import { createFullscreen } from './core/fullscreen';
 import { createInput } from './core/input';
 import { createFixedLoop } from './core/loop';
+import { createSharpness } from './core/sharpness';
 import { load, save } from './core/storage';
 import { Gulp } from './creatures/blackbass/gulp';
 import { BlackBass, createBassParts } from './creatures/blackbass/model';
@@ -16,14 +18,17 @@ import { createStudio, type Portrait } from './creatures/portraits';
 import type { Shoal } from './creatures/shoal';
 import { SPECIES, type SpeciesId } from './creatures/species';
 import type { Creature } from './ecosystem/creature';
+import { createSight } from './ecosystem/sight';
 import { createEcosystemView, createShoal } from './ecosystem/view';
 import type { Kin } from './family/kin';
 import { describe, TRAIT_WORDS } from './family/words';
 import { Game, type GameEvents } from './game/game';
 import type { Pose, SwimIntent } from './player/swimmer';
 import { skyAt } from './rules/day';
+import { fullEnergy } from './rules/energy';
 import { FIRST } from './rules/lineage';
 import { addCatch, addLure, parseRecords, reach, reachGeneration, RECORDS_KEY, type Records } from './rules/records';
+import { createDebug } from './ui/debug';
 import { createDex } from './ui/dex';
 import { createHud, createScreens, type Frame, type KinLabel } from './ui/hud';
 import { batches } from './ui/loading/progress';
@@ -52,7 +57,7 @@ const scene = new THREE.Scene();
 const layout = createWorldLayout();
 const obstacles = createObstacles(layout);
 const cover = createCover(layout);
-const scenery = createScenery(scene, layout);
+const scenery = createScenery(renderer, scene, layout);
 const bass = await voyage.step('body', () => createBassParts(renderer));
 /** 水底の種から順に用意する。ローディング画面が浮かび上がるのに合わせるため */
 const cast = byDepth(SPECIES);
@@ -71,25 +76,28 @@ for (const crowd of batches(cast, CONFIG.loading.crowd)) {
 }
 const lurePortraits = await voyage.step('scenery', () => new Map(LURES.map(({ id }) => [id, studio.shoot(createLureBody(id))])));
 studio.close();
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const fish = new BlackBass(bass, scenery.light, 1);
 /** 同じ種の相手と、稚魚を守る親 */
 const kinfolk = new BlackBass(bass, scenery.light, CONFIG.family.mates + 1);
 const crumbs = createCrumbs();
 const gulp = new Gulp(scenery.light.glow);
 scene.add(fish.group, kinfolk.group, crumbs.points, gulp.points);
-const drawEcosystem = createEcosystemView(scene, shoals);
-const drawAngler = createAnglerView(scene);
 const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 250);
+const sight = createSight(camera, scenery.sunward);
+const drawEcosystem = createEcosystemView(scene, shoals, sight);
+const drawAngler = createAnglerView(scene);
 const follow = new FollowCamera(camera, obstacles);
 const hud = createHud();
 const minimap = createMinimap();
 
-let records: Records = parseRecords(load(RECORDS_KEY), SPECIES.map((s) => s.id));
+const readRecords = (): Records => parseRecords(load(RECORDS_KEY), SPECIES.map((s) => s.id));
+let records = readRecords();
+/** デバッグ表示を使った血筋か。腹が減らずに育った分は、記録に残さない */
+let testing = false;
 function remember(next: Records) {
   if (next === records) return;
   records = next;
-  save(RECORDS_KEY, JSON.stringify(records));
+  if (!testing) save(RECORDS_KEY, JSON.stringify(records));
 }
 
 const nearby = (at: THREE.Vector3) => at.distanceTo(game.player.pose.position) < CRUMB_RANGE;
@@ -142,7 +150,7 @@ const events: GameEvents = {
   parted: () => hud.say('親が離れていった'),
   died({ by, landed }) {
     // 何も食べていなければ、始めたときの大きさのままなので記録にしない
-    const best = game.catches > 0 && game.size > records.bestSize;
+    const best = !testing && game.catches > 0 && game.size > records.bestSize;
     if (best) remember(reach(records, game.size));
     if (by) crumbs.burst(game.player.pose.position, 40, game.player.scale * 3);
     const cause = landed ? '釣り上げられた' : by ? `${by.name}に捕食された` : '餓死した';
@@ -189,7 +197,12 @@ const target = () => ({
 
 /** 新しい体で泳ぎ始める */
 function begin(lineage = FIRST) {
+  if (lineage === FIRST && testing && !debug.on) {
+    testing = false;
+    records = readRecords();
+  }
   game = new Game(obstacles, cover, Math.random, events, lineage);
+  game.sated = debug.on;
   game.populate();
   deadTime = dawnTime = swimEffort = 0;
   motion = new BassMotion();
@@ -216,7 +229,14 @@ const input = createInput(renderer.domElement, {
   },
 });
 const dex = createDex(portraits, lurePortraits, () => records);
-const screens = createScreens({ start: () => input.lock(), dex: () => dex.open() });
+const screens = createScreens({ start: () => input.lock(), dex: () => dex.open(), fullscreen: () => void fullscreen.toggle() });
+const fullscreen = createFullscreen((full) => screens.fullscreen(full));
+if (fullscreen.possible) screens.offerFullscreen();
+
+const debug = createDebug(renderer, (on) => {
+  game.sated = on;
+  if (on && !game.death) game.energy = fullEnergy();
+});
 
 const readSteer = () => Number(input.held('KeyD')) - Number(input.held('KeyA'));
 
@@ -233,6 +253,7 @@ function readIntent(): SwimIntent {
 }
 
 const loop = createFixedLoop((dt) => {
+  testing ||= debug.on;
   scenery.update(dt, game.player.carried);
   const intent = readIntent();
   game.step(dt, intent);
@@ -311,7 +332,8 @@ function drawKin(dt: number) {
     its.update(dt, {
       yaw: kinPose.yaw, effort: swimEffort, scale: kin.body.scale, strikes: 0, striking: false, lunging: false, braking: false, dead: false,
     });
-    kinfolk.add({ ...kinPose, scale: kin.body.scale, swimPhase, swimEffort }, its);
+    const share = sight.presence(kinPose.position, kin.body.scale);
+    if (share > 0) kinfolk.add({ ...kinPose, scale: kin.body.scale * share, swimPhase, swimEffort }, its);
   }
   kinfolk.end();
 }
@@ -402,9 +424,11 @@ function drawSigns() {
   }
 }
 
+const sharpness = createSharpness(CONFIG.view.sharpness);
 function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(sharpness.fit(innerWidth * innerHeight, Math.min(devicePixelRatio, 2)));
   renderer.setSize(innerWidth, innerHeight);
 }
 addEventListener('resize', resize);
@@ -420,7 +444,7 @@ for (const opacity of [0.5, 1]) {
 function draw(now: number) {
   let drawn = 0;
   if (playing) {
-    const frame = loop(now);
+    const frame = debug.timed(() => loop(now));
     alpha = frame.alpha;
     drawn = frame.dt;
     game.player.interpolate(alpha, pose);
@@ -430,15 +454,17 @@ function draw(now: number) {
   } else {
     loop.skip(now);
   }
+  sight.refresh();
   drawPlayer(drawn);
   drawKin(drawn);
   const { lure } = game.angler;
   const eaten = swallow(drawn);
   const creatures = [...game.ecosystems.flatMap((e) => e.creatures), ...[lure, eaten].filter((c) => c !== null)];
   const carcasses = game.ecosystems.flatMap((e) => e.carcasses);
-  drawEcosystem(creatures, carcasses, camera.position, alpha, drawn);
+  drawEcosystem(creatures, carcasses, alpha, drawn);
   drawAngler(game.angler, pose, game.player.scale, camera, alpha, drawn);
   scenery.setSky(game.time, skyAt(game.time));
+  scenery.brush(pose.position, 0.9 + 1.1 * game.player.scale, game.player.velocity);
   scenery.setCamera(camera.position);
   hud.update(game.energy, game.size, game.hidden, drawn);
   renderer.render(scene, camera);
@@ -448,11 +474,28 @@ function draw(now: number) {
   minimap.update({ x, z, look: follow.yaw, heading: pose.yaw, scale: game.player.scale, time: game.time }, drawn);
 }
 
+// 影の描き方は、初めて影が映るときに組み立てられる。泳いでいる途中で止まらないよう、全種を少しずつ映しておく
+for (const crowd of batches(cast, CONFIG.loading.crowd)) {
+  await voyage.step('scenery', () => {
+    for (const { id } of crowd) shoals.get(id)!.rehearse(game.player.pose.position);
+    scenery.setCamera(game.player.pose.position);
+    renderer.render(scene, camera);
+  });
+}
+
 // 初めの1コマは描き終わるまで時間がかかるので、ローディング画面の後ろで済ませておく
 await voyage.step('scenery', () => {
   draw(performance.now());
   const gl = renderer.getContext();
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
 });
-renderer.setAnimationLoop(draw);
+let shown = performance.now();
+renderer.setAnimationLoop((now: number) => {
+  const ratio = sharpness.frame(now - shown);
+  shown = now;
+  if (ratio !== null) renderer.setPixelRatio(ratio);
+  debug.start(now);
+  draw(now);
+  debug.end(game.ecosystems.reduce((n, e) => n + e.creatures.length, 0));
+});
 await voyage.finish();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NOISE } from '../fish/glsl';
-import { LIT, patch, PLACE, REFLECT_ONLY, thinFilm, type WaterLight } from '../fish/light';
+import { LIT, patch, PLACE, REFLECT_ONLY, shadeFor, thinFilm, type WaterLight } from '../fish/light';
 import type { ShellPlan } from './plan';
 
 const ATTRIBUTES = /* glsl */ `
@@ -44,11 +44,12 @@ vec3 objectNormal = n;
 
 /** 殻の材質。魚の肌と同じ光（水面の網目、映り込み、夜の暗さ）を受ける。色と動きは種ごとの GLSL で決める */
 export function createShellMaterial({ key, motion, surface, glow, wet = [0.27, 0.2] }: Omit<ShellPlan, 'build' | 'look'>, surroundings: THREE.Texture, light: WaterLight): THREE.MeshPhysicalMaterial {
+  const head = `${ATTRIBUTES}\n${motion}`;
   const material = new THREE.MeshPhysicalMaterial({ envMap: surroundings, roughness: 1, metalness: 0, clearcoat: wet[0], clearcoatRoughness: wet[1], side: THREE.DoubleSide });
   thinFilm(material, false);
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime: light.time, uGlow: light.glow });
-    shader.vertexShader = `${ATTRIBUTES}\n${motion}\n${patch(shader.vertexShader, [
+    Object.assign(shader.uniforms, { uTime: light.time, uGlow: light.glow, uWeb: light.web });
+    shader.vertexShader = `${head}\n${patch(shader.vertexShader, [
       ['#include <beginnormal_vertex>', MOVE],
       ['#include <begin_vertex>', PLACE],
     ])}`;
@@ -96,5 +97,6 @@ export function createShellMaterial({ key, motion, surface, glow, wet = [0.27, 0
     ]);
   };
   material.customProgramCacheKey = () => `${key}-shell`;
+  material.userData.shade = shadeFor(`${key}-shell`, head, MOVE);
   return material;
 }

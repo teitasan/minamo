@@ -32,6 +32,10 @@ export function createStudio(renderer: THREE.WebGLRenderer): Studio {
   scene.fog = new THREE.FogExp2(0x14494d, 0);
   const sun = new THREE.DirectionalLight(0xffffff, 2.6);
   sun.position.set(2, 4, 1);
+  // 影を落とす光の数も揃える。撮る形は影を受けないので、絵は変わらない
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(16, 16);
+  sun.shadow.autoUpdate = false;
   scene.add(sun, new THREE.HemisphereLight(0xdff7f2, 0x5c7a68, 1.8));
   const camera = new THREE.OrthographicCamera(-0.68, 0.68, 0.34, -0.34, 0.1, 10);
   camera.position.set(3, 0.7, 0.5);

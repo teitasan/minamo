@@ -6,6 +6,7 @@ import { createCreature } from '../ecosystem/creature';
 import type { SwimIntent } from '../player/swimmer';
 import { seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
+import { fullEnergy } from '../rules/energy';
 import { Game, type GameEvents } from './game';
 
 const DT = 1 / 60;
@@ -177,6 +178,19 @@ test('水草に隠れていれば、見える距離の天敵にも襲われな�
   blind.yaw = Math.PI;
   covered.run(DT);
   expect(blind.mode).toBe('wander');
+});
+
+test('腹が減らないようにすると、時間がたっても飢えないが、噛まれれば減る', () => {
+  const { game, put, run } = setup();
+  game.sated = true;
+  run(180);
+  expect(game.death).toBeNull();
+  expect(game.energy).toEqual(fullEnergy());
+  // 3分の間に育っているので、それを襲う大きさにする
+  put('hunter', game.size * 2, 0, 5);
+  run(3);
+  expect(game.bites).toBeGreaterThan(0);
+  expect(game.energy.max).toBeLessThan(fullEnergy().max);
 });
 
 test('死因を伝え、死んだ後は操作も襲撃も受けない', () => {

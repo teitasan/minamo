@@ -1,6 +1,7 @@
 import { CONFIG } from '../config';
+import { pondFloor } from './pond/shape';
 
-const { width, depth, waterLevel, landHeight } = CONFIG.world;
+const { width, waterLevel, landHeight } = CONFIG.world;
 const R = CONFIG.river;
 const C = CONFIG.channel;
 
@@ -20,19 +21,58 @@ function slope(q: number, height: number): number {
 
 // ---- 池 ----
 
-/** 岸を除いた水底の起伏 */
-function bedHeight(x: number, z: number): number {
-  return Math.sin(x * 0.11) * Math.cos(z * 0.09) * 1.6 + Math.sin(x * 0.31 + z * 0.23) * 0.5 + 2;
+/** 池の地形を始めに計算しておく網目。描く網目と同じ間隔なので、見た目と当たり判定がずれない */
+export const POND_CELL = 0.625;
+const HALF = 62.5;
+const SIDE = Math.round((HALF * 2) / POND_CELL) + 1;
+
+/** 網目に置いた高さ。間はなめらかにつなぐ。外側は縁の高さのまま */
+class Relief {
+  readonly heights = new Float32Array(SIDE * SIDE);
+
+  constructor(height: (x: number, z: number, i: number, j: number) => number) {
+    for (let j = 0; j < SIDE; j++) {
+      for (let i = 0; i < SIDE; i++) this.heights[j * SIDE + i] = height(i * POND_CELL - HALF, j * POND_CELL - HALF, i, j);
+    }
+  }
+
+  at(x: number, z: number): number {
+    const u = Math.min(SIDE - 1.001, Math.max(0, (x + HALF) / POND_CELL));
+    const v = Math.min(SIDE - 1.001, Math.max(0, (z + HALF) / POND_CELL));
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [fu, fv] = [u - i, v - j];
+    const h = this.heights;
+    const at = j * SIDE + i;
+    const near = h[at]! + (h[at + 1]! - h[at]!) * fu;
+    return near + (h[at + SIDE]! + (h[at + SIDE + 1]! - h[at + SIDE]!) * fu - near) * fv;
+  }
 }
 
-/** 縁に向かって立ち上がる岸の高さ。四隅は丸くつながる。 */
-function bankHeight(x: number, z: number): number {
-  const ex = Math.abs(x) / (width / 2);
-  const ez = Math.abs(z) / (depth / 2);
-  // 中央の広い範囲には岸がない。呼ばれる回数が多いので先に抜ける
-  if (ex < 0.52 && ez < 0.52) return 0;
-  const edge = (ex ** 5 + ez ** 5) ** 0.2;
-  return slope((edge - 0.6) / 0.4, waterLevel + 4);
+/** これより急な所は、崩れ落ちたことにして均す。当たり判定は、これより急な斜面がないものとして速く済ませている */
+const STEEPEST = 2.9;
+
+const pond = new Relief((x, z) => Math.min(landHeight, pondFloor(x, z)));
+settle(pond.heights);
+
+/** 急すぎる所を、低い方に合わせて削る */
+function settle(h: Float32Array): void {
+  const [side, corner] = [STEEPEST * POND_CELL, STEEPEST * POND_CELL * Math.SQRT2];
+  for (let pass = 0; pass < 2; pass++) {
+    for (const way of [1, -1]) {
+      for (let n = 0; n < h.length; n++) {
+        const at = way > 0 ? n : h.length - 1 - n;
+        const i = at % SIDE;
+        const [back, line] = [i > 0 && i < SIDE - 1, at - way * SIDE];
+        let top = h[at]!;
+        if (i - way >= 0 && i - way < SIDE) top = Math.min(top, h[at - way]! + side);
+        if (line >= 0 && line < h.length) {
+          top = Math.min(top, h[line]! + side);
+          if (back) top = Math.min(top, h[line - 1]! + corner, h[line + 1]! + corner);
+        }
+        h[at] = top;
+      }
+    }
+  }
 }
 
 // ---- 川 ----
@@ -72,9 +112,9 @@ const channelBank = (x: number, z: number) => slope((channelEdge(x, z) - 0.3) / 
 
 /** 水底の高さ。いくつかの水域が重なる所では、一番深い水域の形になる */
 export function floorHeight(x: number, z: number): number {
-  if (x < C.from) return Math.min(landHeight, bedHeight(x, z) + bankHeight(x, z));
+  if (x < C.from) return pond.at(x, z);
   let floor: number = landHeight;
-  if (x < 74) floor = Math.min(floor, bedHeight(x, z) + bankHeight(x, z));
+  if (x < 74) floor = Math.min(floor, pond.at(x, z));
   if (x < C.to) floor = Math.min(floor, channelBed(x, z) + channelBank(x, z));
   if (x > 84) floor = Math.min(floor, riverBed(x, z) + riverBank(x, z));
   return floor;
@@ -91,24 +131,4 @@ export function leanOnFloor(x: number, z: number, yaw: number, reach: number): r
   const pitch = Math.atan(ahead);
   // 頭を上げた後に、体の軸の周りで傾ける
   return [pitch, Math.atan(beside * Math.cos(pitch)), Math.hypot(1, ahead, beside)];
-}
-
-/** カメラが岸の斜面に入るのを許し始める高さ */
-const BANK_FOR_CAMERA = 8;
-
-/**
- * カメラから見た水底の高さ。急な岸の中には入ってよい。
- * 斜面は裏側から描かれないため、岸を背にしても魚との間が遮られず、距離を保てる。
- */
-export function cameraFloorHeight(x: number, z: number): number {
-  const sunk = (bed: number, bank: number) => bed + Math.min(BANK_FOR_CAMERA, bank);
-  if (x < C.from) return sunk(bedHeight(x, z), bankHeight(x, z));
-  const floor = floorHeight(x, z);
-  let lowest = floor;
-  if (x < 74) lowest = Math.min(lowest, Math.max(sunk(bedHeight(x, z), bankHeight(x, z)), floor - 26));
-  if (x > 84) lowest = Math.min(lowest, Math.max(sunk(riverBed(x, z), riverBank(x, z)), floor - 26));
-  // 水路の中では、池や川の深さまで潜り込ませない
-  const inside = x < C.to ? Math.min(1, Math.max(0, (1.25 - channelEdge(x, z)) / 0.4)) : 0;
-  const along = Math.min(1, Math.max(0, (x - 44) / 10), Math.max(0, (C.to - x) / 10));
-  return lowest + (floor - lowest) * inside * along;
 }

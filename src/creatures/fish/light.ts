@@ -10,6 +10,8 @@ export interface WaterLight {
   readonly time: { value: number };
   /** 時刻による明るさ */
   readonly glow: { value: number };
+  /** 水面で集まった光の網目の絵 */
+  readonly web: { value: THREE.Texture };
 }
 
 /** 背骨に沿って曲げる。aMove は（位相, 強さ, 曲がり, 自由）。more は、ほかの曲げ方を足す式で、t は鼻先からの位置 */
@@ -41,6 +43,24 @@ vec3 transformed = p;
   vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
 #endif
 `;
+
+/** 影の絵に使う材質。体を動かす頂点の式（head と move）は、見た目の材質と同じものを渡す */
+export function shadeFor(key: string, head: string, move: string): THREE.MeshDepthMaterial {
+  const shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+  shade.onBeforeCompile = (shader) => {
+    shader.vertexShader = `${head}\n${patch(shader.vertexShader, [['#include <begin_vertex>', `${move}\n${PLACE}`]])}`;
+  };
+  shade.customProgramCacheKey = () => `${key}-shade`;
+  return shade;
+}
+
+/** 体の動きに合わせて動く影を、水底に落とすようにする */
+export function castShade(mesh: THREE.Mesh, material: THREE.Material): void {
+  const { shade } = material.userData as { shade?: THREE.MeshDepthMaterial };
+  if (!shade) return;
+  mesh.customDepthMaterial = shade;
+  mesh.castShadow = true;
+}
 
 export const LIT = /* glsl */ `
 uniform float uTime;
