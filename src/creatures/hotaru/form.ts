@@ -194,11 +194,13 @@ function addSide(mold: Mold, detail: Detail): void {
 
 /** 光る節の真ん中。にじみは、ここを中心に、いつもカメラの方を向く板で描く */
 export const LAMP = spot(0, -0.066, 0.85);
+/** にじみの板を畳んでおく倍率。広げるのは光を描くときだけ（skin.ts）。広げたままだと、図鑑の影絵に四角い板が写る */
+export const FOLD = 0.01;
 
 function addHalo(mold: Mold, [radius, core]: Detail['halo']): void {
   const tint = new Color(core, 0, 0);
   addPatch(mold, {
-    at: (u, v) => LAMP.clone().add(new Vector3((2 * u - 1) * radius, (2 * v - 1) * radius, 0)),
+    at: (u, v) => LAMP.clone().add(new Vector3(2 * u - 1, 2 * v - 1, 0).multiplyScalar(radius * FOLD)),
     columns: 2, rows: 1, rig: () => [PIECE.halo, 0, 0, 0], base: LAMP, tint: () => tint,
   });
 }

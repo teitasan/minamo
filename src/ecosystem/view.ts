@@ -6,7 +6,7 @@ import { biteAt, CALM, habitOf, nibbleAt, peckAt, scrapeAt, swallowAt, type Bite
 import type { WaterLight } from '../creatures/fish/light';
 import { PLANS } from '../creatures/plans';
 import { Shoal, type Gape, type Stance } from '../creatures/shoal';
-import { SPECIES, type Species, type SpeciesId } from '../creatures/species';
+import type { Species, SpeciesId } from '../creatures/species';
 import { AREAS, stockOf } from '../world/areas';
 import { floorHeight, leanOnFloor } from '../world/terrain';
 import { footing, type Creature } from './creature';
@@ -26,10 +26,9 @@ function capacityOf(species: Species): number {
   return Math.ceil(most * 1.5) + 8;
 }
 
-/** 種ごとの描き手。図鑑の絵にも使う */
-export function createShoals(renderer: WebGLRenderer, surroundings: Texture, light: WaterLight): ReadonlyMap<SpeciesId, Shoal> {
-  return new Map(SPECIES.map((species) => [species.id, new Shoal(renderer, PLANS[species.id], surroundings, light, capacityOf(species))]));
-}
+/** 種の描き手。図鑑の絵にも使う */
+export const createShoal = (renderer: WebGLRenderer, species: Species, surroundings: Texture, light: WaterLight): Shoal =>
+  new Shoal(renderer, PLANS[species.id], surroundings, light, capacityOf(species));
 
 /** 生き物と死骸を、種ごとにまとめて描く */
 export function createEcosystemView(

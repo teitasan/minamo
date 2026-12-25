@@ -16,6 +16,9 @@ export interface Records {
   readonly lures: Partial<Record<SpeciesId, number>>;
 }
 
+/** 記録をしまう名前 */
+export const RECORDS_KEY = 'minamo.records';
+
 export const emptyRecords = (): Records => ({ eaten: {}, bestSize: 0, bestGeneration: 0, lures: {} });
 
 export function addCatch(records: Records, id: SpeciesId, preySize: number): Records {

@@ -17,10 +17,19 @@ const SHARPNESS = 2;
 /** 枠に収まる、形の高さ（体長に対する割合） */
 const TALLEST = 0.54;
 
-/** 図鑑に使う絵。ゲームと同じ形から、開始時に一度だけ描く */
-export function drawPortraits<K>(renderer: THREE.WebGLRenderer, shapes: readonly (readonly [K, THREE.BufferGeometry | THREE.Object3D, View?])[]): Map<K, Portrait> {
+/** 図鑑に使う絵を撮る場所。ゲームと同じ形から、開始時に一度だけ撮る */
+export interface Studio {
+  /** シェーダーを用意する。待つ間も、画面は動かせる */
+  warm(shape: THREE.Object3D): Promise<unknown>;
+  shoot(shape: THREE.BufferGeometry | THREE.Object3D, view?: View): Portrait;
+  close(): void;
+}
+
+export function createStudio(renderer: THREE.WebGLRenderer): Studio {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x14494d);
+  // 濃さ 0 の霧は見た目を変えない。光の数と霧の種類をゲームの景色と揃え、同じシェーダーを使い回すために置く。違うと、全種を2度作ることになる
+  scene.fog = new THREE.FogExp2(0x14494d, 0);
   const sun = new THREE.DirectionalLight(0xffffff, 2.6);
   sun.position.set(2, 4, 1);
   scene.add(sun, new THREE.HemisphereLight(0xdff7f2, 0x5c7a68, 1.8));
@@ -37,23 +46,27 @@ export function drawPortraits<K>(renderer: THREE.WebGLRenderer, shapes: readonly
     renderer.render(scene, camera);
     return renderer.domElement.toDataURL();
   };
-
-  const portraits = new Map<K, Portrait>();
   const frame = new THREE.Group();
   scene.add(frame);
-  for (const [id, shape, [turn, tilt, size, shift = 0] = SIDE] of shapes) {
-    const model = shape instanceof THREE.BufferGeometry ? new THREE.Mesh(shape, lit) : shape;
-    // 針の付いたルアーなど、縦に長い形も枠に収める
-    const { min, max } = new THREE.Box3().setFromObject(model);
-    frame.scale.setScalar(size * Math.min(1, TALLEST / (max.y - min.y)));
-    frame.position.set(0, (-(max.y + min.y) / 2) * frame.scale.y, shift);
-    frame.rotation.set(0, turn, -tilt, 'ZYX');
-    frame.add(model);
-    portraits.set(id, { color: draw(null), shadow: draw(dark) });
-    frame.remove(model);
-    if (shape instanceof THREE.BufferGeometry) shape.dispose();
-  }
-  lit.dispose();
-  dark.dispose();
-  return portraits;
+
+  return {
+    warm: (shape) => renderer.compileAsync(shape, camera, scene),
+    shoot(shape, [turn, tilt, size, shift = 0] = SIDE) {
+      const model = shape instanceof THREE.BufferGeometry ? new THREE.Mesh(shape, lit) : shape;
+      // 針の付いたルアーなど、縦に長い形も枠に収める
+      const { min, max } = new THREE.Box3().setFromObject(model);
+      frame.scale.setScalar(size * Math.min(1, TALLEST / (max.y - min.y)));
+      frame.position.set(0, (-(max.y + min.y) / 2) * frame.scale.y, shift);
+      frame.rotation.set(0, turn, -tilt, 'ZYX');
+      frame.add(model);
+      const portrait = { color: draw(null), shadow: draw(dark) };
+      frame.remove(model);
+      if (shape instanceof THREE.BufferGeometry) shape.dispose();
+      return portrait;
+    },
+    close() {
+      lit.dispose();
+      dark.dispose();
+    },
+  };
 }

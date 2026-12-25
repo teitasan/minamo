@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>minamo</title>
     <link rel="stylesheet" href="/src/ui/style.css" />
+    <link rel="stylesheet" href="/src/ui/loading/loading.css" />
   </head>
   <body data-screen="start">
+    <div id="loading"></div>
     <div id="weeds" class="veil"></div>
     <div id="danger" class="veil"></div>
     <div id="flash" class="veil"></div>
@@ -64,6 +66,6 @@
       <h3>奪ったルアー</h3>
       <ul id="dex-lures"></ul>
     </dialog>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

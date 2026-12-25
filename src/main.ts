@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createLureBody } from './angler/bodies';
 import { LURES } from './angler/lures';
 import { createAnglerView } from './angler/view';
+import { voyage } from './boot';
 import { FollowCamera } from './camera/followCamera';
 import { CONFIG } from './config';
 import { createInput } from './core/input';
@@ -11,19 +12,22 @@ import { Gulp } from './creatures/blackbass/gulp';
 import { BlackBass, createBassParts } from './creatures/blackbass/model';
 import { BassMotion } from './creatures/blackbass/motion';
 import { VIEWS } from './creatures/plans';
-import { drawPortraits } from './creatures/portraits';
-import { SPECIES } from './creatures/species';
+import { createStudio, type Portrait } from './creatures/portraits';
+import type { Shoal } from './creatures/shoal';
+import { SPECIES, type SpeciesId } from './creatures/species';
 import type { Creature } from './ecosystem/creature';
-import { createEcosystemView, createShoals } from './ecosystem/view';
+import { createEcosystemView, createShoal } from './ecosystem/view';
 import type { Kin } from './family/kin';
 import { describe, TRAIT_WORDS } from './family/words';
 import { Game, type GameEvents } from './game/game';
 import type { Pose, SwimIntent } from './player/swimmer';
 import { skyAt } from './rules/day';
 import { FIRST } from './rules/lineage';
-import { addCatch, addLure, parseRecords, reach, reachGeneration, type Records } from './rules/records';
+import { addCatch, addLure, parseRecords, reach, reachGeneration, RECORDS_KEY, type Records } from './rules/records';
 import { createDex } from './ui/dex';
 import { createHud, createScreens, type Frame, type KinLabel } from './ui/hud';
+import { batches } from './ui/loading/progress';
+import { byDepth } from './ui/loading/screen';
 import { createMinimap } from './ui/minimap';
 import { createCover } from './world/cover';
 import { createCrumbs } from './world/crumbs';
@@ -31,7 +35,6 @@ import { createWorldLayout } from './world/layout';
 import { createObstacles } from './world/obstacles';
 import { createScenery } from './world/scenery';
 
-const RECORDS_KEY = 'minamo.records';
 /** 水面の波紋を出す範囲。遠くの波紋は見えないので、近くの分だけを使う */
 const RIPPLE_RANGE = 32;
 /** 食べかすや砂煙を出す範囲。よその水域のものは見えない */
@@ -41,6 +44,7 @@ const DEATH_PAUSE = 1.8;
 /** 子を残してから、次の世代が始まるまでの秒数 */
 const DAWN_PAUSE = 3.2;
 
+await voyage.step('code', () => undefined);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 document.body.prepend(renderer.domElement);
 
@@ -49,10 +53,24 @@ const layout = createWorldLayout();
 const obstacles = createObstacles(layout);
 const cover = createCover(layout);
 const scenery = createScenery(scene, layout);
-const bass = createBassParts(renderer);
-const shoals = createShoals(renderer, bass.surroundings, scenery.light);
-const portraits = drawPortraits(renderer, SPECIES.map(({ id }) => [id, shoals.get(id)!.portrait(), VIEWS[id]] as const));
-const lurePortraits = drawPortraits(renderer, LURES.map(({ id }) => [id, createLureBody(id)] as const));
+const bass = await voyage.step('body', () => createBassParts(renderer));
+/** 水底の種から順に用意する。ローディング画面が浮かび上がるのに合わせるため */
+const cast = byDepth(SPECIES);
+const shoals = new Map<SpeciesId, Shoal>();
+for (const species of cast) shoals.set(species.id, await voyage.step('shapes', () => createShoal(renderer, species, bass.surroundings, scenery.light)));
+const studio = createStudio(renderer);
+const portraits = new Map<SpeciesId, Portrait>();
+for (const crowd of batches(cast, CONFIG.loading.crowd)) {
+  // シェーダーを作る間は画面が動く。止まるのは初めて描く瞬間だけなので、生き物が現れるのに重ねて目立たなくする
+  await Promise.all(crowd.map(({ id }) => studio.warm(shoals.get(id)!.portrait())));
+  for (const species of crowd) {
+    const { id } = species;
+    portraits.set(id, await voyage.step('creatures', () => studio.shoot(shoals.get(id)!.portrait(), VIEWS[id])));
+    voyage.wake(species);
+  }
+}
+const lurePortraits = await voyage.step('scenery', () => new Map(LURES.map(({ id }) => [id, studio.shoot(createLureBody(id))])));
+studio.close();
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const fish = new BlackBass(bass, scenery.light, 1);
 /** 同じ種の相手と、稚魚を守る親 */
@@ -396,10 +414,10 @@ screens.show('start');
 // 透かすときの描き方も先に用意し、初めて噛まれた瞬間に画面が止まらないようにする
 for (const opacity of [0.5, 1]) {
   fish.setVisibility(opacity, false);
-  renderer.compile(scene, camera);
+  await voyage.step('scenery', () => renderer.compileAsync(scene, camera));
 }
 
-renderer.setAnimationLoop((now) => {
+function draw(now: number) {
   let drawn = 0;
   if (playing) {
     const frame = loop(now);
@@ -428,4 +446,13 @@ renderer.setAnimationLoop((now) => {
   drawSigns();
   const { x, z } = pose.position;
   minimap.update({ x, z, look: follow.yaw, heading: pose.yaw, scale: game.player.scale, time: game.time }, drawn);
+}
+
+// 初めの1コマは描き終わるまで時間がかかるので、ローディング画面の後ろで済ませておく
+await voyage.step('scenery', () => {
+  draw(performance.now());
+  const gl = renderer.getContext();
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
 });
+renderer.setAnimationLoop(draw);
+await voyage.finish();

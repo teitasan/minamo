@@ -2,7 +2,7 @@ import { CONFIG } from '../../config';
 import { num, rgb } from '../fish/glsl';
 import { limbMotion } from '../kagero/form';
 import type { ShellPlan } from '../shell/plan';
-import { BEADS, build, EYE, LAMP, LEGS, PIECE, RINGS } from './form';
+import { BEADS, build, EYE, FOLD, LAMP, LEGS, PIECE, RINGS } from './form';
 
 /** ゲンジボタルの色と動きと光。装いは、腹の2節が光る雄。装わなければ、1節だけ光る雌 */
 
@@ -38,7 +38,7 @@ void pose(inout vec3 p, inout vec3 n, vec4 rig, vec3 base, vec3 move, vec2 look,
     #else
       mat3 view = mat3(viewMatrix * modelMatrix);
     #endif
-    vec2 off = position.xy - base.xy;
+    vec2 off = (position.xy - base.xy) / ${num(FOLD)};
     // 腹にめり込まないよう、少し手前へ出す
     p = base + normalize(vec3(view[0].z, view[1].z, view[2].z)) * 0.05 + normalize(vec3(view[0].x, view[1].x, view[2].x)) * off.x + normalize(vec3(view[0].y, view[1].y, view[2].y)) * off.y;
     n = normalize(vec3(view[0].z, view[1].z, view[2].z));
