@@ -6,7 +6,7 @@ PS2『うお 7つの水と伝説のヌシ』の精神的後継作を目指す、
 1. `docs/design.md`：決定事項。仕様書と食い違う場合はこちらを優先
 2. `docs/spec-reference.md`：ユーザーの元の仕様書。参照用で、書き換えない
 3. `docs/research-uo.md`：原作の調査結果と出典
-4. `docs/fish-modeling.md`：魚の見た目を作る手順。新しい魚種を作るときに読む
+4. `docs/fish-modeling.md`：生き物を1種作り、ゲームに入れるまでの手順。新しい種を作るとき（魚以外も）に読む
 
 ## コマンド
 - `npm run dev`：開発サーバー

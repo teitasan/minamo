@@ -9,7 +9,7 @@ import { FRAME, pack, pathOf, type Line } from './ui/loading/outline';
 
 /**
  * ローディング画面の影絵を、ゲームの形から写し取る画面。開発サーバーの /silhouettes.html だけで使い、公開版には入れない。
- * 種を足したり形を変えたりしたら、ここに出る文を src/ui/loading/silhouettes.ts へ丸ごと写す。
+ * 種を足したり形を変えたりしたら、ここに出る文のうち、その種の1行を src/ui/loading/silhouettes.ts へ写す。やり方は docs/fish-modeling.md の手順 9 にある。
  */
 
 const { width, height } = FRAME;
@@ -138,7 +138,7 @@ for (const [id, { color, shadow }] of portraits) {
 }
 const source = `import type { SpeciesId } from '../../creatures/species';
 
-/** ゲームの形から写し取った影絵。手で書き換えず、開発サーバーの /silhouettes.html で作り直す。読み方は outline.ts */
+/** ゲームの形から写し取った影絵。手で描き直さず、開発サーバーの /silhouettes.html に出る文から、その種の1行を写す。読み方は outline.ts */
 export const SILHOUETTES: Readonly<Record<SpeciesId | 'player', string>> = {
 ${entries.join('\n')}
 };
