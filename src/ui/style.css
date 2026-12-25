@@ -1,7 +1,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1f6f73; }
 body { font-family: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; color: #f2fbf8; user-select: none; }
 canvas { position: fixed; inset: 0; display: block; }
-#map { inset: auto 28px 26px auto; z-index: 1; width: clamp(120px, 20vmin, 180px); aspect-ratio: 1; border-radius: 50%; opacity: 0.88; box-shadow: 0 0 0 2px #f2fbf8b3, 0 2px 14px #08282b99; pointer-events: none; }
+#map { inset: auto 20px 18px auto; z-index: 1; width: clamp(145px, 24vmin, 217px); aspect-ratio: 1; opacity: 0.9; pointer-events: none; }
 
 #hud { position: fixed; z-index: 1; left: 28px; bottom: 26px; pointer-events: none; text-shadow: 0 1px 4px #0b3436aa; }
 #family { margin-bottom: 4px; font-size: 14px; color: #cfeee5; }

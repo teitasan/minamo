@@ -1,5 +1,6 @@
 import { CONFIG } from '../config';
 import { BOUNDS, floorHeight } from '../world/terrain';
+import { createDayRing } from './dayRing';
 import { onMap } from './mapView';
 
 const M = CONFIG.minimap;
@@ -18,6 +19,8 @@ export interface MapView {
   /** 魚の向き */
   readonly heading: number;
   readonly scale: number;
+  /** 時刻（0〜1。0 が真夜中） */
+  readonly time: number;
 }
 
 /** 深さ（0〜1）の色を out に入れる */
@@ -54,11 +57,12 @@ function drawPicture(): HTMLCanvasElement {
   return picture;
 }
 
-/** 右下の円い地図。見ている向きが上になるように回す */
+/** 右下の円い地図。見ている向きが上になるように回す。まわりの輪は一日の時刻で、回さない */
 export function createMinimap() {
   const canvas = document.querySelector<HTMLCanvasElement>('#map')!;
   const c = canvas.getContext('2d')!;
   const picture = drawPicture();
+  const drawRing = createDayRing(c);
   /** 仲間が跳ねた場所と、消えるまでの秒数 */
   let pings: { x: number; z: number; left: number }[] = [];
 
@@ -69,18 +73,24 @@ export function createMinimap() {
     clear() {
       pings = [];
     },
-    update({ x, z, look, heading, scale }: MapView, dt: number) {
+    update({ x, z, look, heading, scale, time }: MapView, dt: number) {
       const pixels = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
       if (pixels === 0) return;
       if (canvas.width !== pixels) canvas.width = canvas.height = pixels;
-      const half = pixels / 2;
+      const middle = pixels / 2;
+      /** 地図の半径。外側に輪が付く */
+      const half = middle * M.inside;
       const range = M.range * scale ** M.rangeGrowth;
       const unit = half / range;
 
-      c.setTransform(1, 0, 0, 1, half, half);
-      c.fillStyle = `rgb(${LAND.join()})`;
-      c.fillRect(-half, -half, pixels, pixels);
+      c.setTransform(1, 0, 0, 1, middle, middle);
+      c.clearRect(-middle, -middle, pixels, pixels);
       c.save();
+      c.beginPath();
+      c.arc(0, 0, half, 0, Math.PI * 2);
+      c.clip();
+      c.fillStyle = `rgb(${LAND.join()})`;
+      c.fillRect(-half, -half, half * 2, half * 2);
       c.rotate(look);
       c.scale(unit / M.detail, unit / M.detail);
       c.drawImage(picture, -pictureX(x), -pictureY(z));
@@ -103,6 +113,7 @@ export function createMinimap() {
       }
       pings = pings.filter((p) => p.left > 0);
       c.globalAlpha = 1;
+      drawRing(time, middle * M.ring.radius, middle * M.ring.width);
 
       // 自分。魚の向いている方へ尖らせる
       c.rotate(look - heading);

@@ -426,5 +426,5 @@ renderer.setAnimationLoop((now) => {
   if (!playing) return;
   drawSigns();
   const { x, z } = pose.position;
-  minimap.update({ x, z, look: follow.yaw, heading: pose.yaw, scale: game.player.scale }, drawn);
+  minimap.update({ x, z, look: follow.yaw, heading: pose.yaw, scale: game.player.scale, time: game.time }, drawn);
 });
