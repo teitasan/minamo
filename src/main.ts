@@ -1,53 +1,68 @@
 import * as THREE from 'three';
+import { createLureBody } from './angler/bodies';
+import { LURES } from './angler/lures';
 import { createAnglerView } from './angler/view';
 import { FollowCamera } from './camera/followCamera';
 import { CONFIG } from './config';
 import { createInput } from './core/input';
 import { createFixedLoop } from './core/loop';
 import { load, save } from './core/storage';
+import { BlackBass, createBassParts } from './creatures/blackbass/model';
+import { BassMotion } from './creatures/blackbass/motion';
 import { createBody } from './creatures/bodies';
 import { drawPortraits } from './creatures/portraits';
 import { SPECIES } from './creatures/species';
-import { Swarm } from './creatures/swarm';
 import type { Creature } from './ecosystem/creature';
 import { createEcosystemView } from './ecosystem/view';
+import type { Kin } from './family/kin';
+import { describe, TRAIT_WORDS } from './family/words';
 import { Game, type GameEvents } from './game/game';
 import type { Pose, SwimIntent } from './player/swimmer';
-import { biteChance } from './rules/bite';
 import { skyAt } from './rules/day';
-import { addCatch, addLure, parseRecords, reach, type Records } from './rules/records';
+import { FIRST } from './rules/lineage';
+import { addCatch, addLure, parseRecords, reach, reachGeneration, type Records } from './rules/records';
 import { createDex } from './ui/dex';
-import { createHud, createScreens, type Frame } from './ui/hud';
+import { createHud, createScreens, type Frame, type KinLabel } from './ui/hud';
+import { createMinimap } from './ui/minimap';
 import { createCover } from './world/cover';
 import { createCrumbs } from './world/crumbs';
-import { createLayout } from './world/layout';
+import { createWorldLayout } from './world/layout';
 import { createObstacles } from './world/obstacles';
 import { createScenery } from './world/scenery';
 
 const RECORDS_KEY = 'minamo.records';
 /** 水面の波紋を出す範囲。遠くの波紋は見えないので、近くの分だけを使う */
 const RIPPLE_RANGE = 32;
+/** 食べかすや砂煙を出す範囲。よその水域のものは見えない */
+const CRUMB_RANGE = 70;
 /** 力尽きてから結果を出すまでの秒数 */
 const DEATH_PAUSE = 1.8;
+/** 子を残してから、次の世代が始まるまでの秒数 */
+const DAWN_PAUSE = 3.2;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-const portraits = drawPortraits(renderer);
+const portraits = drawPortraits(renderer, SPECIES.map(({ id }) => [id, createBody(id)] as const));
+const lurePortraits = drawPortraits(renderer, LURES.map(({ id }) => [id, createLureBody(id)] as const));
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const layout = createLayout(7);
+const layout = createWorldLayout();
 const obstacles = createObstacles(layout);
 const cover = createCover(layout);
 const scenery = createScenery(scene, layout);
-const fish = new Swarm(createBody('player'), 1, 1);
+const bass = createBassParts(renderer);
+const fish = new BlackBass(bass, scenery.light, 1);
+/** 同じ種の相手と、稚魚を守る親 */
+const kinfolk = new BlackBass(bass, scenery.light, CONFIG.family.mates + 1);
 const crumbs = createCrumbs();
-scene.add(fish.mesh, crumbs.points);
+scene.add(fish.group, kinfolk.group, crumbs.points);
 const drawEcosystem = createEcosystemView(scene);
 const drawAngler = createAnglerView(scene);
 const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 250);
 const follow = new FollowCamera(camera, obstacles);
 const hud = createHud();
+const minimap = createMinimap();
 
 let records: Records = parseRecords(load(RECORDS_KEY), SPECIES.map((s) => s.id));
 function remember(next: Records) {
@@ -55,6 +70,8 @@ function remember(next: Records) {
   records = next;
   save(RECORDS_KEY, JSON.stringify(records));
 }
+
+const nearby = (at: THREE.Vector3) => at.distanceTo(game.player.pose.position) < CRUMB_RANGE;
 
 const events: GameEvents = {
   ate(prey) {
@@ -66,7 +83,8 @@ const events: GameEvents = {
   },
   escaped(prey) {
     crumbs.burst(prey.position, 5, prey.scale);
-    hud.say('逃げられた');
+    if (prey.angry) hud.say(`${prey.species.name}を怒らせた`, 'bad');
+    else hud.say(game.chanceOf(prey) > 0 ? '逃げられた' : `${prey.species.name}に傷を負わせた`);
   },
   bitten(by) {
     crumbs.burst(game.player.pose.position, 12, game.player.scale * 2);
@@ -74,9 +92,9 @@ const events: GameEvents = {
     hud.say(`${by.species.name}に噛まれた`, 'bad');
   },
   evaded: () => hud.say('振り切った', 'good'),
-  hooked() {
+  hooked({ name }) {
     hud.hurt();
-    hud.say('ルアーだ！　針に掛かった', 'bad');
+    hud.say(`${name}だ！　針に掛かった`, 'bad');
   },
   freed({ id, name }) {
     remember(addLure(records, id));
@@ -84,16 +102,35 @@ const events: GameEvents = {
     hud.say(`糸が切れた　${name}を奪った`, 'good');
   },
   crowned: () => hud.announce('この水場でいちばん大きな魚になった'),
+  grown: () => hud.announce(`大人になった　${game.area.id === 'pond' ? '川' : '池'}で、同じ種の相手を探そう`),
+  leapt(kin) {
+    hud.say('どこかで仲間が跳ねた');
+    hud.sense(bearingTo(kin.position));
+    minimap.ping(kin.position.x, kin.position.z);
+  },
+  refused: (hungry) => hud.say(hungry ? '腹が減っていて、寄り添えない' : 'まだ体が小さい'),
+  bred(gift) {
+    remember(reachGeneration(records, game.next!.generation));
+    if (game.catches > 0) remember(reach(records, game.size));
+    hud.announce(`子を残した　${TRAIT_WORDS[gift].name}を受け継ぐ`);
+  },
+  parted: () => hud.say('親が離れていった'),
   died({ by, landed }) {
     // 何も食べていなければ、始めたときの大きさのままなので記録にしない
     const best = game.catches > 0 && game.size > records.bestSize;
     if (best) remember(reach(records, game.size));
     if (by) crumbs.burst(game.player.pose.position, 40, game.player.scale * 3);
     const cause = landed ? '釣り上げられた' : by ? `${by.name}に捕食された` : '餓死した';
-    screens.result(cause, game.size, game.catches, best, game.crowned);
+    const { generation } = game.lineage;
+    remember(reachGeneration(records, generation));
+    screens.result(cause, game.size, game.catches, best, game.crowned, `${generation}代目で血筋が途絶えた`);
   },
-  eaten: (prey) => crumbs.burst(prey.position, 8 + Math.round(prey.size), prey.scale * 2),
-  buried: (c) => crumbs.burst(c.position, 7, 0.7),
+  eaten(prey) {
+    if (nearby(prey.position)) crumbs.burst(prey.position, 8 + Math.round(prey.size), prey.scale * 2);
+  },
+  buried(c) {
+    if (nearby(c.position)) crumbs.burst(c.position, 7, 0.7);
+  },
   ripple(x, z, strength) {
     const { position } = game.player.pose;
     if (Math.hypot(x - position.x, z - position.z) < RIPPLE_RANGE) scenery.ripple(x, z, strength);
@@ -104,10 +141,14 @@ let game = new Game(obstacles, cover, Math.random, events);
 const pose: Pose = { position: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0 };
 let swimPhase = 0;
 let swimEffort = 0;
+let motion = new BassMotion();
 let wakeTimer = 0;
 let deadTime = 0;
+let dawnTime = 0;
 let alpha = 1;
 let playing = false;
+/** 最後に名前を知らせた水域 */
+let area = game.area;
 
 const target = () => ({
   position: pose.position,
@@ -116,11 +157,17 @@ const target = () => ({
   dashing: game.dashing,
 });
 
-function restart() {
-  if (game.death) game = new Game(obstacles, cover, Math.random, events);
+/** 新しい体で泳ぎ始める */
+function begin(lineage = FIRST) {
+  game = new Game(obstacles, cover, Math.random, events, lineage);
   game.populate();
-  deadTime = swimEffort = 0;
+  deadTime = dawnTime = swimEffort = 0;
+  motion = new BassMotion();
   hud.clear();
+  minimap.clear();
+  hud.dawn(0);
+  hud.family(describe(game.lineage));
+  area = game.area;
   game.player.interpolate(1, pose);
   follow.snap(target());
 }
@@ -133,11 +180,11 @@ const input = createInput(renderer.domElement, {
   },
   lockChange(locked) {
     playing = locked;
-    if (locked && game.death) restart();
+    if (locked && game.death) begin();
     screens.show(locked ? 'playing' : game.death ? 'over' : 'pause');
   },
 });
-const dex = createDex(portraits, () => records);
+const dex = createDex(portraits, lurePortraits, () => records);
 const screens = createScreens({ start: () => input.lock(), dex: () => dex.open() });
 
 const readSteer = () => Number(input.held('KeyD')) - Number(input.held('KeyA'));
@@ -155,9 +202,13 @@ function readIntent(): SwimIntent {
 }
 
 const loop = createFixedLoop((dt) => {
-  scenery.update(dt);
+  scenery.update(dt, game.player.carried);
   const intent = readIntent();
   game.step(dt, intent);
+  if (game.area !== area && game.area.holds(game.player.pose.position.x)) {
+    area = game.area;
+    hud.announce(area.name);
+  }
   crumbs.update(dt);
 
   const { player } = game;
@@ -175,20 +226,46 @@ const loop = createFixedLoop((dt) => {
     // 固定を外すと lockChange が呼ばれ、結果の画面へ移る
     if (deadTime > DEATH_PAUSE) document.exitPointerLock();
   }
+  if (game.next) {
+    dawnTime += dt;
+    hud.dawn(THREE.MathUtils.smoothstep(dawnTime, DAWN_PAUSE - 1.4, DAWN_PAUSE - 0.2));
+    if (dawnTime > DAWN_PAUSE) {
+      begin(game.next);
+      hud.announce(`${game.lineage.generation}代目　しばらくは親のそばが安全だ`);
+    }
+  }
 });
 
-function drawPlayer() {
+function drawPlayer(dt: number) {
   const { death, safeTime, player } = game;
+  const braking = playing && input.held('KeyS');
+  motion.update(dt, { yaw: pose.yaw, effort: swimEffort, striking: game.striking, braking, dead: death !== null });
   fish.begin();
   // 食べられたら姿を消し、餓死なら腹を上に向ける。釣り上げられたら岸へ飛んでいく
   if (!death?.by) {
     const roll = death?.landed ? pose.roll : pose.roll + Math.PI * THREE.MathUtils.smoothstep(deadTime, 0, 1.4);
-    fish.add({ ...pose, roll, scale: player.scale, swimPhase, swimEffort });
+    fish.add({ ...pose, roll, scale: player.scale, swimPhase, swimEffort }, motion);
   }
   fish.end();
   // 近すぎるときは透かして前を見えるようにし、噛まれた直後は点滅させる
   const blink = safeTime > 0 && game.bites > 0 && Math.sin(safeTime * 28) > 0 ? 0.4 : 1;
   fish.setVisibility((0.25 + 0.75 * follow.clearance) * blink, player.airborne);
+}
+
+const kinPose: Pose = { position: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0 };
+const kinMotions = new WeakMap<Kin, BassMotion>();
+
+function drawKin(dt: number) {
+  kinfolk.begin();
+  for (const kin of game.parent ? [...game.mates, game.parent] : game.mates) {
+    kin.body.interpolate(alpha, kinPose);
+    const { swimPhase, swimEffort } = kin;
+    const its = kinMotions.get(kin) ?? new BassMotion();
+    kinMotions.set(kin, its);
+    its.update(dt, { yaw: kinPose.yaw, effort: swimEffort, striking: false, braking: false, dead: false });
+    kinfolk.add({ ...kinPose, scale: kin.body.scale, swimPhase, swimEffort }, its);
+  }
+  kinfolk.end();
 }
 
 const view = new THREE.Vector3();
@@ -201,11 +278,12 @@ const placeOf = (c: Creature) => place.lerpVectors(c.previousPosition, c.positio
 function frameFor(c: Creature): Frame | null {
   view.copy(placeOf(c)).project(camera);
   if (view.z > 1) return null;
-  const chance = biteChance(game.size, c.size, c.woundTime > 0);
   return {
     x: ((view.x + 1) / 2) * innerWidth,
     y: ((1 - view.y) / 2) * innerHeight,
-    prospect: chance === 0 ? 'deadly' : game.aimed !== c ? 'far' : chance === 1 ? 'sure' : 'risky',
+    chance: game.chanceOf(c),
+    reachable: game.aimed === c,
+    gauge: c.bitten ? c.energy.max / CONFIG.energy.cap : null,
   };
 }
 
@@ -239,8 +317,33 @@ function drawTug() {
   });
 }
 
+/** 一番近い相手に、どんな相手かを添える */
+function labelKin(): KinLabel | null {
+  if (game.death || game.next || game.angler.fight) return null;
+  const { position } = game.player.pose;
+  let near: Kin | null = null;
+  let best: number = CONFIG.family.noticeRange;
+  for (const mate of game.mates) {
+    const d = mate.position.distanceTo(position);
+    if (d < best) [near, best] = [mate, d];
+  }
+  if (!near?.gift) return null;
+  near.body.interpolate(alpha, kinPose);
+  view.copy(kinPose.position);
+  view.y += near.body.scale * 0.35;
+  view.project(camera);
+  if (view.z > 1) return null;
+  return {
+    x: ((view.x + 1) / 2) * innerWidth,
+    y: ((1 - view.y) / 2) * innerHeight,
+    text: near === game.partner ? '寄り添っている' : TRAIT_WORDS[near.gift].look,
+    progress: near === game.partner ? game.courtship : 0,
+  };
+}
+
 function drawSigns() {
   drawTug();
+  hud.kin(labelKin());
   const { locked, chaser, death } = game;
   hud.frame(locked ? frameFor(locked) : null);
   if (chaser && !death) {
@@ -258,8 +361,13 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
-restart();
+begin();
 screens.show('start');
+// 透かすときの描き方も先に用意し、初めて噛まれた瞬間に画面が止まらないようにする
+for (const opacity of [0.5, 1]) {
+  fish.setVisibility(opacity, false);
+  renderer.compile(scene, camera);
+}
 
 renderer.setAnimationLoop((now) => {
   let drawn = 0;
@@ -274,14 +382,19 @@ renderer.setAnimationLoop((now) => {
   } else {
     loop.skip(now);
   }
-  drawPlayer();
+  drawPlayer(drawn);
+  drawKin(drawn);
   const { lure } = game.angler;
-  const { creatures, carcasses } = game.ecosystem;
-  drawEcosystem(lure ? [...creatures, lure] : creatures, carcasses, alpha, drawn);
+  const creatures = game.ecosystems.flatMap((e) => e.creatures);
+  const carcasses = game.ecosystems.flatMap((e) => e.carcasses);
+  drawEcosystem(lure ? [...creatures, lure] : creatures, carcasses, camera.position, alpha, drawn);
   drawAngler(game.angler, pose, game.player.scale, camera, alpha, drawn);
   scenery.setSky(game.time, skyAt(game.time));
   scenery.setCamera(camera.position);
   hud.update(game.energy, game.size, game.hidden, drawn);
   renderer.render(scene, camera);
-  if (playing) drawSigns();
+  if (!playing) return;
+  drawSigns();
+  const { x, z } = pose.position;
+  minimap.update({ x, z, look: follow.yaw, heading: pose.yaw, scale: game.player.scale }, drawn);
 });

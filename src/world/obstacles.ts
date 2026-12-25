@@ -75,15 +75,25 @@ function logSolid(log: Log): Solid {
   };
 }
 
-export function createObstacles(layout: Layout): Obstacles {
-  const solids = [...layout.rocks.map(rockSolid), ...layout.logs.map(logSolid)];
+/** 池と川を分ける x と、そこから両側の岩や流木までの、少なめに見た距離 */
+const DIVIDE = 80;
+const FAR_SIDE = 12;
 
-  // 毎秒何万回も調べるので、囲む球を平らな配列に並べておく（x, y, z, 半径）
-  const bounds = new Float64Array(solids.flatMap((s) => [...s.center, s.reach]));
+export function createObstacles(layout: Layout): Obstacles {
+  const all = [...layout.rocks.map(rockSolid), ...layout.logs.map(logSolid)];
+  // 池と川は水路を挟んで離れているので、いる側のものだけを調べる
+  const sides = [all.filter((s) => s.center[0] < DIVIDE), all.filter((s) => s.center[0] >= DIVIDE)].map((solids) => ({
+    solids,
+    // 毎秒何万回も調べるので、囲む球を平らな配列に並べておく（x, y, z, 半径）
+    bounds: new Float64Array(solids.flatMap((s) => [...s.center, s.reach])),
+  }));
 
   /** within より近いものがあればその距離を、なければ within を返す */
   const nearest = (x: number, y: number, z: number, within: number) => {
-    let d = within;
+    const near = x < DIVIDE ? 0 : 1;
+    const { solids, bounds } = sides[near]!;
+    // 反対側のものは、少なくともこれだけ離れている
+    let d = sides[1 - near]!.solids.length > 0 ? Math.min(within, Math.abs(x - DIVIDE) + FAR_SIDE) : within;
     for (let i = 0, b = 0; i < solids.length; i++, b += 4) {
       const dx = x - bounds[b]!;
       const dy = y - bounds[b + 1]!;

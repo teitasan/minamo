@@ -1,12 +1,14 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
+import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
+import { BOUNDS } from '../world/terrain';
 
 const { damp, clamp } = MathUtils;
 const B = CONFIG.bite;
 const C = CONFIG.swim;
-const { waterLevel, width, depth } = CONFIG.world;
+const { waterLevel } = CONFIG.world;
 
 export interface SwimIntent {
   /** カメラの向き。推進中はこちらへ向き直る */
@@ -48,9 +50,16 @@ const isDriving = (intent: SwimIntent) => (intent.thrust || intent.dash) && !int
 
 export class Swimmer {
   readonly pose = newPose();
+  /** 水に対する速度。流れに運ばれる分は含まない */
   readonly velocity = new Vector3();
+  /** 流れに運ばれている速度。水から出ても、しばらくは勢いとして残る */
+  readonly carried = new Vector3();
+  /** 水の流れ。null なら流されない */
+  current: Current | null = null;
   /** 体長 / 10cm */
   scale = 1;
+  /** 泳ぐ速さの倍率 */
+  power = 1;
   /** 体がすべて水から出ているか */
   airborne = false;
 
@@ -74,11 +83,11 @@ export class Swimmer {
   ) {}
 
   get cruiseSpeed(): number {
-    return C.speed * this.scale ** C.speedGrowth;
+    return C.speed * this.scale ** C.speedGrowth * this.power;
   }
 
   get dashSpeed(): number {
-    return C.dashSpeed * this.scale ** C.speedGrowth;
+    return C.dashSpeed * this.scale ** C.speedGrowth * this.power;
   }
 
   /** A/D で曲がる速さ。カメラも同じ速さで回す */
@@ -105,6 +114,7 @@ export class Swimmer {
     this.pose.position.set(x, y, z);
     Object.assign(this.pose, { yaw, pitch: 0, roll: 0 });
     this.velocity.set(0, 0, 0);
+    this.carried.set(0, 0, 0);
     this.yawRate = this.pitchRate = this.reverseWait = this.lungeTime = 0;
     this.airborne = this.surging = false;
     copyPose(this.pose, this.previous);
@@ -159,6 +169,7 @@ export class Swimmer {
     }
     this.velocity.y -= C.gravity * exposed * dt;
     this.pose.position.addScaledVector(this.velocity, dt);
+    this.ride(dt);
     this.collide();
     this.crossSurface();
   }
@@ -170,6 +181,17 @@ export class Swimmer {
     out.pitch = MathUtils.lerp(this.previous.pitch, this.pose.pitch, alpha);
     out.roll = MathUtils.lerp(this.previous.roll, this.pose.roll, alpha);
     return out;
+  }
+
+  /** 流れに運ばれる */
+  private ride(dt: number): void {
+    if (!this.current) return;
+    const { position } = this.pose;
+    if (!this.airborne) {
+      this.current(position.x, position.y, position.z, this.point);
+      this.carried.lerp(this.point, 1 - Math.exp(-CONFIG.current.carry * dt));
+    }
+    position.addScaledVector(this.carried, dt);
   }
 
   /** 飛び出している間の動き */
@@ -279,10 +301,8 @@ export class Swimmer {
 
   private collide(): void {
     const { pose, velocity, obstacles, point, normal } = this;
-    const limitX = width / 2 - 1.5;
-    const limitZ = depth / 2 - 1.5;
-    pose.position.x = clamp(pose.position.x, -limitX, limitX);
-    pose.position.z = clamp(pose.position.z, -limitZ, limitZ);
+    pose.position.x = clamp(pose.position.x, BOUNDS.minX + 1.5, BOUNDS.maxX - 1.5);
+    pose.position.z = clamp(pose.position.z, BOUNDS.minZ + 1.5, BOUNDS.maxZ - 1.5);
 
     const forward = directionOf(pose.yaw, pose.pitch, this.forward);
     const radius = BODY_RADIUS * this.scale;

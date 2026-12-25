@@ -1,6 +1,6 @@
 import type { Hunt } from '../rules/appetite';
 
-export type SpeciesId = 'insect' | 'shrimp' | 'minnow' | 'dace' | 'hunter' | 'bass' | 'apex';
+export type SpeciesId = 'insect' | 'shrimp' | 'minnow' | 'dace' | 'sweetfish' | 'hunter' | 'bass' | 'apex';
 
 /** 生まれてから死ぬまで。時間は秒、体長は cm */
 export interface Life {
@@ -17,7 +17,7 @@ export interface Life {
   readonly rest: number;
   /** 土台の餌（水底では藻、水中ではプランクトン）を食べる速さ（毎秒）。体長が until を超えると食べない */
   readonly graze: { readonly rate: number; readonly until: number };
-  /** 混み合うと産まない。水域にこの数がいれば増えない */
+  /** 混み合うと産まない。池にこの数がいれば増えない */
   readonly crowd: number;
 }
 
@@ -30,10 +30,12 @@ export interface Species {
   readonly motion: 'surface' | 'bottom' | 'swim';
   /** 大人の体長の範囲（cm） */
   readonly size: readonly [min: number, max: number];
-  /** 始めたときの数。虫は、減ると空から落ちてきてこの数に戻る */
+  /** 池での、始めたときの数。虫は、減ると空から落ちてきてこの数に戻る。ほかの水域の数は world/areas.ts にある */
   readonly population: number;
   /** ふだんいる高さの範囲（水底が 2 前後、水面が 30） */
   readonly height: readonly [min: number, max: number];
+  /** 水底がこれより高い、浅い瀬だけを行き先に選ぶ */
+  readonly shallows?: number;
   readonly cruise: number;
   /** 追うとき、逃げるときの速さ */
   readonly burst: number;
@@ -83,24 +85,31 @@ export const SPECIES: readonly Species[] = [
     life: { birth: 3.5, mature: 10, matureTime: 100, hunger: 0.25, brood: 3, cost: 45, rest: 130, graze: { rate: 1.6, until: 7 }, crowd: 32 },
   },
   {
+    id: 'sweetfish', name: '瀬の魚',
+    note: '川の浅瀬で流れに頭を向け、石に付いた藻をはむ。池にはいない。',
+    motion: 'swim', size: [13, 19], population: 0, height: [0, 27], shallows: 13,
+    cruise: 3.4, burst: 10.4, sight: 0, alarm: 11, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 4, mature: 12, matureTime: 110, hunger: 0.22, brood: 3, cost: 44, rest: 150, graze: { rate: 2, until: ALWAYS }, crowd: 1 },
+  },
+  {
     id: 'hunter', name: '中型魚',
     note: '虫も小魚も食べる働き者。体が近い大きさなら無視される。',
     motion: 'swim', size: [15, 22], population: 11, height: [6, 25],
-    cruise: 3.2, burst: 10.5, sight: 15, alarm: 13, diet: ['insect', 'shrimp', 'minnow', 'dace'], hunt: { from: 75, full: 50 }, damage: 35, schools: 0,
+    cruise: 3.2, burst: 10.5, sight: 15, alarm: 13, diet: ['insect', 'shrimp', 'minnow', 'dace', 'sweetfish'], hunt: { from: 75, full: 50 }, damage: 35, schools: 0,
     life: { birth: 5, mature: 15, matureTime: 143, hunger: 0.23, brood: 3, cost: 46, rest: 240, graze: { rate: 1.6, until: 8 }, crowd: 15 },
   },
   {
     id: 'bass', name: '肉食魚',
     note: '中型魚まで丸呑みにする。腹が減ると、しつこく獲物を探し回る。',
     motion: 'swim', size: [24, 34], population: 5, height: [6, 22],
-    cruise: 3.1, burst: 11.8, sight: 18, alarm: 14, diet: ['shrimp', 'minnow', 'dace', 'hunter'], hunt: { from: 65, full: 42 }, damage: 42, schools: 0,
+    cruise: 3.1, burst: 11.8, sight: 18, alarm: 14, diet: ['shrimp', 'minnow', 'dace', 'sweetfish', 'hunter'], hunt: { from: 65, full: 42 }, damage: 42, schools: 0,
     life: { birth: 6.5, mature: 24, matureTime: 195, hunger: 0.2, brood: 2, cost: 45, rest: 240, graze: { rate: 1.6, until: 11 }, crowd: 7 },
   },
   {
     id: 'apex', name: '大型肉食魚',
-    note: 'この水場でいちばん大きい。見つかったら水草か岩陰へ。',
+    note: '池でいちばん大きい。見つかったら水草か岩陰へ。',
     motion: 'swim', size: [35, 50], population: 2, height: [6, 18],
-    cruise: 3, burst: 13, sight: 22, alarm: 14, diet: ['minnow', 'dace', 'hunter', 'bass'], hunt: { from: 64, full: 40 }, damage: 50, schools: 0,
+    cruise: 3, burst: 13, sight: 22, alarm: 14, diet: ['minnow', 'dace', 'sweetfish', 'hunter', 'bass'], hunt: { from: 64, full: 40 }, damage: 50, schools: 0,
     life: { birth: 8, mature: 35, matureTime: 245, hunger: 0.18, brood: 2, cost: 37, rest: 228, graze: { rate: 1.6, until: 13 }, crowd: 3 },
   },
 ];

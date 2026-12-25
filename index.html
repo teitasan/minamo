@@ -10,8 +10,10 @@
     <div id="weeds" class="veil"></div>
     <div id="danger" class="veil"></div>
     <div id="flash" class="veil"></div>
-    <div id="lock" class="sign" hidden></div>
+    <div id="sense" class="veil"></div>
+    <div id="lock" class="sign" hidden><div hidden><div></div></div></div>
     <div id="pull" class="sign" hidden></div>
+    <div id="kin" class="label" hidden><p></p><div><div></div></div></div>
     <p id="banner" role="status"></p>
     <div id="fight" hidden>
       <p id="fight-tip"></p>
@@ -20,14 +22,18 @@
     </div>
     <div id="hud">
       <div id="feed" role="status"></div>
+      <div id="family"></div>
       <div id="size"></div>
       <div id="gauge"><div id="gauge-max"></div><div id="gauge-gain"></div><div id="gauge-current"></div><div id="gauge-fed"></div></div>
     </div>
+    <canvas id="map" role="img" aria-label="周りの地図"></canvas>
+    <div id="dawn"></div>
     <div id="overlay">
       <h1>minamo</h1>
       <section id="result">
         <h2 id="cause"></h2>
         <p id="final-size"></p>
+        <p id="final-line"></p>
         <p>食べた数 <span id="final-catches"></span></p>
         <p id="best" hidden>最高記録</p>
         <p id="crown" hidden>この水場でいちばん大きな魚になった</p>
@@ -38,9 +44,10 @@
         <dt>S</dt><dd>止まる（押し続けると下がる）</dd>
         <dt>A / D</dt><dd>左右に曲がる</dd>
         <dt>左クリック</dt><dd>噛みつく（正面の近い獲物に飛びかかる）</dd>
-        <dt>右クリック</dt><dd>相手を狙う（もう一度で外す）。枠が黄緑なら食べられる、橙なら逃げられるかも、赤は天敵</dd>
+        <dt>右クリック</dt><dd>相手を狙う（もう一度で外す）。枠が緑なら食べられ、橙に近いほど逃げられる。赤は噛んで弱らせれば食べられる</dd>
         <dt>Shift</dt><dd>ダッシュ（勢いよく水面へ向かうと高く跳ぶ）</dd>
         <dt>ゲージ</dt><dd>腹が減ると縮み、なくなると餓死。縦線より長い間だけ育ち、長いほど速い</dd>
+        <dt>子を残す</dt><dd>40cmで大人。腹を満たして、同じ種の相手に寄り添う。力を一つ受け継いだ子で続ける</dd>
         <dt>Esc</dt><dd>一時停止</dd>
       </dl>
       <button id="start" type="button">クリックして開始</button>

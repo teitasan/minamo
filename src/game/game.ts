@@ -6,15 +6,21 @@ import type { Lure } from '../angler/lures';
 import { SPECIES, type Species } from '../creatures/species';
 import { isExposed, type Creature } from '../ecosystem/creature';
 import { Ecosystem, type Visitor } from '../ecosystem/ecosystem';
+import { findWater, Kin } from '../family/kin';
 import { Swimmer, type SwimIntent } from '../player/swimmer';
-import { biteChance } from '../rules/bite';
+import { biteChance, biteDamage, biteReach } from '../rules/bite';
 import { skyAt } from '../rules/day';
 import { eat, fullEnergy, hurt, isDead, spend, tick, type Energy } from '../rules/energy';
 import { grow, growthTo } from '../rules/growth';
+import { boost, canCourt, FIRST, inherit, isGrown, openTraits, TRAITS, type Lineage, type Trait } from '../rules/lineage';
+import { areaAt, areaOf, AREAS, type Area } from '../world/areas';
+import { createCurrent } from '../world/current';
+import { relationTo } from '../rules/size';
 import type { Obstacles } from '../world/obstacles';
 
 const B = CONFIG.bite;
 const D = CONFIG.danger;
+const F = CONFIG.family;
 const L = CONFIG.lock;
 
 const G = CONFIG.growth;
@@ -44,6 +50,16 @@ export interface GameEvents {
   freed?(lure: Lure): void;
   /** 水場でいちばん大きな魚になった */
   crowned?(): void;
+  /** 子を残せる大きさになり、相手が現れた */
+  grown?(): void;
+  /** 同じ種の相手が、どこかで跳ねた */
+  leapt?(kin: Kin): void;
+  /** 相手のそばにいるが、まだ子を残せない。hungry なら腹が足りず、でなければ体が小さい */
+  refused?(hungry: boolean): void;
+  /** 子を残した */
+  bred?(gift: Trait): void;
+  /** 親が稚魚のそばを離れた */
+  parted?(): void;
   died?(death: Death): void;
   /** 生き物どうしで食べられた */
   eaten?(prey: Creature): void;
@@ -52,12 +68,22 @@ export interface GameEvents {
   ripple?(x: number, z: number, strength: number): void;
 }
 
+/** 一つの水域と、その生き物から見たプレイヤー */
+interface Habitat {
+  readonly area: Area;
+  readonly ecosystem: Ecosystem;
+  readonly visitor: Visitor;
+}
+
+/** まだ食べられない相手を、狙う順の後ろへ回す値 */
+const UNREADY = 1000;
+
 const IDLE = { thrust: false, dash: false, brake: false, steer: 0 };
 
 /** 一度の遊び。画面には触れないので、描画なしでも進められる */
 export class Game {
   readonly player: Swimmer;
-  readonly ecosystem: Ecosystem;
+  private readonly habitats: readonly Habitat[];
   readonly angler: Angler;
   /** 今の時刻（0〜1）。0 が真夜中 */
   time: number = CONFIG.day.start;
@@ -70,6 +96,19 @@ export class Game {
   death: Death | null = null;
   /** 天敵のいない大きさになったか */
   crowned = false;
+  /** 子を残す相手。大人になると現れる */
+  readonly mates: Kin[] = [];
+  /** 稚魚を守る親。しばらくすると離れていく */
+  parent: Kin | null = null;
+  /** 寄り添っている相手と、その進み具合（0〜1） */
+  partner: Kin | null = null;
+  courtship = 0;
+  /** 子を残した後の、次の世代。入ったら、この遊びは終わり */
+  next: Lineage | null = null;
+  private grown = false;
+  private guardTime = 0;
+  private refuseWait = 0;
+  private readonly nest = new Vector3();
   /** 水草に隠れているか */
   hidden = false;
   dashing = false;
@@ -81,7 +120,6 @@ export class Game {
   private chased = false;
   /** 襲われない残り時間 */
   safeTime: number = D.startSafeTime;
-  private readonly visitor: Visitor;
   private biteWait = 0;
   /** 押してから、噛みつけるようになるまで覚えておく時間 */
   private biteWish = 0;
@@ -96,32 +134,30 @@ export class Game {
     private readonly cover: (x: number, y: number, z: number) => boolean,
     private readonly random: () => number,
     private readonly events: GameEvents = {},
+    readonly lineage: Lineage = FIRST,
   ) {
     this.player = new Swimmer(obstacles, (x, z, strength) => events.ripple?.(x, z, strength));
     this.player.scale = this.size / 10;
-    this.player.place(0, CONFIG.world.waterLevel * 0.6, 0);
-    const game = this;
-    this.visitor = {
-      position: this.player.pose.position,
-      velocity: this.player.velocity,
-      get size() {
-        return game.size;
-      },
-      get alive() {
-        // 釣り人と引き合っている間は襲わせない
-        return !game.death && !game.angler.fight && game.safeTime <= 0;
-      },
-      get loud() {
-        return game.dashing || game.biteWait > 0;
-      },
-    };
-    this.ecosystem = new Ecosystem(obstacles, cover, random, {
-      eaten: (prey) => events.eaten?.(prey),
-      buried: (c) => events.buried?.(c),
-      ripple: (x, z, strength) => events.ripple?.(x, z, strength),
-      attacked: (by) => this.suffer(by),
-      evaded: (by) => events.evaded?.(by),
-    });
+    this.player.power = boost(lineage, 'swim');
+    this.player.current = createCurrent(obstacles, cover);
+    const home = areaOf(lineage.home);
+    this.player.place(...home.start);
+    if (lineage.parentSize) {
+      this.nest.copy(this.player.pose.position);
+      this.parent = this.createKin(home, lineage.parentSize, this.nest.clone().add(new Vector3(F.guardRadius, 0, 0)), null);
+      this.guardTime = F.guardTime;
+    }
+    this.habitats = AREAS.map((area) => ({
+      area,
+      visitor: this.visit(area),
+      ecosystem: new Ecosystem(obstacles, cover, random, {
+        eaten: (prey) => events.eaten?.(prey),
+        buried: (c) => events.buried?.(c),
+        ripple: (x, z, strength) => events.ripple?.(x, z, strength),
+        attacked: (by) => this.suffer(by),
+        evaded: (by) => events.evaded?.(by),
+      }, area, this.player.current),
+    }));
     this.angler = new Angler(obstacles, random, {
       ripple: (x, z, strength) => events.ripple?.(x, z, strength),
       freed: (lure) => {
@@ -133,17 +169,69 @@ export class Game {
   }
 
   populate(): void {
-    this.ecosystem.populate(this.visitor);
+    for (const { ecosystem, visitor } of this.habitats) ecosystem.populate(visitor);
+  }
+
+  private visit(area: Area): Visitor {
+    const game = this;
+    return {
+      position: this.player.pose.position,
+      velocity: this.player.velocity,
+      get size() {
+        return game.size;
+      },
+      get alive() {
+        // 釣り人と引き合っている間と、親に守られている間、よその水域にいる間は襲わせない
+        return !game.death && !game.next && !game.angler.fight && !game.guarded && game.safeTime <= 0 && area.holds(this.position.x);
+      },
+      get loud() {
+        return game.dashing || game.biteWait > 0;
+      },
+    };
+  }
+
+  /** プレイヤーのいる水域 */
+  get area(): Area {
+    return areaAt(this.player.pose.position.x);
+  }
+
+  private get habitat(): Habitat {
+    return this.habitats.find((h) => h.area === this.area)!;
+  }
+
+  /** プレイヤーのいる水域の生き物 */
+  get ecosystem(): Ecosystem {
+    return this.habitat.ecosystem;
+  }
+
+  get ecosystems(): readonly Ecosystem[] {
+    return this.habitats.map((h) => h.ecosystem);
+  }
+
+  /** 噛みつくときの体の大きさ。口が大きいほど、大きな獲物を飲み込める */
+  get jaw(): number {
+    return this.size * boost(this.lineage, 'jaw');
+  }
+
+  /** 親がそばで守っているか */
+  get guarded(): boolean {
+    return this.parent !== null && this.guardTime > 0 && this.nest.distanceTo(this.player.pose.position) < F.guardRange;
   }
 
   /** プレイヤーを追っている、一番近い相手 */
   get chaser(): Creature | null {
-    return this.ecosystem.chaserOf(this.visitor);
+    const { ecosystem, visitor } = this.habitat;
+    return ecosystem.chaserOf(visitor);
+  }
+
+  /** 今噛みついたら食べられる確率 */
+  chanceOf(c: Creature): number {
+    return biteChance(this.jaw, c.size, c.energy.max);
   }
 
   /** 噛みつける相手。ルアーは獲物と見分けずに扱う */
   private *targets(): Generator<Creature> {
-    yield* this.ecosystem.creatures;
+    for (const { ecosystem } of this.habitats) yield* ecosystem.creatures;
     if (this.angler.lure) yield this.angler.lure;
   }
 
@@ -198,7 +286,7 @@ export class Game {
 
   step(dt: number, wish: SwimIntent): void {
     const { player } = this;
-    const intent: SwimIntent = this.death
+    const intent: SwimIntent = this.death || this.next
       ? { ...wish, ...IDLE }
       : { ...wish, dash: wish.dash && !this.energy.exhausted };
     this.dashing = intent.dash && !intent.brake && !player.airborne;
@@ -210,12 +298,13 @@ export class Game {
     const { x, y, z } = player.pose.position;
     this.hidden = !player.airborne && this.cover(x, y, z);
 
-    if (!this.death) {
+    if (!this.death && !this.next) {
       const resting = this.hidden && player.velocity.length() < player.cruiseSpeed * 0.2;
       this.energy = tick(this.energy, dt, {
         spend: this.dashing ? CONFIG.swim.dashCostPerSecond : 0,
         // 噛みつきの合間は回復させず、連打すると息切れするようにする
         recovery: this.biteWait > 0 ? 0 : resting ? CONFIG.energy.hiddenRest : 1,
+        hunger: CONFIG.energy.hungerPerSecond / boost(this.lineage, 'belly'),
       });
       this.size = grow(this.size, GROWTH, this.energy.max, dt);
       if (!this.crowned && this.size >= PEAK_SIZE) {
@@ -223,14 +312,19 @@ export class Game {
         this.events.crowned?.();
       }
       this.hunt(dt, intent);
+      this.court(dt);
       if (isDead(this.energy)) this.die(null);
     }
+    this.moveKin(dt);
     // 追われているときと襲われない間は、投げ込ませない
-    const calm = !this.death && this.safeTime <= 0 && !this.chaser;
+    const calm = !this.death && !this.next && !this.guarded && this.courtship === 0 && this.safeTime <= 0 && !this.chaser;
     this.angler.step(dt, player, this.size, { ...intent, dash: this.dashing }, calm);
     this.time = (this.time + dt / CONFIG.day.length) % 1;
-    this.ecosystem.sky = skyAt(this.time);
-    this.ecosystem.step(dt, this.visitor);
+    const sky = skyAt(this.time);
+    for (const { ecosystem, visitor } of this.habitats) {
+      ecosystem.sky = sky;
+      ecosystem.step(dt, visitor);
+    }
     // 襲われたら狙いを外す。カメラが獲物を追い続けると、逃げる向きを選べない
     const chased = this.chaser !== null;
     if (chased && !this.chased) this.locked = null;
@@ -238,6 +332,11 @@ export class Game {
   }
 
   // ---- 噛みつく ----
+
+  /** 噛みつこうと飛び出している最中か */
+  get striking(): boolean {
+    return this.lungeTime > 0;
+  }
 
   private hunt(dt: number, intent: SwimIntent): void {
     if (this.angler.fight) {
@@ -271,12 +370,19 @@ export class Game {
 
   private snap(prey: Creature): void {
     if (prey === this.angler.lure) {
-      this.events.hooked?.(this.angler.hook());
+      const lure = this.angler.hook();
+      this.events.hooked?.(lure);
       return;
     }
-    this.ecosystem.startle(prey.species, this.player.pose.position);
-    const missed = this.random() >= biteChance(this.size, prey.size, prey.woundTime > 0);
-    if (missed && this.ecosystem.wound(prey, this.player.pose.position)) {
+    const { ecosystem, visitor } = this.habitat;
+    if (relationTo(this.size, prey.size) === 'predator') {
+      // 大きな相手に手を出したら、襲われない時間は終わり。噛まれた直後の無敵を攻めに使わせない
+      this.safeTime = 0;
+    } else {
+      ecosystem.startle(prey.species, this.player.pose.position);
+    }
+    const missed = this.random() >= this.chanceOf(prey);
+    if (missed && ecosystem.provoke(prey, visitor, biteDamage(this.jaw, prey.size))) {
       this.events.escaped?.(prey);
       return;
     }
@@ -291,7 +397,7 @@ export class Game {
     return this.player.pose.position.distanceToSquared(c.position) < reach * reach;
   }
 
-  /** 正面で一番狙いやすい相手。大きすぎて噛みつけない相手は選ばない */
+  /** 正面で一番狙いやすい相手。まだ食べられない相手は、狙い続けているか、ほかにいないときだけ選ぶ */
   private findTarget({ lookYaw, lookPitch }: SwimIntent): Creature | null {
     const { pose, scale } = this.player;
     const facing = directionOf(pose.yaw, pose.pitch, this.offset);
@@ -304,13 +410,12 @@ export class Game {
       if (!isExposed(c)) continue;
       const to = this.offset.subVectors(c.position, pose.position);
       const d = to.length();
-      if (d > B.range * scale ** B.rangeGrowth + c.scale * 0.35) continue;
+      if (d > biteReach(scale, c.scale)) continue;
       const cosine = d > 0 ? to.dot(aim) / d : 1;
       // 口元にいる相手は、角度が大きくても狙える
       if (cosine < (d < scale * 0.7 ? 0.2 : B.coneCosine)) continue;
-      if (biteChance(this.size, c.size, false) === 0) continue;
       if (c === this.locked) return c;
-      const score = d * (1 + (1 - cosine) * 4);
+      const score = d * (1 + (1 - cosine) * 4) + (this.chanceOf(c) > 0 ? 0 : UNREADY);
       if (score < bestScore) {
         bestScore = score;
         best = c;
@@ -319,13 +424,80 @@ export class Game {
     return best;
   }
 
+  // ---- 命をつなぐ ----
+
+  private createKin(area: Area, size: number, at: Vector3, gift: Trait | null): Kin {
+    return new Kin(area, this.obstacles, this.random, size, at, gift, {
+      splash: (x, z, strength) => this.events.ripple?.(x, z, strength),
+      leapt: (kin) => this.events.leapt?.(kin),
+    });
+  }
+
+  /** 大人になったら、違う力を持つ相手を、よその水域に置く。生まれた水域では出会えず、旅に出ることになる */
+  private meetMates(): void {
+    const area = AREAS.find((a) => a !== this.area)!;
+    const open = openTraits(this.lineage);
+    const gifts = open.length > 0 ? open : [...TRAITS];
+    for (let i = 0; i < F.mates; i++) {
+      // 1匹は、その水域で育った魚らしい力を持つ
+      const own = i === 0 && area.gift ? gifts.indexOf(area.gift) : -1;
+      const [gift] = gifts.splice(own >= 0 ? own : Math.floor(this.random() * gifts.length), 1);
+      const size = F.mateSize[0] + (F.mateSize[1] - F.mateSize[0]) * this.random();
+      const at = findWater(area, this.obstacles, this.random, size / 16, this.player.pose.position, F.mateDistance);
+      if (gift && at) this.mates.push(this.createKin(area, size, at, gift));
+    }
+  }
+
+  /** そばにいる相手に寄り添い続けると、子を残す */
+  private court(dt: number): void {
+    if (!this.grown && isGrown(this.size)) {
+      this.grown = true;
+      this.events.grown?.();
+    }
+    // 置ける場所が見つからなければ、次の更新でまた探す
+    if (this.grown && this.mates.length === 0) this.meetMates();
+    this.refuseWait -= dt;
+    const { position } = this.player.pose;
+    const near = this.angler.fight ? undefined : this.mates.find((m) => m.position.distanceTo(position) < F.courtRange * (m === this.partner ? 1.4 : 1));
+    if (near && !canCourt(this.size, this.energy.max) && this.refuseWait <= 0) {
+      this.refuseWait = 8;
+      this.events.refused?.(isGrown(this.size));
+    }
+    this.partner = near && canCourt(this.size, this.energy.max) ? near : null;
+    if (!this.partner) {
+      this.courtship = Math.max(0, this.courtship - dt / F.courtTime);
+      return;
+    }
+    this.courtship += dt / F.courtTime;
+    if (this.courtship < 1) return;
+    const gift = this.partner.gift!;
+    this.next = inherit(this.lineage, gift, this.size, this.area.id);
+    this.aimed = this.locked = null;
+    this.events.bred?.(gift);
+  }
+
+  private moveKin(dt: number): void {
+    for (const mate of this.mates) {
+      if (mate === this.partner) mate.circle(dt, this.player.pose.position, F.courtRange * 0.55);
+      else mate.roam(dt);
+    }
+    if (!this.parent) return;
+    const guarding = this.guardTime > 0;
+    this.guardTime -= dt;
+    if (guarding && this.guardTime <= 0) this.events.parted?.();
+    if (this.guardTime > 0) this.parent.circle(dt, this.nest, F.guardRadius);
+    else this.parent.roam(dt);
+    // 離れていったら、見えないところで姿を消す
+    if (this.guardTime < -10 && this.parent.position.distanceTo(this.player.pose.position) > 60) this.parent = null;
+  }
+
   // ---- 襲われる ----
 
   private suffer(by: Creature): void {
     if (this.death) return;
     this.bites++;
     // 育ちきっていない天敵は、顎も小さい
-    this.energy = hurt(this.energy, by.species.damage * Math.min(1, by.size / by.species.size[0]));
+    this.energy = hurt(this.energy, by.species.damage * Math.min(1, by.size / by.species.size[0]) * (by.angry ? D.angryBite : 1));
     this.safeTime = D.safeTime;
     this.player.push(by.position, D.knockback);
     this.events.bitten?.(by);

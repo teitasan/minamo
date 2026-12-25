@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import { surfaceFlow } from './current';
+import { BOUNDS } from './terrain';
 
-const { width, depth, waterLevel } = CONFIG.world;
+const { waterLevel } = CONFIG.world;
 const MAX_RIPPLES = 24;
+/** 水面の網目の細かさ */
+const CELL = 5;
 
 const vertexShader = /* glsl */ `
+  attribute vec2 aFlow;
   varying vec3 vWorld;
+  varying vec2 vFlow;
   #include <fog_pars_vertex>
   void main() {
+    vFlow = aFlow;
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
     vec4 mvPosition = viewMatrix * world;
@@ -25,6 +32,7 @@ const fragmentShader = /* glsl */ `
   uniform float uGlow; // 波の照り返し
   uniform vec3 uDeep;
   varying vec3 vWorld;
+  varying vec2 vFlow;
   #include <fog_pars_fragment>
 
   vec2 waveSlope(vec2 p) {
@@ -36,8 +44,35 @@ const fragmentShader = /* glsl */ `
     return s;
   }
 
+  vec2 waves(vec2 p) {
+    return waveSlope(p + 0.6 * sin(p.yx * 0.35 + uTime * 0.3));
+  }
+
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = p - i;
+    f *= f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y);
+  }
+
+  /** 瀬の白い泡。流れの向き（z）に長く伸びる */
+  float foam(vec2 p) {
+    return smoothstep(0.6, 0.85, noise(p * vec2(1.3, 0.3)) * 0.6 + noise(p * vec2(3.1, 0.8) + 9.0) * 0.4);
+  }
+
   void main() {
-    vec2 slope = waveSlope(vWorld.xz + 0.6 * sin(vWorld.zx * 0.35 + uTime * 0.3));
+    // 模様を流れに乗せて動かす。伸びきる前に、半周期ずらしたもう一枚へ移り替わる
+    float phase = fract(uTime * 0.7);
+    vec2 early = vWorld.xz - vFlow * (phase / 0.7);
+    vec2 late = vWorld.xz - vFlow * (fract(phase + 0.5) / 0.7);
+    float swap = abs(phase * 2.0 - 1.0);
+    float rapid = smoothstep(3.0, 8.0, length(vFlow));
+    vec2 slope = mix(waves(early), waves(late), swap) * (1.0 + rapid * 1.4);
+    float froth = rapid > 0.0 ? mix(foam(early), foam(late), swap) * rapid : 0.0;
     float crest = 0.0;
     for (int i = 0; i < ${MAX_RIPPLES}; i++) {
       vec4 r = uRipples[i];
@@ -63,14 +98,14 @@ const fragmentShader = /* glsl */ `
       float sun = pow(max(dot(refracted, uSunDirection), 0.0), 90.0);
       vec3 mirrored = uDeep * (1.1 + 1.6 * smoothstep(0.0, 0.6, cosine));
       color = mix(mirrored, uSky + sun * uSunColor, window);
-      color += max(crest, 0.0) * 0.35 * uGlow;
-      alpha = mix(0.92, 0.55, window);
+      color += (max(crest, 0.0) * 0.35 + froth * 0.3) * uGlow;
+      alpha = max(mix(0.92, 0.55, window), froth * 0.9);
     } else {
       float facing = max(dot(-toFragment, up), 0.0);
       float fresnel = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
       float glint = pow(max(dot(reflect(toFragment, up), uSunDirection), 0.0), 220.0);
-      color = mix(uDeep * 1.2, uSky, fresnel) + glint * uSunColor * 1.15 + max(crest, 0.0) * 0.3 * uGlow;
-      alpha = mix(0.72, 0.98, fresnel);
+      color = mix(uDeep * 1.2, uSky, fresnel) + glint * uSunColor * 1.15 + (max(crest, 0.0) * 0.3 + froth * 0.55) * uGlow;
+      alpha = max(mix(0.72, 0.98, fresnel), froth);
     }
     gl_FragColor = vec4(color, alpha);
     #include <tonemapping_fragment>
@@ -112,8 +147,19 @@ export function createWater(light: WaterLight): Water {
     fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
   // 霧は頂点ごとの奥行きを補間して使うため、細かく分けておく
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth, 24, 24).rotateX(-Math.PI / 2), material);
-  mesh.position.y = waterLevel;
+  const { minX, maxX, minZ, maxZ } = BOUNDS;
+  const geometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, Math.round((maxX - minX) / CELL), Math.round((maxZ - minZ) / CELL))
+    .rotateX(-Math.PI / 2)
+    .translate((minX + maxX) / 2, waterLevel, (minZ + maxZ) / 2);
+  const position = geometry.getAttribute('position');
+  const flow = new THREE.Vector3();
+  const flows = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i++) {
+    surfaceFlow(position.getX(i), position.getZ(i), flow);
+    flows.set([flow.x, flow.z], i * 2);
+  }
+  geometry.setAttribute('aFlow', new THREE.BufferAttribute(flows, 2));
+  const mesh = new THREE.Mesh(geometry, material);
 
   let next = 0;
   return {

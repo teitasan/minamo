@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>minamo 魚の確認</title>
+    <style>
+      body { margin: 0; overflow: hidden; background: #1f6f73; color: #f2fbf8; font: 14px "Hiragino Sans", "Noto Sans JP", sans-serif; }
+      canvas { display: block; }
+      form { position: fixed; left: 20px; bottom: 18px; display: grid; grid-template-columns: auto 180px auto; gap: 6px 12px; align-items: center; text-shadow: 0 1px 4px #0b3436aa; }
+      form output { font-variant-numeric: tabular-nums; }
+      form button { grid-column: 1 / -1; justify-self: start; padding: 7px 18px; border: 0; border-radius: 16px; background: #f2fbf8; color: #0f4a4d; font: inherit; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <form></form>
+    <script type="module" src="/src/fishViewer.ts"></script>
+  </body>
+</html>

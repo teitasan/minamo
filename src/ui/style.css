@@ -1,8 +1,10 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1f6f73; }
 body { font-family: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; color: #f2fbf8; user-select: none; }
 canvas { position: fixed; inset: 0; display: block; }
+#map { inset: auto 28px 26px auto; z-index: 1; width: clamp(120px, 20vmin, 180px); aspect-ratio: 1; border-radius: 50%; opacity: 0.88; box-shadow: 0 0 0 2px #f2fbf8b3, 0 2px 14px #08282b99; pointer-events: none; }
 
 #hud { position: fixed; z-index: 1; left: 28px; bottom: 26px; pointer-events: none; text-shadow: 0 1px 4px #0b3436aa; }
+#family { margin-bottom: 4px; font-size: 14px; color: #cfeee5; }
 #size { margin-bottom: 6px; font-size: 17px; font-variant-numeric: tabular-nums; }
 #gauge { position: relative; width: 260px; height: 10px; border-radius: 5px; overflow: hidden; background: #08282b80; }
 #gauge div { position: absolute; inset: 0 auto 0 0; border-radius: 5px; }
@@ -17,7 +19,7 @@ canvas { position: fixed; inset: 0; display: block; }
 #gauge.exhausted { animation: blink 0.5s steps(2, jump-none) infinite; }
 @keyframes blink { from { background: #08282b80; } to { background: #b5392c; } }
 #gauge.starving #gauge-max { background: #ffb08a80; }
-body:is([data-screen="start"], [data-screen="over"]) #hud, body:not([data-screen="playing"]) .sign { display: none; }
+body:is([data-screen="start"], [data-screen="over"]) :is(#hud, #map), body:not([data-screen="playing"]) :is(.sign, .label) { display: none; }
 
 #feed { position: absolute; left: 0; bottom: 100%; margin-bottom: 10px; white-space: nowrap; }
 #feed p { margin: 4px 0 0; font-size: 17px; animation: fade 2.4s ease-in forwards; }
@@ -30,6 +32,15 @@ body:is([data-screen="start"], [data-screen="over"]) #hud, body:not([data-screen
 #flash { background: radial-gradient(ellipse at center, #b5392c33 20%, #b5392ce6 100%); }
 /* 追ってくる側の縁だけを濃くする */
 #danger { background: linear-gradient(var(--angle, 0rad), transparent 62%, #2a0508cc 100%); transition: opacity 0.2s; }
+/* 同じ種の相手が跳ねた側の縁を、淡く光らせる */
+#sense { background: linear-gradient(var(--angle, 0rad), transparent 70%, #ffe9a899 100%); }
+/* 世代が替わる間の暗転 */
+#dawn { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: #06282b; opacity: 0; }
+/* 同じ種の相手に添える、どんな相手かと寄り添いの進み具合 */
+.label { position: fixed; z-index: 1; left: 0; top: 0; pointer-events: none; text-shadow: 0 1px 4px #0b3436cc; }
+.label p { width: max-content; margin: 0; font-size: 15px; color: #ffeeb8; transform: translate(-50%, -100%); }
+.label > div { width: 90px; height: 5px; margin: 5px 0 0 -45px; border-radius: 3px; overflow: hidden; background: #08282b99; }
+.label > div > div { height: 100%; background: #ffe08a; }
 .sign { position: fixed; z-index: 1; box-sizing: border-box; border-radius: 50%; pointer-events: none; }
 /* 狙っている相手に重ねる、四隅だけの枠 */
 #lock {
@@ -40,12 +51,13 @@ body:is([data-screen="start"], [data-screen="over"]) #hud, body:not([data-screen
     linear-gradient(var(--line) 0 0) 0 100% / 12px 3px, linear-gradient(var(--line) 0 0) 0 100% / 3px 12px,
     linear-gradient(var(--line) 0 0) 100% 100% / 12px 3px, linear-gradient(var(--line) 0 0) 100% 100% / 3px 12px;
   background-repeat: no-repeat;
+  opacity: 0.6;
 }
-/* 噛みつきが届くと色が付く */
-#lock[data-prospect="sure"] { --line: #c8ff5e; }
-#lock[data-prospect="risky"] { --line: #ffb14a; }
-/* 天敵は、届くかどうかに関係なく赤 */
-#lock[data-prospect="deadly"] { --line: #ff4b3e; }
+/* 噛みつきが届くと、くっきりする */
+#lock.reachable { opacity: 1; filter: drop-shadow(0 0 3px var(--line)); }
+/* 噛んだことのある相手の、残りの活力 */
+#lock > div { position: absolute; left: 0; right: 0; bottom: -10px; height: 4px; border-radius: 2px; overflow: hidden; background: #08282bb3; }
+#lock > div > div { height: 100%; background: var(--line); }
 
 /* 釣り人との引き合い */
 [hidden] { display: none !important; }
@@ -76,7 +88,7 @@ body:not([data-screen="over"]) #result, body[data-screen="over"] :is(#controls, 
 #result { text-align: center; }
 #result p { margin: 8px 0 0; }
 #result #final-size { font-size: 52px; font-weight: 300; font-variant-numeric: tabular-nums; }
-#result :is(#best, #crown) { color: #dcff9e; }
+#result :is(#best, #crown, #final-line) { color: #dcff9e; }
 h2 { margin: 0; font-size: 24px; font-weight: 500; }
 dl { display: grid; grid-template-columns: auto auto; gap: 8px 20px; margin: 0; font-size: 15px; }
 dt { text-align: right; color: #bfe9dd; }
@@ -93,9 +105,6 @@ button:focus-visible { outline: 3px solid #bdf06a; outline-offset: 3px; }
 #dex ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 #dex li { padding-bottom: 12px; border-radius: 8px; overflow: hidden; background: #14494d; }
 #dex img { display: block; width: 100%; aspect-ratio: 2; }
-/* ルアーは、似せた生き物の絵に糸を付けて見せる */
-#dex .lure { position: relative; }
-#dex .lure::before { content: ""; position: absolute; left: 50%; top: 0; width: 1px; height: 52px; background: #f2fbf8b3; }
 #dex li h3 { margin: 10px 14px 4px; font-size: 16px; font-weight: 500; }
 #dex li p { margin: 0 14px; font-size: 13px; line-height: 1.6; }
 #dex .count { margin-top: 6px; color: #dcff9e; font-variant-numeric: tabular-nums; }

@@ -2,14 +2,18 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { directionOf } from '../core/angles';
 import type { Pose } from '../player/swimmer';
-import { floorHeight } from '../world/terrain';
 import type { Angler } from './angler';
+import { createLureBody } from './bodies';
+import { LURES } from './lures';
 
-const { waterLevel, width } = CONFIG.world;
+const { waterLevel } = CONFIG.world;
+const GLINT_TIME = CONFIG.angling.glintTime;
 const SEGMENTS = 18;
-/** 針が光る間隔と長さ（秒） */
-const GLINT_EVERY = 2.4;
-const GLINT_TIME = 0.35;
+/** 糸のきらめきが、口元から走る距離と、光の筋の長さ */
+const GLINT_RUN = 8;
+const GLINT_LENGTH = 3;
+/** 食いついた瞬間に、ルアーが正体を現す演出の秒数 */
+const REVEAL_TIME = 0.35;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** 岸に立つ釣り人。1 = 10cm なので、背丈は17ほど */
@@ -32,7 +36,7 @@ function figure(): THREE.Group {
   return group;
 }
 
-/** 釣り人、竿、糸、針を描く。mouth は針の掛かった口の位置 */
+/** 釣り人、竿、糸、正体を現したルアーを描く。食いつくまで、糸はきらめく一瞬しか見せない */
 export function createAnglerView(scene: THREE.Scene) {
   const person = figure();
   const rod = new THREE.Mesh(
@@ -42,9 +46,11 @@ export function createAnglerView(scene: THREE.Scene) {
   const lineMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true });
   const line = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5), lineMaterial, SEGMENTS);
   line.frustumCulled = false;
-  const hook = new THREE.Mesh(
-    new THREE.TorusGeometry(0.16, 0.022, 6, 12, Math.PI * 1.3).rotateY(Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xdfe6ea, metalness: 0.6, roughness: 0.25, emissive: 0x8a979c }),
+  const bodies = new Map(LURES.map(({ id }) => [id, createLureBody(id)]));
+  // 塗装した硬い物らしく、つやを強くして、暗い水中でも色を沈ませない
+  const bait = new THREE.Mesh(
+    bodies.get('minnow'),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.05, side: THREE.DoubleSide, emissive: 0x2a2a2a }),
   );
   const glint = new THREE.Mesh(
     new THREE.OctahedronGeometry(1).scale(0.12, 1, 0.12),
@@ -53,9 +59,10 @@ export function createAnglerView(scene: THREE.Scene) {
   const glintCross = new THREE.Mesh(glint.geometry, glint.material);
   glintCross.rotation.z = Math.PI / 2;
   glint.add(glintCross);
-  const all = [person, rod, line, hook, glint];
+  const all = [person, rod, line, bait, glint];
   scene.add(...all);
 
+  const white = new THREE.Color(0xffffff);
   const slack = new THREE.Color(0xe6f4f0);
   const taut = new THREE.Color(0xffc46b);
   const worn = new THREE.Color(0xff6a4d);
@@ -65,6 +72,8 @@ export function createAnglerView(scene: THREE.Scene) {
   const axis = new THREE.Vector3();
   const dummy = new THREE.Object3D();
   let time = 0;
+  /** 正体を現してからの秒数 */
+  let shown = 0;
 
   const stretch = (o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, thickness: number) => {
     axis.subVectors(b, a);
@@ -76,16 +85,14 @@ export function createAnglerView(scene: THREE.Scene) {
 
   return (angler: Angler, player: Pose, playerScale: number, camera: THREE.Camera, alpha: number, dt: number) => {
     time += dt;
-    const { lure, fight, landed, tip } = angler;
+    const { lure, fight, landed, tip, snagged } = angler;
+    shown = snagged ? shown + dt : 0;
     for (const o of all) o.visible = angler.present;
     if (!angler.present) return;
 
     // 竿先の外側の岸に立ち、水の方を向く
-    const alongX = Math.abs(tip.x) > Math.abs(tip.z);
-    const shore = width / 2 - 1;
-    const x = alongX ? Math.sign(tip.x) * shore : tip.x;
-    const z = alongX ? tip.z : Math.sign(tip.z) * shore;
-    person.position.set(x, floorHeight(x, z), z);
+    const { x, z } = angler.foot;
+    person.position.copy(angler.foot);
     person.rotation.y = Math.atan2(tip.x - x, tip.z - z);
     // 引いている間は、竿先を震わせる
     const pulling = landed || fight?.reeling;
@@ -95,34 +102,46 @@ export function createAnglerView(scene: THREE.Scene) {
     to.copy(person.position).addScaledVector(axis, 3.6).setY(person.position.y + 11);
     stretch(rod, to, from, 1);
 
-    if (lure) {
-      end.lerpVectors(lure.previousPosition, lure.position, alpha);
-      directionOf(lure.yaw, lure.pitch, axis);
-      hook.position.copy(end).addScaledVector(axis, lure.scale * 0.05);
-      hook.position.y -= lure.scale * (lure.species.id === 'insect' ? 0.12 : 0.2);
-      hook.rotation.set(0, lure.yaw, 0);
-      hook.scale.setScalar(Math.max(0.7, lure.scale));
-      end.addScaledVector(axis, lure.scale * 0.48);
-    } else {
+    // 糸の付け根。食いつく前は獲物の口元、掛かった後はルアーの先
+    bait.visible = snagged !== null;
+    const reveal = Math.min(1, shown / REVEAL_TIME);
+    if (snagged) {
       directionOf(player.yaw, player.pitch, axis);
-      end.copy(player.position).addScaledVector(axis, playerScale * 0.48);
+      end.copy(player.position).addScaledVector(axis, playerScale * 0.46);
+      bait.geometry = bodies.get(snagged.lure.id)!;
+      // 糸に引かれて、口の横から竿の方へ突き出る
+      axis.subVectors(from, end).normalize();
+      const size = snagged.scale * (1 + Math.sin(reveal * Math.PI) * 0.6);
+      bait.position.copy(end).addScaledVector(axis, size * 0.38);
+      bait.lookAt(from);
+      bait.scale.setScalar(size);
+      end.addScaledVector(axis, size * 0.84);
+    } else if (lure) {
+      end.lerpVectors(lure.previousPosition, lure.position, alpha);
+      end.addScaledVector(directionOf(lure.yaw, lure.pitch, axis), lure.scale * 0.48);
     }
-    hook.visible = lure !== null;
-    const shine = (time % GLINT_EVERY) / GLINT_TIME;
-    glint.visible = lure !== null && shine < 1;
-    if (glint.visible) {
-      glint.position.copy(hook.position);
-      glint.quaternion.copy(camera.quaternion);
-      glint.scale.setScalar(Math.sin(shine * Math.PI) * 0.34 * Math.max(0.8, hook.scale.x));
-    }
+    /** 糸を走る光の、先頭までの距離。光っていなければ負 */
+    const gleam = lure && angler.glint > 0 ? (1 - angler.glint / GLINT_TIME) * GLINT_RUN : -1;
+    line.visible = snagged !== null || gleam >= 0;
+    glint.visible = gleam >= 0 || (snagged !== null && reveal < 1);
 
     // 緩んでいれば垂れ、張っていればまっすぐ
-    const sag = pulling ? 0 : fight ? (angler.warning ? 0.6 : 3) : 0.8;
+    // 食いついた直後は、緩んだ糸が跳ね上がって震えながら張る
+    const snap = snagged ? Math.exp(-shown * 9) * Math.cos(shown * 45) * 3 : 0;
+    const sag = (pulling ? 0 : fight ? (angler.warning ? 0.6 : 3) : 0.8) + snap;
     const at = (t: number, out: THREE.Vector3) => {
       out.lerpVectors(end, from, t);
       out.y -= Math.sin(t * Math.PI) * sag;
       return out;
     };
+    if (glint.visible) {
+      if (gleam >= 0) at(Math.min(1, gleam / end.distanceTo(from)), glint.position);
+      else glint.position.copy(bait.position);
+      glint.quaternion.copy(camera.quaternion);
+      const far = glint.position.distanceTo(camera.position);
+      glint.scale.setScalar(gleam >= 0 ? far * 0.035 * Math.sin((0.25 + (gleam / GLINT_RUN) * 0.75) * Math.PI) : bait.scale.x * 0.6 * (1 - reveal));
+    }
+    const total = end.distanceTo(from);
     // 口元に近いほど区切りを細かくする
     const a = new THREE.Vector3();
     const b = at(0, new THREE.Vector3());
@@ -131,13 +150,15 @@ export function createAnglerView(scene: THREE.Scene) {
       at(((i + 1) / SEGMENTS) ** 1.5, b);
       const d = Math.min(a.distanceTo(camera.position), b.distanceTo(camera.position));
       // 遠くでも消えないよう、画面での太さを保つ
-      stretch(dummy, a, b, Math.max(0.008, d * (fight || landed ? 0.0016 : 0.0008)));
+      // きらめく間は、どの魚の糸か分かるよう、口元から光の先頭までを細くつなぐ
+      const ahead = (((i + 0.5) / SEGMENTS) ** 1.5) * total - gleam;
+      const lit = snagged ? 1 : Math.max(ahead < 0 ? 0.55 : 0, 1 - Math.abs(ahead) / GLINT_LENGTH);
+      stretch(dummy, a, b, Math.max(0.008, d * 0.0016) * lit);
       dummy.updateMatrix();
       line.setMatrixAt(i, dummy.matrix);
     }
     line.instanceMatrix.needsUpdate = true;
-    lineMaterial.color.copy(pulling ? taut : slack).lerp(worn, fight?.reeling ? fight.wear : 0);
-    lineMaterial.opacity = fight || landed ? 1 : 0.55;
+    lineMaterial.color.copy(!snagged ? white : pulling ? taut : slack).lerp(worn, fight?.reeling ? fight.wear : 0);
     // 空中では霧が薄いので、水面の手前にも描かれるようにする
     line.renderOrder = camera.position.y > waterLevel ? 1 : 0;
   };

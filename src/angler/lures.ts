@@ -1,6 +1,6 @@
 import type { SpeciesId } from '../creatures/species';
 
-/** 獲物に似せたルアー。数を絞り、どれも見破れるようにする */
+/** 獲物に似せたルアー。食いつくまでは、本物とまったく同じ姿で描く。数を絞り、どれも動きで見破れるようにする */
 export interface Lure {
   /** 似せている生き物 */
   readonly id: SpeciesId;
@@ -27,8 +27,13 @@ export const LURES: readonly Lure[] = [
     aimsAt: [0, 32], size: [7, 10], speed: 4.2,
   },
   {
+    id: 'shrimp', name: 'エビのルアー',
+    note: '本物は近づくと後ろへ跳ね、砂に潜る。逃げずに同じ拍子で跳ね続けるなら偽物。',
+    aimsAt: [0, 24], size: [5, 7.5], speed: 3.4,
+  },
+  {
     id: 'hunter', name: '大物用のルアー',
-    note: '近づいても逃げない中型魚はいない。口元の糸を探すこと。',
+    note: '近づいても逃げない中型魚はいない。慌てて噛まず、口元の糸が光らないか見ること。',
     aimsAt: [28, Infinity], size: [16, 22], speed: 5,
   },
 ];

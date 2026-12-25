@@ -21,15 +21,15 @@ export interface FishLook {
 }
 
 const FISH_LOOKS = {
-  player: { back: 0x5f7f3a, belly: 0xf0e6b8, fin: 0x55703a, height: 0.32, width: 0.17, dorsal: [0.15, -0.24, 0.42], snout: 1 },
   minnow: { back: 0x6fa3b8, belly: 0xf6fbfb, fin: 0x9cc0c9, height: 0.2, width: 0.11, dorsal: [0.02, -0.14, 0.45], snout: 1.3 },
   dace: { back: 0x4f7a6a, belly: 0xf4ecd0, fin: 0xd9854a, height: 0.24, width: 0.12, dorsal: [0.04, -0.16, 0.5], snout: 1.5 },
+  sweetfish: { back: 0x6b7a45, belly: 0xf3edc4, fin: 0xe0b04a, height: 0.21, width: 0.12, dorsal: [0.1, -0.12, 0.75], snout: 1.7 },
   hunter: { back: 0x9a6b3c, belly: 0xf0d9a6, fin: 0xb9562e, height: 0.36, width: 0.16, dorsal: [0.2, -0.26, 0.5], snout: 1.1 },
   bass: { back: 0x454f72, belly: 0xd3d3cc, fin: 0x7d4658, height: 0.31, width: 0.18, dorsal: [0.16, -0.32, 0.42], snout: 1.7, eye: 0.85 },
   apex: { back: 0x2c3f38, belly: 0xa9b48f, fin: 0x3a4b3a, height: 0.23, width: 0.16, dorsal: [-0.2, -0.36, 0.7], snout: 2.8, eye: 0.7 },
 } satisfies Record<string, FishLook>;
 
-function paint(geometry: THREE.BufferGeometry, colorAt: (x: number, y: number, z: number, out: THREE.Color) => void) {
+export function paint(geometry: THREE.BufferGeometry, colorAt: (x: number, y: number, z: number, out: THREE.Color) => void) {
   const position = geometry.getAttribute('position');
   const colors = new Float32Array(position.count * 3);
   const color = new THREE.Color();
@@ -42,7 +42,7 @@ function paint(geometry: THREE.BufferGeometry, colorAt: (x: number, y: number, z
   return geometry;
 }
 
-const flat = (hex: number) => {
+export const flat = (hex: number) => {
   const color = new THREE.Color(hex);
   return (_x: number, _y: number, _z: number, out: THREE.Color) => void out.copy(color);
 };
@@ -156,7 +156,7 @@ function insectBody(): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
-export function createBody(kind: SpeciesId | 'player'): THREE.BufferGeometry {
+export function createBody(kind: SpeciesId): THREE.BufferGeometry {
   if (kind === 'shrimp') return shrimpBody();
   if (kind === 'insect') return insectBody();
   return fishBody(FISH_LOOKS[kind]);

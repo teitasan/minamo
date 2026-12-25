@@ -4,16 +4,20 @@ import { CONFIG } from '../config';
 import { Game, type GameEvents } from '../game/game';
 import type { SwimIntent } from '../player/swimmer';
 import { relationTo } from '../rules/size';
-import { createLayout, seeded } from '../world/layout';
+import { MIDSTREAM } from '../world/areas';
+import { createLayout, createWorldLayout, seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
+import { channelCenter, floorHeight, riverCenter } from '../world/terrain';
+import { speciesOf } from '../creatures/species';
+import { biteReach } from '../rules/bite';
 import { LURES } from './lures';
 
 const DT = 1 / 60;
 const STILL: SwimIntent = { lookYaw: 0, lookPitch: 0, thrust: false, dash: false, brake: false, steer: 0 };
 const open = createObstacles({ rocks: [], logs: [], weeds: [] });
 
-function setup({ obstacles = open, seed = 5, events = {} as GameEvents } = {}) {
-  const game = new Game(obstacles, () => false, seeded(seed), events);
+function setup({ obstacles = open, seed = 5, random = seeded(seed), events = {} as GameEvents } = {}) {
+  const game = new Game(obstacles, () => false, random, events);
   game.safeTime = 0;
   const run = (seconds: number, intent = STILL) => {
     for (let i = 0; i < seconds * 60; i++) game.step(DT, intent);
@@ -43,6 +47,28 @@ test('どの体長のときも、一口で食べられる大きさのルアー�
       expect(Math.hypot(tip.x - lure!.position.x, tip.z - lure!.position.z)).toBeGreaterThanOrEqual(CONFIG.angling.minLine);
     }
   }
+});
+
+test('川では、長い糸を張れる岸に立って淵へ投げ込む。水路の途中には投げ込まない', () => {
+  const obstacles = createObstacles(createWorldLayout());
+  const { waterLevel } = CONFIG.world;
+  let casts = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const { game } = setup({ obstacles, seed });
+    const { angler } = game;
+    expect(angler.cast(new Vector3(75, 24, channelCenter(75)), 20)).toBe(false);
+    const z = seed * 7 - 108;
+    if (!angler.cast(new Vector3(riverCenter(z), 24, z), 20)) continue;
+    casts++;
+    const { x, z: at } = angler.lure!.position;
+    expect(MIDSTREAM.holds(x)).toBe(true);
+    expect(floorHeight(x, at)).toBeLessThan(waterLevel - 8);
+    expect(Math.hypot(angler.tip.x - x, angler.tip.z - at)).toBeGreaterThanOrEqual(CONFIG.angling.minLine);
+    // 足元は岸の上、竿先は水の上にある
+    expect(floorHeight(angler.foot.x, angler.foot.z)).toBeGreaterThan(waterLevel);
+    expect(floorHeight(angler.tip.x, angler.tip.z)).toBeLessThan(waterLevel);
+  }
+  expect(casts).toBeGreaterThan(20);
 });
 
 test('食われなかったルアーは、岩に埋まらずに引き上げられ、また投げ込まれる', () => {
@@ -82,6 +108,88 @@ test('ルアーに食いつくと、腹は膨れずに針に掛かる。引き�
   game.bite();
   run(0.2);
   expect(game.energy.current).toBeGreaterThanOrEqual(current);
+});
+
+test('食いつくまでは本物の生き物として扱い、食いつくと正体が分かり、糸が切れると外れる', () => {
+  const { game, run } = setup();
+  const { angler, player } = game;
+  angler.cast(player.pose.position, game.size);
+  const lure = angler.lure!;
+  expect(lure.species).toBe(speciesOf(lure.species.id));
+  expect(angler.snagged).toBeNull();
+  lure.position.copy(player.pose.position).add(new Vector3(0, 0, 1.5));
+  run(DT);
+  game.bite();
+  run(0.4);
+  expect(angler.lure).toBeNull();
+  expect(angler.snagged).toMatchObject({ lure: { id: lure.species.id }, scale: lure.scale });
+  angler.fight!.wear = 1;
+  run(DT);
+  expect(angler.fight).toBeNull();
+  expect(angler.snagged).toBeNull();
+});
+
+test('糸は、噛みつきが届く手前まで近づいたときだけ、運がよければ一瞬光る', () => {
+  /** 泳ぎながら近づき、噛みつきが届くまでに光った時間を返す。光らなければ null */
+  const approach = (size: number, luck: number, dash: boolean): number | null => {
+    // 投げ込むまでは乱数を使い、その後は決まった運にする
+    let fixed = false;
+    const dice = seeded(5);
+    const { game } = setup({ random: () => (fixed ? luck : dice()) });
+    const { angler, player } = game;
+    game.size = size;
+    game.angler.cast(player.pose.position, size);
+    fixed = true;
+    const lure = angler.lure!;
+    const intent = { ...STILL, thrust: true, dash };
+    let seen: number | null = null;
+    for (let t = 0; t < 6; t += DT) {
+      // 泳ぎが最高速に乗ってから届くよう、正面の少し先に置く
+      if (t === 0) lure.position.copy(player.pose.position).add(new Vector3(0, 0, 22 * player.scale ** 0.4));
+      const { x, y } = player.pose.position;
+      lure.position.set(x, y, lure.position.z);
+      lure.velocity.set(0, 0, 0);
+      const d = lure.position.distanceTo(player.pose.position);
+      if (d < biteReach(player.scale, lure.scale)) break;
+      if (angler.glint > 0) {
+        seen ??= t;
+        expect(d).toBeLessThan(biteReach(player.scale, lure.scale) + 5 * player.scale ** 0.4);
+      }
+      game.energy = { max: 100, current: 100, exhausted: false };
+      game.step(DT, intent);
+      if (seen !== null && t - seen > 3) break;
+      if (lure.position.distanceTo(player.pose.position) < biteReach(player.scale, lure.scale)) return seen === null ? null : t - seen;
+    }
+    return seen;
+  };
+  for (const size of [10, 25, 45]) {
+    expect(approach(size, 0.99, false)).toBeNull();
+    // ふつうに泳いでいれば、見てから止まれる。ダッシュで突っ込むと間に合わない
+    expect(approach(size, 0, false)).toBeGreaterThan(0.33);
+    expect(approach(size, 0, true)).toBeLessThan(0.28);
+  }
+});
+
+test('エビのルアーは、水底から跳ねては沈みながら引かれる', () => {
+  for (let seed = 1; seed < 40; seed++) {
+    const { game } = setup({ seed });
+    const { angler, player } = game;
+    if (!angler.cast(player.pose.position, 12) || angler.lure!.species.id !== 'shrimp') continue;
+    const heights: number[] = [];
+    for (let t = 0; t < 30 && angler.lure; t += DT) {
+      const { x, y, z } = angler.lure.position;
+      // 竿のそばまで来ると、引き上げられる
+      if (Math.hypot(angler.tip.x - x, angler.tip.z - z) < CONFIG.angling.retrieveUntil + 0.5) break;
+      if (t > 7) heights.push(y - floorHeight(x, z));
+      angler.step(DT, player, 12, STILL, true);
+    }
+    expect(Math.min(...heights)).toBeGreaterThan(0);
+    expect(Math.min(...heights)).toBeLessThan(0.3);
+    expect(Math.max(...heights)).toBeGreaterThan(0.6);
+    expect(Math.max(...heights)).toBeLessThan(2);
+    return;
+  }
+  expect.unreachable('エビのルアーが一度も投げ込まれなかった');
 });
 
 test('何もしなければ岸へ寄せられ、釣り上げられて終わる', () => {

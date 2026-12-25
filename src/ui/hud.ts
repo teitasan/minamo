@@ -1,17 +1,29 @@
 import { CONFIG } from '../config';
 import type { Energy } from '../rules/energy';
+import { edibilityColor } from './edibility';
 import { GaugeGrowth } from './gaugeGrowth';
 
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
-
-/** 今噛みついたらどうなるか。far は届かない、sure は確実に食べられる、risky は逃げられるかもしれない、deadly は食べられない天敵 */
-export type Prospect = 'far' | 'sure' | 'risky' | 'deadly';
 
 /** 狙っている相手に重ねる枠。大きさは相手によらず同じ */
 export interface Frame {
   readonly x: number;
   readonly y: number;
-  readonly prospect: Prospect;
+  /** 噛みついたら食べられる確率。枠の色になる */
+  readonly chance: number;
+  /** 今噛みつけば届くか。届かないうちは薄くする */
+  readonly reachable: boolean;
+  /** 噛んだことのある相手の、残りの活力（0〜1）。まだ噛んでいなければ null */
+  readonly gauge: number | null;
+}
+
+/** 同じ種の相手に添える札 */
+export interface KinLabel {
+  readonly x: number;
+  readonly y: number;
+  readonly text: string;
+  /** 寄り添いの進み具合（0〜1） */
+  readonly progress: number;
 }
 
 /** 釣り人との引き合いの様子 */
@@ -52,7 +64,16 @@ export function createHud() {
   const weeds = find('#weeds');
   const danger = find('#danger');
   const flash = find('#flash');
+  const sense = find('#sense');
+  const dawn = find('#dawn');
+  const family = find('#family');
+  const kin = find('#kin');
+  const kinText = find('#kin p');
+  const kinBar = find('#kin > div');
+  const kinProgress = find('#kin > div > div');
   const lock = find('#lock');
+  const lockGauge = find('#lock > div');
+  const lockLeft = find('#lock > div > div');
   const banner = find('#banner');
   const fight = find('#fight');
   const pull = find('#pull');
@@ -94,11 +115,36 @@ export function createHud() {
       flash.getAnimations().forEach((a) => a.cancel());
       flash.animate([{ opacity: 0.75 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
     },
+    /** 血筋の様子を、体長の上に出す */
+    family(text: string) {
+      family.textContent = text;
+    },
+    /** 同じ種の相手が跳ねた側の縁を光らせる。angle は上が 0、右回り */
+    sense(angle: number) {
+      sense.style.setProperty('--angle', `${angle.toFixed(3)}rad`);
+      sense.getAnimations().forEach((a) => a.cancel());
+      sense.animate([{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], 1800);
+    },
+    /** 世代が替わる間の暗さ（0〜1） */
+    dawn(darkness: number) {
+      dawn.style.opacity = darkness.toFixed(2);
+    },
+    kin(at: KinLabel | null) {
+      kin.hidden = !at;
+      if (!at) return;
+      kin.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      if (kinText.textContent !== at.text) kinText.textContent = at.text;
+      kinBar.style.visibility = at.progress > 0 ? 'visible' : 'hidden';
+      kinProgress.style.width = `${at.progress * 100}%`;
+    },
     frame(at: Frame | null) {
       lock.hidden = !at;
       if (!at) return;
       lock.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
-      lock.dataset.prospect = at.prospect;
+      lock.style.setProperty('--line', edibilityColor(at.chance));
+      lock.classList.toggle('reachable', at.reachable);
+      lockGauge.hidden = at.gauge === null;
+      if (at.gauge !== null) lockLeft.style.width = percent(at.gauge * 100);
     },
     /** 引き合いの間だけ、糸の残りと引かれる向きを出す */
     tug(t: Tug | null) {
@@ -125,6 +171,7 @@ export function createHud() {
       this.warn(0, 0);
       this.frame(null);
       this.tug(null);
+      this.kin(null);
       banner.getAnimations().forEach((a) => a.cancel());
     },
   };
@@ -157,9 +204,10 @@ export function createScreens(on: { start(): Promise<boolean>; dex(): void }) {
       button.textContent = START_LABEL[screen];
       if (screen === 'playing') note.textContent = '';
     },
-    result(cause: string, size: number, catches: number, best: boolean, crowned: boolean) {
+    result(cause: string, size: number, catches: number, best: boolean, crowned: boolean, line: string) {
       find('#cause').textContent = cause;
       find('#final-size').textContent = `${size.toFixed(1)} cm`;
+      find('#final-line').textContent = line;
       find('#final-catches').textContent = `${catches}匹`;
       find('#best').hidden = !best;
       find('#crown').hidden = !crowned;

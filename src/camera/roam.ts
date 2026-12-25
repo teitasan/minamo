@@ -2,20 +2,37 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
 import { CONFIG } from '../config';
 import { Swimmer } from '../player/swimmer';
-import { createLayout, seeded } from '../world/layout';
-import { createObstacles } from '../world/obstacles';
+import { createCurrent } from '../world/current';
+import { createLayout, createWorldLayout, seeded } from '../world/layout';
+import { createObstacles, type Obstacles } from '../world/obstacles';
+import { channelCenter, riverCenter } from '../world/terrain';
 import { FollowCamera } from './followCamera';
 
 const DT = 1 / 60;
 const { waterLevel } = CONFIG.world;
-const obstacles = createObstacles(createLayout(7));
+
+interface Place {
+  readonly name: string;
+  readonly obstacles: Obstacles;
+  /** 泳ぎ始める場所。何回目かで変える */
+  start(run: number): readonly [x: number, y: number, z: number];
+}
+
+const pond: Place = { name: '池', obstacles: createObstacles(createLayout(7)), start: () => [0, 18, 0] };
+/** 狭い水路と、浅い瀬から始める */
+export const river: Place = {
+  name: '水路と川',
+  obstacles: createObstacles(createWorldLayout()),
+  start: (run) => (run % 2 ? [75, 24, channelCenter(75)] : [riverCenter(53), 26, 53]),
+};
 
 /** 無作為に見回しながら、ダッシュや急停止も混ぜて泳ぎ続ける */
-function wander(scale: number, seed: number, seconds: number) {
+function wander({ obstacles, start }: Place, scale: number, seed: number, seconds: number) {
   const random = seeded(seed);
   const swimmer = new Swimmer(obstacles);
   swimmer.scale = scale;
-  swimmer.place(0, 18, 0);
+  swimmer.current = createCurrent(obstacles, () => false);
+  swimmer.place(...start(seed));
   const camera = new PerspectiveCamera(65, 16 / 9, 0.1, 250);
   const follow = new FollowCamera(camera, obstacles);
   const target = () => ({ position: swimmer.pose.position, scale, airborne: swimmer.airborne, dashing: false });
@@ -65,11 +82,11 @@ function wander(scale: number, seed: number, seconds: number) {
 }
 
 /** 時間がかかるため、サイズごとに別のテストファイルから呼び、並列に走らせる */
-export function describeRoam(size: number): void {
-  describe(`体長 ${size}cm で岩や壁際を含めて泳ぐ`, () => {
+export function describeRoam(size: number, place = pond): void {
+  describe(`体長 ${size}cm で${place.name}の岩や壁際を含めて泳ぐ`, () => {
     const scale = size / 10;
     // 経路ごとのばらつきが大きいので、短い経路を多めに試す
-    const runs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => wander(scale, seed, 60));
+    const runs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => wander(place, scale, seed, 60));
     const total = (key: 'offScreen' | 'close' | 'pops' | 'frames' | 'jumps') => runs.reduce((a, r) => a + r[key], 0);
 
     test('魚は岩や水底に、カメラは岩や流木にめり込まない', () => {

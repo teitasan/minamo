@@ -1,24 +1,29 @@
 import type { Vector3 } from 'three';
 import { CONFIG } from '../config';
 import type { Species } from '../creatures/species';
+import type { Area } from '../world/areas';
 
-const { width, depth } = CONFIG.world;
 const P = CONFIG.life.pasture;
-const COLUMNS = Math.ceil(width / P.cell);
-const ROWS = Math.ceil(depth / P.cell);
-
-function cellOf(x: number, z: number): number {
-  const column = Math.min(COLUMNS - 1, Math.max(0, Math.floor((x + width / 2) / P.cell)));
-  const row = Math.min(ROWS - 1, Math.max(0, Math.floor((z + depth / 2) / P.cell)));
-  return row * COLUMNS + column;
-}
 
 /** 藻やプランクトンのように、水域のどこにでも生えて、食べた場所だけ減る餌 */
 export class Pasture {
-  private readonly stock = new Float64Array(COLUMNS * ROWS).fill(P.stock);
+  private readonly columns: number;
+  private readonly rows: number;
+  private readonly stock: Float64Array;
 
   /** rate は1区画が毎秒増える量 */
-  constructor(private readonly rate: number) {}
+  constructor(private readonly rate: number, private readonly area: Area) {
+    this.columns = Math.ceil(area.width / P.cell);
+    this.rows = Math.ceil(area.depth / P.cell);
+    this.stock = new Float64Array(this.columns * this.rows).fill(P.stock);
+  }
+
+  private cellOf(x: number, z: number): number {
+    const { area, columns, rows } = this;
+    const column = Math.min(columns - 1, Math.max(0, Math.floor((x - area.x + area.width / 2) / P.cell)));
+    const row = Math.min(rows - 1, Math.max(0, Math.floor((z - area.z + area.depth / 2) / P.cell)));
+    return row * columns + column;
+  }
 
   step(dt: number): void {
     for (let i = 0; i < this.stock.length; i++) this.stock[i] = Math.min(P.stock, this.stock[i]! + this.rate * dt);
@@ -26,12 +31,12 @@ export class Pasture {
 
   /** その場所に残っている量（0〜1） */
   at(x: number, z: number): number {
-    return this.stock[cellOf(x, z)]! / P.stock;
+    return this.stock[this.cellOf(x, z)]! / P.stock;
   }
 
   /** その場所で want だけ食べようとし、食べられた量を返す */
   graze(x: number, z: number, want: number): number {
-    const i = cellOf(x, z);
+    const i = this.cellOf(x, z);
     const got = Math.min(want, this.stock[i]!);
     this.stock[i]! -= got;
     return got;

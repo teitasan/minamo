@@ -41,7 +41,10 @@ export interface Creature extends Quarry {
   /** 群れの番号。単独なら -1 */
   readonly school: number;
   readonly position: Vector3;
+  /** 水に対する速度。流れに運ばれる分は含まない */
   readonly velocity: Vector3;
+  /** いる場所の水の流れ。周りを見るときに測り直す */
+  readonly flow: Vector3;
   yaw: number;
   pitch: number;
   /** 描画で前後の更新の間を補うための、直前の姿勢 */
@@ -68,8 +71,13 @@ export interface Creature extends Quarry {
   fleeTime: number;
   /** 食べた後や、逃げられた後に、次の狩りまで休む時間 */
   hungerTime: number;
-  /** 傷ついて遅くなっている残り時間 */
+  /** 傷ついて遅くなっている残り時間と、その間の速さの割合 */
   woundTime: number;
+  limp: number;
+  /** プレイヤーに噛まれたことがあるか */
+  bitten: boolean;
+  /** 噛まれて怒り、プレイヤーを追っている。噛み返すか、見失うまで続く */
+  angry: boolean;
   /** 尾びれの動き */
   swimPhase: number;
   swimEffort: number;
@@ -99,6 +107,7 @@ export function createCreature(
     energy: fullEnergy(), age: Infinity, breedTime: 0,
     position: position.clone(),
     velocity: new Vector3(),
+    flow: new Vector3(),
     yaw, pitch: 0,
     previousPosition: position.clone(), previousYaw: yaw, previousPitch: 0,
     alive: true,
@@ -110,7 +119,7 @@ export function createCreature(
     senseTime: random() * 0.2,
     fleeTime: 0,
     hungerTime: 0,
-    woundTime: 0,
+    woundTime: 0, limp: 1, bitten: false, angry: false,
     swimPhase: random() * 10, swimEffort: 0,
   };
   resize(c, size);

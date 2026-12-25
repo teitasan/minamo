@@ -153,8 +153,8 @@ test('近い大きさの相手に噛みつかれて逃げ延びると、活力�
   const s = setup();
   const victim = s.put('hunter', 18);
   const from = new Vector3(0, 18, 2);
-  expect(s.eco.wound(victim, from)).toBe(true);
-  expect(victim.energy.max).toBe(100 - CONFIG.life.biteDamage);
-  expect(s.eco.wound(victim, from)).toBe(true);
-  expect(s.eco.wound(victim, from)).toBe(false);
+  expect(s.eco.wound(victim, from, 35)).toBe(true);
+  expect(victim.energy.max).toBe(65);
+  expect(s.eco.wound(victim, from, 35)).toBe(true);
+  expect(s.eco.wound(victim, from, 35)).toBe(false);
 });

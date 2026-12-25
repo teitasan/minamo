@@ -4,17 +4,16 @@ import { SPECIES, type Species, type SpeciesId } from '../creatures/species';
 import type { Records } from '../rules/records';
 
 /** 食べた生き物の一覧。まだの種は影絵だけを見せる */
-export function createDex(portraits: ReadonlyMap<SpeciesId, Portrait>, records: () => Records) {
+export function createDex(portraits: ReadonlyMap<SpeciesId, Portrait>, lurePortraits: ReadonlyMap<SpeciesId, Portrait>, records: () => Records) {
   const dialog = document.querySelector<HTMLDialogElement>('#dex')!;
   const species = dialog.querySelector('#dex-species')!;
   const lures = dialog.querySelector('#dex-lures')!;
   const total = dialog.querySelector<HTMLElement>('#dex-total')!;
 
   /** count がなければ、まだ見つけていないものとして影絵だけを見せる */
-  function card(id: SpeciesId, name: string, note: string, missing: string, count: string | null): HTMLLIElement {
+  function card(portrait: Portrait, name: string, note: string, missing: string, count: string | null): HTMLLIElement {
     const item = document.createElement('li');
     const image = document.createElement('img');
-    const portrait = portraits.get(id)!;
     image.src = count ? portrait.color : portrait.shadow;
     image.alt = '';
     const title = document.createElement('h3');
@@ -33,14 +32,14 @@ export function createDex(portraits: ReadonlyMap<SpeciesId, Portrait>, records: 
 
   function speciesCard({ id, name, note }: Species): HTMLLIElement {
     const entry = records().eaten[id];
-    return card(id, name, note, 'まだ食べていない', entry ? `${entry.count}匹　最大 ${entry.largest.toFixed(1)} cm` : null);
+    return card(portraits.get(id)!, name, note, 'まだ食べていない', entry ? `${entry.count}匹　最大 ${entry.largest.toFixed(1)} cm` : null);
   }
 
   function lureCard({ id, name, note }: Lure): HTMLLIElement {
     const count = records().lures[id];
-    const item = card(id, name, note, 'まだ奪っていない', count ? `${count}個` : null);
-    item.classList.add('lure');
-    return item;
+    // 奪うまでは、似せた生き物の影絵にする
+    const { shadow } = portraits.get(id)!;
+    return card({ color: lurePortraits.get(id)!.color, shadow }, name, note, 'まだ奪っていない', count ? `${count}個` : null);
   }
 
   dialog.querySelector('button')!.addEventListener('click', () => dialog.close());

@@ -58,13 +58,73 @@ test('体は満たされている間だけ、時間をかけて育つ', () => {
   expect(game.death).toBeNull();
 });
 
-test('後ろの相手や、大きすぎる相手は狙わない', () => {
+test('後ろの相手は狙わず、まだ食べられない相手は、ほかに獲物がいないときだけ狙う', () => {
   const { game, put, run } = setup();
   put('insect', 5, 0, -2);
-  put('hunter', 16, 0, 1.6);
   game.safeTime = 10;
   run(DT);
   expect(game.aimed).toBeNull();
+  const big = put('hunter', 16, 0, 1.6);
+  run(DT);
+  expect(game.aimed).toBe(big);
+  const prey = put('minnow', 7, 0.5, 1.6);
+  run(DT);
+  expect(game.aimed).toBe(prey);
+});
+
+test('食べられない大きな魚にも、噛みつけばゲージを削れ、弱らせれば食べられる', () => {
+  const { game, put, run } = setup({ luck: 0.5 });
+  const apex = put('apex', 45, 0, 2.5);
+  const before = apex.energy.max;
+  let bites = 0;
+  for (; apex.alive && bites < 60; bites++) {
+    // 逃げも襲いもさせず、噛み続ける
+    apex.position.copy(game.player.pose.position).add(new Vector3(0, 0, 2.5));
+    apex.velocity.set(0, 0, 0);
+    game.energy = { max: 100, current: 100, exhausted: false };
+    apex.mode = 'wander';
+    apex.target = null;
+    game.bite();
+    run(CONFIG.bite.cooldown + DT);
+    if (bites === 0) {
+      expect(apex.energy.max).toBeLessThan(before - 2);
+      expect(apex.energy.max).toBeGreaterThan(before - 8);
+      expect(apex.bitten).toBe(true);
+    }
+  }
+  expect(apex.alive).toBe(false);
+  expect(game.catches).toBe(1);
+  expect(bites).toBeGreaterThan(8);
+});
+
+test('大きな天敵は噛まれると襲い返してくる。小さな魚は逃げる', () => {
+  const { game, put, run } = setup({ luck: 0.99 });
+  game.safeTime = 10;
+  const apex = put('apex', 45, 0, 2.5);
+  // 満腹で、食後の休みの最中でも怒る
+  apex.energy = { max: 100, current: 100, exhausted: false };
+  apex.hungerTime = 999;
+  run(DT);
+  game.bite();
+  run(0.4);
+  expect(apex.mode).toBe('chase');
+  expect(game.chaser).toBe(apex);
+  expect(game.bites).toBe(0);
+  // 怒った相手に噛まれると、ふつうに襲われたときより深手になる
+  const { max } = game.energy;
+  run(3);
+  expect(game.bites).toBe(1);
+  expect(max - game.energy.max).toBeGreaterThan(speciesOf('apex').damage * 1.4);
+  expect(game.death).toBeNull();
+  expect(apex.angry).toBe(false);
+
+  const other = setup({ luck: 0.99 });
+  const minnow = other.put('minnow', 11, 0, 1.6);
+  other.run(DT);
+  other.game.bite();
+  other.run(0.4);
+  expect(minnow.mode).toBe('flee');
+  expect(minnow.angry).toBe(false);
 });
 
 test('近い大きさの相手には逃げられることがあり、傷ついて遅くなる', () => {

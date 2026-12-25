@@ -2,22 +2,26 @@ import { MathUtils, Vector3, type Scene } from 'three';
 import { createBody } from '../creatures/bodies';
 import { SPECIES, type SpeciesId } from '../creatures/species';
 import { Swarm } from '../creatures/swarm';
+import { AREAS, stockOf } from '../world/areas';
 import type { Creature } from './creature';
 import type { Carcass } from './food';
 
 /** 生まれた子が、元の大きさで見えるようになるまでの秒数 */
 const HATCH_TIME = 0.8;
+/** これより遠いものは、水に霞んで見えないので描かない */
+const DRAW_RANGE = 90;
 /** 死骸が、消える前に砂へ沈みきるまでの秒数 */
 const FADE_TIME = 3;
 
 /** 生き物と死骸を、種ごとにまとめて描く */
 export function createEcosystemView(
   scene: Scene,
-): (creatures: readonly Creature[], carcasses: readonly Carcass[], alpha: number, dt: number) => void {
+): (creatures: Iterable<Creature>, carcasses: Iterable<Carcass>, eye: Vector3, alpha: number, dt: number) => void {
   const swarms = new Map<SpeciesId, Swarm>();
   for (const species of SPECIES) {
     // 産んで増える分と、死骸、ルアーの分を見込む
-    const capacity = Math.ceil(Math.max(species.population, species.life?.crowd ?? 0) * 1.5) + 8;
+    const most = AREAS.map((area) => stockOf(area, species)).reduce((n, s) => n + Math.max(s.population, s.crowd), 0);
+    const capacity = Math.ceil(most * 1.5) + 8;
     const swarm = new Swarm(createBody(species.id), capacity, species.motion === 'swim' ? 1 : 0);
     swarms.set(species.id, swarm);
     scene.add(swarm.mesh);
@@ -25,10 +29,11 @@ export function createEcosystemView(
   const position = new Vector3();
   /** 砂に沈んでいる割合。見た目だけを滑らかにする */
   const buried = new WeakMap<Creature, number>();
-  return (creatures, carcasses, alpha, dt) => {
+  const seen = (at: Vector3, eye: Vector3) => at.distanceToSquared(eye) < DRAW_RANGE ** 2;
+  return (creatures, carcasses, eye, alpha, dt) => {
     for (const swarm of swarms.values()) swarm.begin();
     for (const c of creatures) {
-      if (!c.alive) continue;
+      if (!c.alive || !seen(c.position, eye)) continue;
       const goal = c.buryTime > 0 ? 1 : 0;
       // 初めて描くときに潜っていれば、砂の中から始める
       const depth = buried.get(c) ?? goal;
@@ -46,6 +51,7 @@ export function createEcosystemView(
       });
     }
     for (const { species, position: at, yaw, scale, time } of carcasses) {
+      if (!seen(at, eye)) continue;
       const depth = 1 - MathUtils.clamp(time / FADE_TIME, 0, 1);
       // 腹を上に向けて沈む
       swarms.get(species.id)!.add({
