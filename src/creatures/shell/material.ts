@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { NOISE } from '../fish/glsl';
 import { LIT, patch, PLACE, REFLECT_ONLY, thinFilm, type WaterLight } from '../fish/light';
+import type { ShellPlan } from './plan';
 
 const ATTRIBUTES = /* glsl */ `
 attribute vec4 aMove;  // 位相, 強さ, 曲がり, 空き
@@ -42,8 +43,8 @@ vec3 objectNormal = n;
 `;
 
 /** 殻の材質。魚の肌と同じ光（水面の網目、映り込み、夜の暗さ）を受ける。色と動きは種ごとの GLSL で決める */
-export function createShellMaterial(key: string, motion: string, surface: string, surroundings: THREE.Texture, light: WaterLight): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({ envMap: surroundings, roughness: 1, metalness: 0, clearcoat: 0.27, clearcoatRoughness: 0.2, side: THREE.DoubleSide });
+export function createShellMaterial({ key, motion, surface, glow, wet = [0.27, 0.2] }: Omit<ShellPlan, 'build' | 'look'>, surroundings: THREE.Texture, light: WaterLight): THREE.MeshPhysicalMaterial {
+  const material = new THREE.MeshPhysicalMaterial({ envMap: surroundings, roughness: 1, metalness: 0, clearcoat: wet[0], clearcoatRoughness: wet[1], side: THREE.DoubleSide });
   thinFilm(material, false);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uTime: light.time, uGlow: light.glow });
@@ -59,7 +60,8 @@ export function createShellMaterial(key: string, motion: string, surface: string
         varying vec4 vRig;
         varying vec2 vPlate;
         ${NOISE}
-        ${surface}`],
+        ${surface}
+        ${glow ?? ''}`],
       ['#include <map_fragment>', /* glsl */ `
         vec4 shellCoat = coat(vRest, vTint, vRig, vPlate, vLook.x);
         vec2 shellFinish = finish(vRest, vRig, vPlate);
@@ -81,7 +83,8 @@ export function createShellMaterial(key: string, motion: string, surface: string
         totalEmissiveRadiance += diffuseColor.rgb * caustics(normal) * 0.9;
         // 下を向いた面には、水と水底から返る光が当たる
         float beneath = smoothstep(0.2, -0.95, inverseTransformDirection(normal, viewMatrix).y);
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.16, 0.215, 0.215) * beneath * uGlow;`],
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.16, 0.215, 0.215) * beneath * uGlow;
+        ${glow ? 'totalEmissiveRadiance += glow(vRest, vRig, vPlate, uTime);' : ''}`],
       ['#include <lights_fragment_maps>', REFLECT_ONLY],
       ['#include <lights_fragment_end>', /* glsl */ `
         #include <lights_fragment_end>

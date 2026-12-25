@@ -138,8 +138,6 @@ export const CONFIG = {
      * brake はひれを張って止まる強さ、veer は食べたあとに身を翻す角度、chews は飲み込むまでに口を動かす回数、shakes と shake は首を振る回数と角度
      */
     habits: {
-      insect: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0, veer: 0, chews: 0, shakes: 0, shake: 0 },
-      shrimp: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0, veer: 0, chews: 0, shakes: 0, shake: 0 },
       // 群れから飛び出してついばみ、すぐ身を翻す
       minnow: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.07, brake: 0, veer: 1.5, chews: 2, shakes: 0, shake: 0 },
       // 小魚をくわえたまま、素早く向きを変える
@@ -151,7 +149,23 @@ export const CONFIG = {
       bass: { coilTime: 0.12, coil: 0.35, open: 0.11, hold: 0.07, close: 0.12, brake: 0, veer: 0.7, chews: 2, shakes: 0, shake: 0 },
       // 体を S の字に溜めて一気に飛び出し、くわえると首を振って身をひねる
       apex: { coilTime: 0.3, coil: 1, open: 0.12, hold: 0.08, close: 0.1, brake: 0.6, veer: 2.2, chews: 2, shakes: 3, shake: 0.32 },
+      // 前脚を開いて飛びかかり、抱え込んだまま長く離さない（mouth が前脚の開き）
+      waterbug: { coilTime: 0.1, coil: 0.4, open: 0.06, hold: 0.04, close: 0.1, brake: 0.5, veer: 0, chews: 6, shakes: 0, shake: 0 },
+      // 舌を出して引き寄せ、目を引っ込めて飲み込む
+      treefrog: { coilTime: 0.1, coil: 0.5, open: 0.06, hold: 0.05, close: 0.09, brake: 0.6, veer: 0, chews: 1, shakes: 0, shake: 0 },
+      pondfrog: { coilTime: 0.1, coil: 0.5, open: 0.06, hold: 0.05, close: 0.09, brake: 0.6, veer: 0, chews: 1, shakes: 0, shake: 0 },
+      bullfrog: { coilTime: 0.14, coil: 0.6, open: 0.08, hold: 0.07, close: 0.11, brake: 0.6, veer: 0, chews: 2, shakes: 0, shake: 0 },
+      // 首を縮めてから突き出し、のどを広げて吸い込む（coil が首の縮み）
+      pondturtle: { coilTime: 0.18, coil: 0.8, open: 0.1, hold: 0.06, close: 0.1, brake: 0.8, veer: 0, chews: 4, shakes: 0, shake: 0 },
+      slider: { coilTime: 0.16, coil: 0.8, open: 0.1, hold: 0.06, close: 0.1, brake: 0.8, veer: 0, chews: 4, shakes: 0, shake: 0 },
+      softshell: { coilTime: 0.2, coil: 1, open: 0.07, hold: 0.05, close: 0.06, brake: 0.7, veer: 0, chews: 2, shakes: 3, shake: 0.2 },
+      // そっと近づき、一瞬で吸い込む
+      newt: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.7, veer: 0, chews: 2, shakes: 2, shake: 0.18 },
+      salamander: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.7, veer: 0, chews: 2, shakes: 1, shake: 0.14 },
+      giantsalamander: { coilTime: 0, coil: 0, open: 0.05, hold: 0.07, close: 0.09, brake: 0.6, veer: 0.4, chews: 2, shakes: 2, shake: 0.2 },
     },
+    /** 獲物に噛みつかない種の値 */
+    plain: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0, veer: 0, chews: 0, shakes: 0, shake: 0 },
     /** 口を閉じてからも、えらが開いたままの時間と、閉じるのにかかる時間 */
     gillHold: 0.05,
     gillFall: 0.24,
@@ -347,6 +361,10 @@ export const CONFIG = {
     /** 水底の生き物が砂に潜っている秒数と、仲間から離れて暮らす距離 */
     buryTime: [7, 13],
     territory: 14,
+    /** カメやカエルが足を止めている秒数 */
+    restTime: [5, 16],
+    /** 時間帯が過ぎた虫が、毎秒飛び立つ割合 */
+    leaveRate: 0.08,
     /** 生き物どうしで、獲物を見失ってから諦めるまでの秒数 */
     giveUpTime: 0.6,
     /** 水草の中にいるものが見つかる距離の割合 */
@@ -431,7 +449,7 @@ export const CONFIG = {
     breedAt: 65,
     breedRange: 10,
     /** 土台の餌。水域を cell 四方に区切り、1区画が毎秒増える量と、貯まる上限 */
-    pasture: { cell: 10, algae: 0.15, plankton: 0.3, stock: 25 },
+    pasture: { cell: 10, algae: 0.22, plankton: 0.3, stock: 25 },
     /** 餌の探し方。普段の行き先はすべてこれで決める */
     forage: {
       /** 見比べる行き先の数と、餌があっても割に合わない距離 */

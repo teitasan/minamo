@@ -125,6 +125,8 @@ test('稚魚は、親のそばにいる間は襲われず、親が離れると�
   const hungry = () => {
     hunter.energy = { max: 40, current: 40, exhausted: false };
     game.energy = { max: 100, current: 100, exhausted: false };
+    // 落ちてきた虫に気を取られないよう、片付けておく
+    for (const c of game.ecosystem.creatures) if (c !== hunter) c.alive = false;
   };
   hungry();
   game.ecosystem.creatures.push(hunter);

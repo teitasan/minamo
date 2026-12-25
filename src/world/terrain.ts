@@ -80,6 +80,19 @@ export function floorHeight(x: number, z: number): number {
   return floor;
 }
 
+/**
+ * 水底に沿って立つ体の傾き。reach は、足やはさみの届く範囲。
+ * 頭を上げる角度、右（+X）を上げる角度、面から同じ隔たりを保つのに要る高さの倍率を返す
+ */
+export function leanOnFloor(x: number, z: number, yaw: number, reach: number): readonly [pitch: number, roll: number, height: number] {
+  const [east, north] = [reach * Math.sin(yaw), reach * Math.cos(yaw)];
+  const rise = (dx: number, dz: number) => (floorHeight(x + dx, z + dz) - floorHeight(x - dx, z - dz)) / (2 * reach);
+  const [ahead, beside] = [rise(east, north), rise(north, -east)];
+  const pitch = Math.atan(ahead);
+  // 頭を上げた後に、体の軸の周りで傾ける
+  return [pitch, Math.atan(beside * Math.cos(pitch)), Math.hypot(1, ahead, beside)];
+}
+
 /** カメラが岸の斜面に入るのを許し始める高さ */
 const BANK_FOR_CAMERA = 8;
 

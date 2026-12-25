@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { cohesion, dayPace, DAYTIME, grazingDepth, huntingMood, predatorSight, prowl, restRatio, skyAt, stillness, wariness } from './day';
+import { cohesion, dayPace, DAYTIME, grazingDepth, huntingMood, isHour, predatorSight, prowl, restRatio, skyAt, stillness, wariness } from './day';
 
 const NOON = skyAt(0.5);
 const DUSK = skyAt(0.788);
@@ -21,6 +21,17 @@ test('薄暗いのは朝夕だけで、明るさは急に変わらない', () =>
   expect(DUSK.twilight).toBeGreaterThan(0.95);
   expect(skyAt(0.212).twilight).toBeGreaterThan(0.95);
   for (let t = 0; t < 1; t += 0.001) expect(Math.abs(skyAt(t + 0.001).light - skyAt(t).light)).toBeLessThan(0.02);
+});
+
+test('昼、朝夕、夜の時間帯は重ならず、どれも一日のうちにある', () => {
+  expect(isHour(NOON, 'day')).toBe(true);
+  expect(isHour(DUSK, 'twilight')).toBe(true);
+  expect(isHour(NIGHT, 'night')).toBe(true);
+  for (let t = 0; t < 1; t += 0.001) {
+    const sky = skyAt(t);
+    expect(Number(isHour(sky, 'day')) + Number(isHour(sky, 'night'))).toBeLessThan(2);
+  }
+  expect(isHour(NOON, 'twilight') || isHour(NIGHT, 'twilight')).toBe(false);
 });
 
 test('狩りをする魚は朝夕に一番活発で、夜は休む', () => {

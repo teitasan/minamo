@@ -13,7 +13,9 @@ import type { ShellPlan } from './shell/plan';
 type Most = Readonly<Record<Level, number>>;
 const SHOALING_MOST: Most = { near: 10000, mid: 2000, far: 500 };
 const LONE_MOST: Most = { near: 20000, mid: 3000, far: 700 };
+/** 魚でない生き物。体が大きく数の少ない種は、LONE_SHELL を渡す */
 const SHELL_MOST: Most = { near: 8000, mid: 2000, far: 500 };
+export const LONE_SHELL: Most = { near: 16000, mid: 3000, far: 700 };
 
 export function* points(geometry: BufferGeometry, name = 'position'): Generator<Vector3> {
   const attribute = geometry.getAttribute(name);
@@ -100,9 +102,9 @@ export function castShell({ build }: ShellPlan, level: Level): BufferGeometry {
   return mold.cast();
 }
 
-export function describeShell(name: string, plan: ShellPlan): void {
+export function describeShell(name: string, plan: ShellPlan, most = SHELL_MOST): void {
   describe.each(LEVELS.map((level) => ({ level, body: castShell(plan, level) })))(`${name}の形（$level）`, ({ level, body }) => {
     test('左右が対称で、法線と位置に壊れた値がない', () => checkSound([body]));
-    test('面の数は、決めた上限に収まる', () => expect(faces(body)).toBeLessThan(SHELL_MOST[level]));
+    test('面の数は、決めた上限に収まる', () => expect(faces(body)).toBeLessThan(most[level]));
   });
 }

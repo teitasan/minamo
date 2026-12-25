@@ -26,6 +26,13 @@ export function skyAt(time: number): Sky {
 
 export const DAYTIME: Sky = { altitude: 1, light: 1, twilight: 0 };
 
+/** 一日のうちの時間帯。twilight は朝夕の薄暗い時間 */
+export type Hours = 'day' | 'twilight' | 'night';
+export function isHour({ light, twilight }: Sky, hours: Hours): boolean {
+  if (hours === 'twilight') return twilight > 0.35;
+  return hours === 'day' ? light > 0.6 : light < 0.25;
+}
+
 /** 魚を食べる魚が、普段よりどれだけ早い空腹で狩りを始めるか（活力の最大値の差）。朝夕は早く、昼は少し、夜は大きく控える */
 export const huntingMood = ({ light, twilight }: Sky): number =>
   H.duskHunt * twilight - (1 - twilight) * (H.dayCalm * light + H.nightRest * (1 - light));

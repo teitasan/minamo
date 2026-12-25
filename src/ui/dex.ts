@@ -1,6 +1,6 @@
 import { LURES, type Lure } from '../angler/lures';
 import type { Portrait } from '../creatures/portraits';
-import { SPECIES, type Species, type SpeciesId } from '../creatures/species';
+import { KINDS, SPECIES, type Kind, type Species, type SpeciesId } from '../creatures/species';
 import type { Records } from '../rules/records';
 
 /** 食べた生き物の一覧。まだの種は影絵だけを見せる */
@@ -16,7 +16,7 @@ export function createDex(portraits: ReadonlyMap<SpeciesId, Portrait>, lurePortr
     const image = document.createElement('img');
     image.src = count ? portrait.color : portrait.shadow;
     image.alt = '';
-    const title = document.createElement('h3');
+    const title = document.createElement('h4');
     title.textContent = count ? name : '？？？';
     const text = document.createElement('p');
     text.textContent = count ? note : missing;
@@ -42,6 +42,18 @@ export function createDex(portraits: ReadonlyMap<SpeciesId, Portrait>, lurePortr
     return card({ color: lurePortraits.get(id)!.color, shadow }, name, note, 'まだ奪っていない', count ? `${count}個` : null);
   }
 
+  /** 仲間ごとの見出しと、その仲間の一覧 */
+  function section(kind: Kind): readonly HTMLElement[] {
+    const members = SPECIES.filter((s) => s.kind === kind);
+    const title = document.createElement('h3');
+    const progress = document.createElement('span');
+    progress.textContent = `${members.filter(({ id }) => records().eaten[id]).length} / ${members.length}`;
+    title.append(KINDS[kind], progress);
+    const list = document.createElement('ul');
+    list.append(...members.map(speciesCard));
+    return [title, list];
+  }
+
   dialog.querySelector('button')!.addEventListener('click', () => dialog.close());
   return {
     open() {
@@ -49,7 +61,7 @@ export function createDex(portraits: ReadonlyMap<SpeciesId, Portrait>, lurePortr
       total.textContent =
         `${Object.keys(eaten).length} / ${SPECIES.length} 種` +
         (bestSize > 0 ? `　最高記録 ${bestSize.toFixed(1)} cm` : '');
-      species.replaceChildren(...SPECIES.map(speciesCard));
+      species.replaceChildren(...(Object.keys(KINDS) as Kind[]).flatMap(section));
       lures.replaceChildren(...LURES.map(lureCard));
       dialog.showModal();
     },

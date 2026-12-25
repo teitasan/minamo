@@ -6,10 +6,11 @@ import { biteAt, biteEnds, CALM, habitOf, leadOf, nibbleAt, peckAt, scrapeAt, sh
 import { createSurroundings } from './creatures/fish/sky';
 import { PLANS } from './creatures/plans';
 import { LEVELS, SHUT, Shoal, type Level, type Plan } from './creatures/shoal';
-import { SPECIES } from './creatures/species';
+import { SPECIES, type SpeciesId } from './creatures/species';
 import { skyAt } from './rules/day';
 import { createWorldLayout } from './world/layout';
 import { createScenery } from './world/scenery';
+import { floorHeight } from './world/terrain';
 
 /**
  * 作りかけの生き物を、決まった向きと条件で撮って並べる画面。開発サーバーの /sheet.html だけで使い、公開版には入れない。
@@ -19,6 +20,10 @@ import { createScenery } from './world/scenery';
  *   dress=1        どの撮り方でも、この割合だけ装わせる
  *   cm=14          育った体長。young=4 は、若い個体の体長
  *   act=噛みつき   食べる動き（下の ACTS の名前）を、frames=12 枚のコマに分けて並べる。向きは shots で選ぶ。from=0.2 と to=0.6 で、見る所を絞れる
+ *   act=動き       手足や尾の動きのひと回りを並べる。effort=0.3 で強さを選ぶ（0 は止まっている、1 は全力）
+ *   habit=frog     噛みつきの時間と強さに、どの種の値（CONFIG.feeding.habits）を使うか。plans.ts に足す前の種で使う
+ *   zoom=1.4       枠を広げる。shift=0.1 は、枠を前へずらす。はさみや脚が体長より外へ出る種で使う
+ *   foot=0.12      「水底」の撮り方で、体の原点を水底からどれだけ上に置くか（体長に対する割合）
  */
 
 interface Shot {
@@ -35,8 +40,8 @@ interface Shot {
   readonly effort?: number;
   readonly bend?: number;
   readonly crowd?: number;
-  /** 水面の高さに置く */
-  readonly afloat?: boolean;
+  /** 水面の高さか、水底に置く。省けば中ほど */
+  readonly place?: 'surface' | 'bed';
   readonly pose?: BitePose;
   readonly phase?: number;
 }
@@ -62,7 +67,9 @@ const SHOTS: Readonly<Record<string, Shot>> = {
   中ほど: { ...SIDE, level: 'mid' },
   遠く: { ...SIDE, level: 'far' },
   群れ: { from: [1, 0.25, -0.5], span: [6, 4], crowd: 14 },
-  水面: { from: [0.7, -0.6, 0.3], span: [1.7, 0.7], afloat: true },
+  水面: { from: [0.7, -0.6, 0.3], span: [1.7, 0.7], place: 'surface' },
+  水面の横: { from: [1, 0.02, 0.2], span: [1.7, 0.7], place: 'surface' },
+  水底: { from: [0.8, 0.25, 0.5], span: [1.5, 0.7], place: 'bed' },
   開口: { ...SIDE, span: [0.36, 0.26], at: [0.12, 0], pose: OPEN },
   開口斜め前: { from: [0.75, 0.12, 0.8], span: [0.36, 0.26], at: [0.08, 0], pose: OPEN },
   開口正面: { from: [0.05, 0, 1], span: [0.36, 0.26], at: [0, 0], pose: OPEN },
@@ -71,13 +78,13 @@ const SHOTS: Readonly<Record<string, Shot>> = {
   排水: { from: [0.8, 0.1, -0.45], span: [0.45, 0.32], at: [0.2, 0], pose: { ...CALM, mouth: 0.15, throat: 0.5, gill: 1 } },
 };
 /** shots で名前を挙げたときだけ撮るもの */
-const OPTIONAL = ['水面', '開口', '開口斜め前', '開口正面', '開口の下', '口元', '排水'];
+const OPTIONAL = ['水面', '水面の横', '水底', '開口', '開口斜め前', '開口正面', '開口の下', '口元', '排水'];
 
 /** 食べる動き。part（0〜1）のときの姿勢を返す */
 const ACTS: Readonly<Record<string, (part: number, folder: string) => BitePose>> = {
   噛みつき(part, folder) {
-    const { id } = SPECIES.find((s) => PLANS[s.id].key === planKeys.get(folder))!;
-    const habit = habitOf(id);
+    const known = SPECIES.find((s) => PLANS[s.id].key === planKeys.get(folder));
+    const habit = habitOf((params.get('habit') as SpeciesId | null) ?? known!.id);
     const shut = shutAt(habit, leadOf(habit));
     return biteAt(habit, part * biteEnds(habit, shut), shut, 1);
   },
@@ -89,6 +96,7 @@ const ACTS: Readonly<Record<string, (part: number, folder: string) => BitePose>>
   // 脚は泳ぐ位相でも動くので、phase を 2 秒ぶん進める
   藻を拾う: (part) => ({ ...CALM, ...nibbleAt(part * 2, 0.3, 0) }),
   死骸を食べる: (part) => ({ ...CALM, ...nibbleAt(part * 2, 0.3, 1) }),
+  動き: () => CALM,
 };
 const planKeys = new Map<string, string>();
 
@@ -148,14 +156,17 @@ const scatter = (n: number, salt: number) => {
 
 function shoot(shoal: Shoal, shot: Shot): HTMLCanvasElement {
   const { kick, yaw, pitch, roll, bend: lean, ahead, ...gape } = shot.pose ?? { ...CALM, ...SHUT };
-  const { from, span, at = [0.5, 0], dress = Number(params.get('dress') ?? 0), young, hour = 12, level = 'near', effort = 0.15, bend = 0, crowd = 1, afloat, phase = 1 } = shot;
+  const { from, span, at = [0.5, 0], dress = Number(params.get('dress') ?? 0), young, hour = 12, level = 'near', effort = Number(params.get('effort') ?? 0.15), bend = 0, crowd = 1, place, phase = 1 } = shot;
   const grown = Number(params.get('cm') ?? 10);
   const size = young ? Number(params.get('young') ?? grown * 0.35) : grown;
   const scale = size / 10;
-  const centre = new THREE.Vector3(0, CONFIG.world.waterLevel * (afloat ? 1 : 0.55), 0);
+  const { waterLevel } = CONFIG.world;
+  const heights = { surface: waterLevel, bed: floorHeight(0, 0) + Number(params.get('foot') ?? 0.12) * scale };
+  const centre = new THREE.Vector3(0, place ? heights[place] : waterLevel * 0.55, 0);
   const away = new THREE.Vector3(...from).normalize();
-  const reach = Math.max(span[0] / camera.aspect, span[1]) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const target = centre.clone().add(new THREE.Vector3(0, at[1], crowd > 1 ? 0 : 0.5 - at[0]).multiplyScalar(scale));
+  const zoom = Number(params.get('zoom') ?? 1);
+  const reach = (zoom * Math.max(span[0] / camera.aspect, span[1])) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const target = centre.clone().add(new THREE.Vector3(0, at[1], crowd > 1 ? 0 : 0.5 - at[0] + Number(params.get('shift') ?? 0)).multiplyScalar(scale));
   camera.position.copy(target).addScaledVector(away, reach * scale);
   // 真上と真下からは、ほかと同じく頭が左に来るように見る
   camera.up.set(Math.abs(away.y) > 0.99 ? -Math.sign(away.y) : 0, Math.abs(away.y) > 0.99 ? 0 : 1, 0);
@@ -216,7 +227,7 @@ for (const name of names) {
       const part = begin + ((end - begin) * i) / Math.max(1, frames - 1);
       const figure = document.createElement('figure');
       const label = [...(folders.length > 1 ? [folder] : []), act ? part.toFixed(2) : name].join(' ');
-      figure.append(shoot(shoal, act ? { ...shot, pose: ACTS[act]!(part, folder), phase: 1 + part * 10 } : shot), Object.assign(document.createElement('figcaption'), { textContent: label }));
+      figure.append(shoot(shoal, act ? { ...shot, pose: ACTS[act]!(part, folder), phase: act === '動き' ? part * Math.PI * 2 : 1 + part * 10 } : shot), Object.assign(document.createElement('figcaption'), { textContent: label }));
       main.append(figure);
     }
   }

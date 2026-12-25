@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
-import { SPECIES, speciesOf } from './species';
+import { AREAS, stockOf } from '../world/areas';
+import { SPECIES, speciesOf, type Kind } from './species';
 
 const LIVING = SPECIES.flatMap((s) => (s.life ? [{ ...s, life: s.life }] : []));
 
@@ -13,6 +14,21 @@ test('どの個体も、育ちきる前に産めるようになる', () => {
 
 test('始めの数には、産んで増える余地がある', () => {
   for (const { name, population, life } of LIVING) expect(life.crowd, name).toBeGreaterThan(population);
+});
+
+test('カエルの子は、育つとカエルになれる種で、どの水域でも親と一緒にいる', () => {
+  const larvae = LIVING.filter(({ life }) => life.brood === 0);
+  expect(larvae.map(({ id }) => id)).toEqual(['tadpole']);
+  for (const area of AREAS) {
+    const parents = SPECIES.filter((s) => s.life?.larva === 'tadpole' && stockOf(area, s).population > 0);
+    expect(parents.length > 0, area.name).toBe(stockOf(area, speciesOf('tadpole')).population > 0);
+  }
+});
+
+test('図鑑の仲間分けに、一覧のとおりの数がいる', () => {
+  const count = (kind: Kind) => SPECIES.filter((s) => s.kind === kind).length;
+  expect([count('bug'), count('crustacean'), count('herp')]).toEqual([12, 8, 10]);
+  expect(new Set(SPECIES.map((s) => s.id)).size).toBe(SPECIES.length);
 });
 
 test('土台の餌を食べられなくなる前に、一口で食べられる獲物がいる', () => {

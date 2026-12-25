@@ -101,11 +101,13 @@ button:focus-visible { outline: 3px solid #bdf06a; outline-offset: 3px; }
 #dex header { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; }
 #dex header p { flex: 1; margin: 0; font-size: 14px; color: #bfe9dd; }
 #dex header button { padding: 8px 18px; font-size: 14px; }
-#dex-lure-title { margin: 24px 0 12px; font-size: 16px; font-weight: 500; }
+#dex > h3, #dex-species h3 { margin: 24px 0 12px; font-size: 16px; font-weight: 500; }
+#dex-species h3:first-child { margin-top: 0; }
+#dex-species h3 span { margin-left: 10px; font-size: 13px; color: #bfe9dd; font-variant-numeric: tabular-nums; }
 #dex ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 #dex li { padding-bottom: 12px; border-radius: 8px; overflow: hidden; background: #14494d; }
 #dex img { display: block; width: 100%; aspect-ratio: 2; }
-#dex li h3 { margin: 10px 14px 4px; font-size: 16px; font-weight: 500; }
+#dex li h4 { margin: 10px 14px 4px; font-size: 16px; font-weight: 500; }
 #dex li p { margin: 0 14px; font-size: 13px; line-height: 1.6; }
 #dex .count { margin-top: 6px; color: #dcff9e; font-variant-numeric: tabular-nums; }
 #note { min-height: 1.5em; margin: 0; font-size: 14px; }

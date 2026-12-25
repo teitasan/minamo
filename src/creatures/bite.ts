@@ -7,8 +7,9 @@ const { clamp, smoothstep } = MathUtils;
 const B = CONFIG.feeding;
 
 /** 獲物の食べ方。種ごとの値は CONFIG.feeding.habits にある */
-export type Habit = (typeof B.habits)[SpeciesId];
-export const habitOf = (id: SpeciesId): Habit => B.habits[id];
+export type Habit = Readonly<Record<keyof typeof B.plain, number>>;
+const HABITS: Partial<Record<SpeciesId, Habit>> = B.habits;
+export const habitOf = (id: SpeciesId): Habit => HABITS[id] ?? B.plain;
 
 /** 食べている間の、体の動き。姿勢は、ふだんの姿勢に足す角度と、体長に対する前への移動 */
 export interface BitePose extends Gape {

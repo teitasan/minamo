@@ -54,15 +54,19 @@ function choice(label: string, names: readonly string[]) {
   form.append(row, document.createElement('span'));
   return select;
 }
-const kind = choice('魚', ['ブラックバス', ...others.map(({ name }) => name)]);
-const size = slider('体長', 2, 60, 30, (n) => `${n.toFixed(0)} cm`);
+const kind = choice('生き物', ['ブラックバス', ...others.map(({ name }) => name)]);
+// /fish.html?model=crayfish のように、種の id で選んで開ける
+const wanted = others.find(({ id }) => id === new URLSearchParams(location.search).get('model'));
+if (wanted) kind.value = wanted.name;
+const isCrayfish = () => others[kind.selectedIndex - 1]?.id === 'crayfish';
+const size = slider('体長', 1, 70, 30, (n) => `${n.toFixed(0)} cm`);
 const effort = slider('泳ぎの強さ', 0, 1, 0.3, (n) => `${(n * 100).toFixed(0)}%`);
 const turning = slider('曲がり', -3, 3, 0, (n) => (Math.abs(n) < 0.05 ? 'まっすぐ' : n < 0 ? '右' : '左'));
 const hour = slider('時刻', 0, 24, 12, (n) => `${Math.floor(n)}時`);
 const pace = slider('再生の速さ', 0, 1, 1, (n) => `${(n * 100).toFixed(0)}%`);
 /** 0 が体の真ん中、1 が鼻先 */
 const aim = slider('見る所', -1, 1, 0, (n) => (Math.abs(n) < 0.05 ? '真ん中' : n < 0 ? '尾' : '頭'));
-const dress = slider('婚姻色', 0, 1, 0, (n) => `${(n * 100).toFixed(0)}%`);
+const dress = slider('装い', 0, 1, 0, (n) => `${(n * 100).toFixed(0)}%`);
 const crowd = slider('数', 1, CROWD, 1, (n) => `${Math.round(n)}匹`);
 const detail = choice('細かさ', ['距離しだい', '近く', '中ほど', '遠く']);
 /** 手順書で必ず見ることにしている向き。体長 10cm あたりの、魚の真ん中からカメラまで */
@@ -85,7 +89,7 @@ bite.addEventListener('click', () => {
 function feedingOf({ id, motion, scrapes }: Species): BitePose {
   const habit = habitOf(id);
   const { strokeTime, strokes } = CONFIG.feeding.scrape;
-  if (motion === 'bottom') return { ...CALM, ...nibbleAt(since, 0.3, since < 4 ? 1 : 0) };
+  if (motion === 'bottom') return since < 8 ? { ...CALM, ...nibbleAt(since, 0.3, since < 4 ? 1 : 0) } : CALM;
   if (scrapes) return since < strokeTime * strokes ? scrapeAt((since / strokeTime) % 1, 1) : CALM;
   const shut = shutAt(habit, leadOf(habit));
   return motion === 'swim' && since < biteEnds(habit, shut) ? biteAt(habit, since, shut, 1) : CALM;
@@ -100,6 +104,13 @@ let phase = 0;
 function frame() {
   const scale = size.valueAsNumber / 10;
   controls.target.copy(centre);
+  if (isCrayfish()) {
+    // はさみが前へ長く出るので、少し前を引いて見る
+    controls.target.z += 0.22 * scale;
+    camera.position.copy(controls.target).add(new THREE.Vector3(...SIDES[side.value as keyof typeof SIDES]).multiplyScalar(scale * 1.7));
+    if (side.selectedIndex === 0) camera.position.y += 0.87 * scale;
+    return;
+  }
   camera.position.copy(centre).add(new THREE.Vector3(...SIDES[side.value as keyof typeof SIDES]).multiplyScalar(scale));
 }
 size.addEventListener('input', frame);
@@ -109,12 +120,17 @@ function choose() {
   const picked = kind.selectedIndex - 1;
   size.valueAsNumber = others[picked] ? others[picked].size[1] * 0.9 : 30;
   size.dispatchEvent(new Event('input'));
-  bite.hidden = others[picked]?.motion === 'surface';
+  const chosen = others[picked];
+  // 装いは、その大きさの個体がふつうに見せる姿から始める
+  dress.valueAsNumber = chosen ? chosen.shoal.look(size.valueAsNumber, 0.5).dress : 0;
+  dress.dispatchEvent(new Event('input'));
+  bite.hidden = chosen !== undefined && chosen.motion !== 'bottom' && !chosen.hunt && !chosen.scrapes;
   since = Infinity;
   for (const input of [dress, crowd, detail]) {
     const row = input.parentElement!;
-    row.style.display = picked >= 0 ? 'contents' : 'none';
-    (row.nextElementSibling as HTMLElement).hidden = picked < 0;
+    const show = picked >= 0;
+    row.style.display = show ? 'contents' : 'none';
+    (row.nextElementSibling as HTMLElement).hidden = !show;
   }
 }
 kind.addEventListener('change', choose);
@@ -163,7 +179,7 @@ renderer.setAnimationLoop((now) => {
       position.z += ahead * scale;
       shoal.add(
         { position, yaw: aside + (n === 0 ? 0 : (a - 0.5) * 0.5), pitch, roll, scale, swimPhase: phase + n * 1.7, swimEffort: Math.max(power, kick) },
-        { dress: n === 0 ? dress.valueAsNumber : worn, tone: n === 0 ? 1 : tone, bend: motion.bend + bend },
+        { dress: n === 0 ? dress.valueAsNumber : worn, tone: n === 0 ? 1 : tone, bend: species.sideways ? 1 : motion.bend + bend },
         gape,
       );
     }

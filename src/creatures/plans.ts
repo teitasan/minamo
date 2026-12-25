@@ -1,17 +1,74 @@
+import { ABURAZEMI } from './aburazemi/skin';
+import { AKATEGANI } from './akategani/skin';
+import { AKIAKANE } from './akiakane/skin';
+import { AMAGAERU } from './amagaeru/skin';
+import { AMENBO } from './amenbo/skin';
 import { AYU } from './ayu/skin';
 import { BLUEGILL } from './bluegill/skin';
+import { CRAYFISH } from './crayfish/skin';
+import { GENGORO } from './gengoro/skin';
 import { HASU } from './hasu/skin';
+import { HIGURASHI } from './higurashi/skin';
+import { HOTARU } from './hotaru/skin';
+import { IMORI } from './imori/skin';
+import { KAGERO } from './kagero/skin';
 import { KAMURUCHI } from './kamuruchi/skin';
+import { KASUMISANSHO } from './kasumisansho/skin';
 import { KAWAMUTSU } from './kawamutsu/skin';
+import { KUSAGAME } from './kusagame/skin';
+import { MIDORIGAME } from './midorigame/skin';
+import { MIMIZU } from './mimizu/skin';
+import { MOKUZUGANI } from './mokuzugani/skin';
+import { NIHONZARIGANI } from './nihonzarigani/skin';
+import { NUMAEBI } from './numaebi/skin';
 import { OIKAWA } from './oikawa/skin';
+import { ONIYANMA } from './oniyanma/skin';
+import { OSANSHO } from './osansho/skin';
+import { OTAMAJAKUSHI } from './otamajakushi/skin';
+import type { View } from './portraits';
+import { SAWAGANI } from './sawagani/skin';
 import type { Plan } from './shoal';
+import { SHORYOBATTA } from './shoryobatta/skin';
 import type { SpeciesId } from './species';
+import { SUJIEBI } from './sujiebi/skin';
+import { SUPPON } from './suppon/skin';
+import { TAGAME } from './tagame/skin';
 import { TENAGAEBI } from './tenagaebi/skin';
 import { TONOSAMABATTA } from './tonosamabatta/skin';
+import { TONOSAMAGAERU } from './tonosamagaeru/skin';
+import { USHIGAERU } from './ushigaeru/skin';
 
 /** 種ごとの見た目。作り方は docs/fish-modeling.md */
 export const PLANS: Readonly<Record<SpeciesId, Plan>> = {
   insect: TONOSAMABATTA,
+  cicada: ABURAZEMI,
+  eveningcicada: HIGURASHI,
+  acrida: SHORYOBATTA,
+  darter: AKIAKANE,
+  goldenring: ONIYANMA,
+  mayfly: KAGERO,
+  firefly: HOTARU,
+  strider: AMENBO,
+  earthworm: MIMIZU,
+  divingbeetle: GENGORO,
+  waterbug: TAGAME,
+  marshshrimp: NUMAEBI,
+  prawn: SUJIEBI,
+  crayfish: CRAYFISH,
+  nativecrayfish: NIHONZARIGANI,
+  streamcrab: SAWAGANI,
+  mittencrab: MOKUZUGANI,
+  redclawcrab: AKATEGANI,
+  treefrog: AMAGAERU,
+  pondfrog: TONOSAMAGAERU,
+  bullfrog: USHIGAERU,
+  tadpole: OTAMAJAKUSHI,
+  pondturtle: KUSAGAME,
+  slider: MIDORIGAME,
+  softshell: SUPPON,
+  newt: IMORI,
+  salamander: KASUMISANSHO,
+  giantsalamander: OSANSHO,
   shrimp: TENAGAEBI,
   minnow: OIKAWA,
   dace: KAWAMUTSU,
@@ -19,4 +76,34 @@ export const PLANS: Readonly<Record<SpeciesId, Plan>> = {
   hunter: BLUEGILL,
   bass: HASU,
   apex: KAMURUCHI,
+};
+
+/** 図鑑で、真横から見ると形が分かりにくい種 */
+export const VIEWS: Partial<Record<SpeciesId, View>> = {
+  cicada: [0.5, 0.5, 0.85],
+  eveningcicada: [0.5, 0.5, 0.85],
+  acrida: [0.25, 0.25, 0.9],
+  darter: [0.5, 0.5, 0.65],
+  goldenring: [0.5, 0.5, 0.65],
+  mayfly: [0, 0, 0.8, 0.1],
+  firefly: [0.3, -0.4, 1],
+  strider: [0.5, 0.7, 0.45],
+  divingbeetle: [0.5, 0.35, 0.95],
+  waterbug: [0.4, 0.6, 0.82, -0.06],
+  crayfish: [0.35, 0.5, 0.74, -0.14],
+  nativecrayfish: [0.3, 0.4, 0.85, -0.05],
+  streamcrab: [0.9, 0.5, 1.1],
+  mittencrab: [0.9, 0.5, 1.1],
+  redclawcrab: [0.9, 0.5, 1.1],
+  treefrog: [0.5, 0.3, 0.68, 0.16],
+  pondfrog: [0.5, 0.3, 0.68, 0.16],
+  bullfrog: [0.5, 0.3, 0.68, 0.16],
+  tadpole: [0.25, 0.1, 1.05],
+  earthworm: [0.4, 0.5, 1.1],
+  pondturtle: [0.3, 0.2, 1.05],
+  slider: [0.3, 0.2, 1.05],
+  softshell: [0.4, 0.4, 1.05],
+  newt: [0.25, 0.15, 1.15],
+  salamander: [0.25, 0.3, 1.15],
+  giantsalamander: [0.3, 0.35, 1.15],
 };

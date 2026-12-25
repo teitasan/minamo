@@ -1,7 +1,7 @@
 import { CatmullRomCurve3, Color, MathUtils, Vector3 } from 'three';
 import { curve } from '../fish/curve';
-import { Mold, type Vertex } from '../fish/mold';
-import { addBall, addPatch, addTube, joints } from '../shell/form';
+import type { Mold } from '../fish/mold';
+import { addBall, addPatch, addTube, joints, Mirror } from '../shell/form';
 import type { Level } from '../shoal';
 
 /** テナガエビの形。写真から測った割合で、頭胸甲の後ろの縁は額角の先から 0.44。はさみ脚は、大きな雄の長さで作る */
@@ -79,18 +79,6 @@ const DETAILS: Readonly<Record<Level, Detail>> = {
   mid: { around: 10, carapace: 6, node: 2, limb: [3, 8], arm: [5, 12], thread: [3, 9], eye: [7, 5], blade: [2, 4], teeth: 7, thick: 1.25 },
   far: { around: 6, carapace: 2, node: 1, limb: [3, 3], arm: [3, 5], thread: [2, 4], eye: [4, 3], blade: [1, 2], teeth: 2, thick: 1.8 },
 };
-
-/** 左右を裏返して型に足す。右側だけを作れば、左側がぴったり対称になる */
-class Mirror extends Mold {
-  constructor(private readonly other: Mold) { super(); }
-
-  override add({ at, normal, base, rig: [part, order, v, side], ...rest }: Vertex): number {
-    const flip = (from: Vector3) => new Vector3(-from.x, from.y, from.z);
-    return this.other.add({ ...rest, at: flip(at), normal: flip(normal), base: flip(base), rig: [part, order, v, -side] });
-  }
-
-  override triangle(a: number, b: number, c: number): void { this.other.triangle(a, b, c); }
-}
 
 /** 頭胸甲。前の縁は、目のくぼみと、その下の角ばった張り出しを通る */
 function addCarapace(mold: Mold, { around, carapace }: Detail): void {

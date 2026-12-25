@@ -43,7 +43,7 @@ function observe(area: Area, seed: number, minutes: number) {
     for (const c of eco.creatures) {
       const { x, y, z } = c.position;
       deepest = Math.min(deepest, obstacles.distance(x, y, z));
-      if (c.species.motion !== 'surface') highest = Math.max(highest, y);
+      if (c.species.motion !== 'surface' && c.species.motion !== 'sink') highest = Math.max(highest, y);
       farthest = Math.max(farthest, Math.abs(x - area.x) - area.width / 2, Math.abs(z - area.z) - area.depth / 2);
       oversize = Math.max(oversize, c.size / c.species.size[1]);
     }
@@ -57,14 +57,17 @@ export function testIdle(area: Area): void {
     const r = observe(area, 1, 10);
     for (const s of SPECIES) {
       const { population } = stockOf(area, s);
+      // 時間帯の決まった虫は、ほかの時間にはいない。オタマジャクシは、カエルになると減り、卵が産まれるとまた増える
+      if (s.hours || s.id === 'tadpole') continue;
       expect(r.lowest[s.id], s.name).toBeGreaterThanOrEqual(population / 3);
       // 大きな魚は10分に数回しか食べないので、相手の種までは問わない
       if (population > 0 && s.hunt) expect(r.meals[s.id], `${s.name}が食べた回数`).toBeGreaterThan(0);
     }
-    expect(r.most).toBeLessThan(330);
+    expect(r.most).toBeLessThan(460);
     expect(r.oversize).toBeLessThanOrEqual(1);
     expect(r.deepest).toBeGreaterThan(-0.05);
     expect(r.highest).toBeLessThan(waterLevel);
     expect(r.farthest).toBeLessThanOrEqual(0);
-  }, 90_000);
+    // 速さは見ていない。ほかの作業と重なっても時間切れにならないよう、長めに待つ
+  }, 240_000);
 }

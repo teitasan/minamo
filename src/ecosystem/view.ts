@@ -8,7 +8,8 @@ import { PLANS } from '../creatures/plans';
 import { Shoal, type Gape, type Stance } from '../creatures/shoal';
 import { SPECIES, type Species, type SpeciesId } from '../creatures/species';
 import { AREAS, stockOf } from '../world/areas';
-import type { Creature } from './creature';
+import { floorHeight, leanOnFloor } from '../world/terrain';
+import { footing, type Creature } from './creature';
 import { sideOf } from './feeding';
 import type { Carcass } from './food';
 
@@ -62,7 +63,7 @@ export function createEcosystemView(
   const feedingOf = (c: Creature, dt: number): BitePose => {
     const { species: { id, motion, life }, bite, scrape } = c;
     const habit = habitOf(id);
-    if (motion === 'surface') return CALM;
+    if (motion === 'surface' || motion === 'sink') return CALM;
     if (motion === 'bottom') {
       const feast = ease(feasts, c, c.feast ? 1 : 0, 5, dt);
       return c.mode === 'wander' && c.velocity.lengthSq() < 0.04 ? { ...CALM, ...nibbleAt(clock, c.quirk, feast) } : CALM;
@@ -97,6 +98,8 @@ export function createEcosystemView(
   };
   const seen = (at: Vector3, eye: Vector3) => at.distanceToSquared(eye) < DRAW_RANGE ** 2;
   const bendOf = (c: Creature, dt: number) => {
+    // 横に歩く種では、体の右と左のどちらへ進むかを渡す
+    if (c.species.sideways) return -sideOf(c);
     const goal = MathUtils.clamp(((c.yaw - c.previousYaw) / STEP) * 0.3, -1, 1);
     const bend = MathUtils.damp(bends.get(c) ?? 0, goal, 7, dt);
     bends.set(c, bend);
@@ -115,11 +118,20 @@ export function createEcosystemView(
       if (sink > 0.97) continue;
       position.lerpVectors(c.previousPosition, c.position, alpha).setY(position.y - sink * c.scale * 0.35);
       const { yaw, pitch, roll, bend, ahead, kick, ...gape } = feedingOf(c, dt);
-      const [turned, tilted] = [MathUtils.lerp(c.previousYaw, c.yaw, alpha) + yaw, MathUtils.lerp(c.previousPitch, c.pitch, alpha) + pitch];
+      const turned = MathUtils.lerp(c.previousYaw, c.yaw, alpha) + yaw;
+      let [tilted, tipped] = [MathUtils.lerp(c.previousPitch, c.pitch, alpha) + pitch, roll];
+      if (c.species.motion === 'bottom') {
+        // 水底に立つ間は坂に沿い、跳ねて離れるほど、進む向きに戻る
+        const standing = 1 - MathUtils.smoothstep(position.y - floorHeight(position.x, position.z), 0.25 * c.scale, 0.8 * c.scale);
+        const [lean, tip, height] = leanOnFloor(position.x, position.z, turned, c.scale * 0.3);
+        tilted = MathUtils.lerp(tilted, lean, standing);
+        tipped += tip * standing;
+        position.y += (height - 1) * footing(c) * standing;
+      }
       drawPrey(c, position, turned, tilted);
       if (ahead) position.addScaledVector(directionOf(turned, tilted, facing), ahead * c.scale);
       draw(c.species.id, {
-        position, yaw: turned, pitch: tilted, roll,
+        position, yaw: turned, pitch: tilted, roll: tipped,
         scale: c.scale * MathUtils.smoothstep(c.age, -0.2, HATCH_TIME),
         swimPhase: c.swimPhase,
         swimEffort: Math.max(c.swimEffort, kick),

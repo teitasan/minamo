@@ -1,10 +1,10 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
-import { SPECIES, type Life, type Species, type SpeciesId } from '../creatures/species';
+import { SPECIES, speciesOf, type Life, type Species, type SpeciesId } from '../creatures/species';
 import { appetite, huntingRange } from '../rules/appetite';
 import { biteChance, biteDamage } from '../rules/bite';
-import { cohesion, DAYTIME, dayPace, grazingDepth, huntingMood, predatorSight, prowl, restRatio, stillness, wariness, type Sky } from '../rules/day';
+import { cohesion, DAYTIME, dayPace, grazingDepth, huntingMood, isHour, predatorSight, prowl, restRatio, stillness, wariness, type Sky } from '../rules/day';
 import { eat, feed, hurt, isDead, spend, tick } from '../rules/energy';
 import { roamingPace, worth } from '../rules/forage';
 import { grow } from '../rules/growth';
@@ -13,8 +13,8 @@ import { POND, stockOf, type Area } from '../world/areas';
 import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
 import { floorHeight } from '../world/terrain';
-import { createCreature, isExposed, resize, type Creature, type Quarry } from './creature';
-import { besideStone, closeOn, findStone, openFor, scrapeEnds, scrapeRest, stepBite } from './feeding';
+import { createCreature, footing, isExposed, resize, type Creature, type Quarry } from './creature';
+import { besideStone, closeOn, findStone, openFor, scrapeEnds, scrapeRest, sideOf, stepBite } from './feeding';
 import { Pasture, type Carcass } from './food';
 
 const { waterLevel } = CONFIG.world;
@@ -26,12 +26,25 @@ const { damp, clamp, lerp } = MathUtils;
 
 /** 流れてきた虫が消える、水域の端からの距離 */
 const WASHED = 24;
+/** 水面で息をする秒数と、頭を上げる角度 */
+const AIR_TIME = 1.8;
+const AIR_TILT = 0.5;
 
 /** 土台の餌を食べる大きさか */
 const grazes = ({ species: { life }, size }: Creature) => life !== null && size <= life.graze.until;
 
 /** 獲物を探しに出る積極さ（0〜1）。噛みつき始めるより少し早くから探す */
 const searching = ({ species: { hunt }, energy }: Creature, mood: number) => (hunt ? appetite(hunt, energy.max - F.lead - mood) : 0);
+
+/** 空から落ちてくる種か。減っても、また落ちてくる */
+const falls = ({ motion }: Species) => motion === 'surface' || motion === 'sink';
+
+/** 土台の餌のうち、水底の藻を食べる種か。ほかはプランクトンを食べる */
+const browses = ({ motion, hugs }: Species) => motion === 'bottom' || hugs === true;
+
+/** 体の真ん中が上がれる、いちばん高い所。息をする種は、鼻先を水面に出せる */
+const ceiling = ({ species: { breath, rests }, scale }: Pick<Creature, 'species' | 'scale'>) =>
+  waterLevel - (breath || rests?.at === 'surface' ? 0.05 : 0.16) * scale;
 
 /** 魚を食べる種か。薄暗い時間を狙うのは、この種だけ */
 const huntsFish = (species: Species) => species.damage > 0;
@@ -109,6 +122,7 @@ export class Ecosystem {
         return { goal, time: this.between(8, 20), members: [] };
       });
       this.schools.set(species.id, schools);
+      if (species.hours && !isHour(this.sky, species.hours)) continue;
       for (let i = 0; i < stock.population; i++) this.settle(species, visitor);
     }
   }
@@ -220,6 +234,7 @@ export class Ecosystem {
       c.woundTime -= dt;
       c.goalTime -= dt;
       if (c.species.motion === 'surface') this.skate(c, dt);
+      else if (c.species.motion === 'sink') this.sink(c, dt);
       else if (c.species.motion === 'bottom') this.crawl(c, dt);
       else this.swim(c, dt, visitor);
       this.animate(c, dt);
@@ -391,10 +406,14 @@ export class Ecosystem {
         accel = species.burst * 3;
       }
     }
-    if (c.mode === 'wander' && !(species.scrapes && this.scrape(c, dt, desired))) this.wander(c, desired);
+    if (c.mode !== 'wander') c.restTime = c.airTime = 0;
+    else if (!(species.breath && this.breathe(c, dt, desired)) && !(species.rests && this.rest(c, dt, desired)) && !(species.scrapes && this.scrape(c, dt, desired))) {
+      this.wander(c, desired);
+      if (species.hugs) this.hug(c, desired);
+    }
 
-    // 石に口を当てる間は、石を避けない
-    if (!c.scrape) this.avoid(c, desired);
+    // 石に口を当てる間と、水底で休む間は、面を避けない
+    if (!c.scrape && !(c.restTime > 0)) this.avoid(c, desired);
     // ふだんは流れに逆らって居場所を保つ。追うときと逃げるときは、流れの向きで速さが変わる
     if (c.mode === 'wander') desired.sub(c.flow).clampLength(0, burst * 0.9);
     const change = this.offset.subVectors(desired, velocity);
@@ -414,7 +433,58 @@ export class Ecosystem {
       const level = Math.hypot(velocity.x, velocity.z);
       c.yaw += shortestTurn(c.yaw, Math.atan2(velocity.x, velocity.z)) * (1 - Math.exp(-rate * dt));
       c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, level), -1.1, 1.1), rate, dt);
+    } else if (c.airTime > 0) c.pitch = damp(c.pitch, AIR_TILT, 3, dt);
+    else if (c.restTime > 0) c.pitch = damp(c.pitch, species.rests!.tilt ?? 0, 3, dt);
+  }
+
+  /** 時々、水面へ上がって息をする。息をしに行かないときは false */
+  private breathe(c: Creature, dt: number, desired: Vector3): boolean {
+    c.breathTime -= dt;
+    if (c.breathTime > 0) return false;
+    const { species, position, speed, scale } = c;
+    c.restTime = 0;
+    if (c.airTime === 0 && ceiling(c) - position.y > 0.1 * scale + 0.05) {
+      desired.set(Math.sin(c.yaw) * 0.5, 1, Math.cos(c.yaw) * 0.5).setLength(species.cruise * speed * 1.3);
+      return true;
     }
+    if (c.airTime === 0) this.events.ripple?.(position.x, position.z, Math.min(0.4, 0.1 + scale * 0.1));
+    c.airTime += dt;
+    if (c.airTime < AIR_TIME) return true;
+    c.airTime = 0;
+    c.breathTime = species.breath! * this.between(0.7, 1.3);
+    c.goalTime = 0;
+    return true;
+  }
+
+  /** 着くたびに、時々しばらく足を止める。水底で休む種は底に着き、水面で休む種はその場に浮く。止まらないときは false */
+  private rest(c: Creature, dt: number, desired: Vector3): boolean {
+    const { species, position, speed, scale } = c;
+    const { at, share, depth = 0.05 } = species.rests!;
+    if (c.restTime <= 0) {
+      const arrived = c.goalTime <= 0 || position.distanceTo(c.goal) < 2 + scale;
+      if (!arrived || this.random() > share) return false;
+      c.restTime = this.between(...C.restTime);
+    }
+    const cruise = species.cruise * speed;
+    const rise = (at === 'bed' ? floorHeight(position.x, position.z) + footing(c) : waterLevel - depth * scale) - position.y;
+    desired.set(0, clamp(rise * 2, -cruise, cruise), 0);
+    // 着くまでは、前へ進みながら近づく。倒木などに載って下がれなくなったら、そこで休む
+    if (Math.abs(rise) > 0.1 + 0.2 * scale && c.velocity.length() > 0.2) {
+      desired.x = Math.sin(c.yaw) * cruise * 0.4;
+      desired.z = Math.cos(c.yaw) * cruise * 0.4;
+      return true;
+    }
+    c.restTime -= dt;
+    // 休み終えたら、次の行き先へ向かう
+    if (c.restTime <= 0) this.setOut(c);
+    return true;
+  }
+
+  /** 水底の起伏に沿って進む */
+  private hug({ species, position, velocity, scale, speed }: Creature, desired: Vector3): void {
+    const cruise = species.cruise * speed;
+    const ground = Math.max(floorHeight(position.x, position.z), floorHeight(position.x + velocity.x * 0.4, position.z + velocity.z * 0.4));
+    desired.y = clamp((ground + footing({ species, scale }) - position.y) * 3, -cruise, cruise);
   }
 
   /** 時々、近くの石へ寄り、口を当てて藻を削る。削りに行かないときは false */
@@ -449,7 +519,7 @@ export class Ecosystem {
   /** 追いも逃げもしていないときは、餌を探して泳ぐ */
   private wander(c: Creature, desired: Vector3): void {
     const { species, position } = c;
-    let pace = 1;
+    let pace: number;
     const school = this.schools.get(species.id)?.[c.school];
     if (school) {
       // 暗くなると群れがほどけ、めいめいに漂う
@@ -460,10 +530,7 @@ export class Ecosystem {
       desired.z += Math.cos(c.swimPhase * 0.09 + c.growth!.limit * 67) * (1 - together) * 0.7;
       this.flock(c, school, desired, together);
     } else {
-      if (c.goalTime <= 0 || position.distanceTo(c.goal) < 2 + c.scale) {
-        this.findFood(species, c.scale, position, this.foodFor(c), c.goal);
-        c.goalTime = this.between(8, 18);
-      }
+      if (c.goalTime <= 0 || position.distanceTo(c.goal) < 2 + c.scale) this.setOut(c);
       pace = grazes(c) ? dayPace(this.sky) : prowl(this.sky) * roamingPace(searching(c, this.mood(species)));
       desired.subVectors(c.goal, position).normalize();
       for (const o of this.groups.get(species.id)!) {
@@ -476,9 +543,18 @@ export class Ecosystem {
     desired.clampLength(0, 1).multiplyScalar(species.cruise * c.speed * pace);
   }
 
+  /** 次の行き先を決める */
+  private setOut(c: Creature): void {
+    this.findFood(c.species, c.scale, c.position, this.foodFor(c), c.goal);
+    c.goalTime = this.between(8, 18);
+  }
+
   /** ある場所の餌の多さ（0〜1）を答える関数。満ち足りていれば、どこも同じとみなして近場で過ごす */
   private foodFor(c: Creature): (at: Vector3) => number {
-    if (grazes(c)) return ({ x, z }) => this.plankton.at(x, z);
+    // 土台の餌だけでは腹がもたない種は、減ってくると獲物のいる所を探す
+    const { life } = c.species;
+    const hunting = life !== null && life.graze.rate < life.hunger && searching(c, this.mood(c.species)) > 0.3;
+    if (grazes(c) && !hunting) return ({ x, z }) => (browses(c.species) ? this.algae : this.plankton).at(x, z);
     if (searching(c, this.mood(c.species)) === 0) return () => 0;
     return (at) => {
       let count = 0;
@@ -535,10 +611,13 @@ export class Ecosystem {
   private avoid(c: Creature, desired: Vector3): void {
     const ahead = this.ahead.copy(c.position).addScaledVector(c.velocity, 0.5).addScaledVector(c.flow, 0.5);
     const margin = 0.5 + c.scale * 0.5;
-    const d = this.obstacles.distance(ahead.x, ahead.y, ahead.z);
+    // 水底に沿って動く種は、岩だけを横へよける
+    const low = c.species.hugs === true && c.mode === 'wander' && c.breathTime > 0;
+    const d = low ? this.obstacles.solidDistance(ahead.x, ahead.y, ahead.z) : this.obstacles.distance(ahead.x, ahead.y, ahead.z);
     if (d < margin) {
       const speed = Math.max(c.species.cruise, desired.length());
       this.obstacles.normal(ahead, this.normal);
+      if (low) this.normal.setY(0).normalize();
       desired.addScaledVector(this.normal, speed * 1.4 * clamp(1 - d / margin, 0, 1.5)).clampLength(0, speed);
     }
   }
@@ -565,7 +644,7 @@ export class Ecosystem {
   private contain(c: Creature): void {
     const { position, velocity } = c;
     this.fence(position);
-    const radius = 0.17 * c.scale;
+    const radius = (c.species.stance ?? 0.17) * c.scale;
     const gap = this.obstacles.distance(position.x, position.y, position.z) - radius;
     if (gap < 0) {
       this.obstacles.normal(position, this.normal);
@@ -573,7 +652,7 @@ export class Ecosystem {
       const into = velocity.dot(this.normal);
       if (into < 0) velocity.addScaledVector(this.normal, -into);
     }
-    const top = waterLevel - 0.16 * c.scale;
+    const top = ceiling(c);
     if (position.y > top) {
       position.y = top;
       velocity.y = Math.min(0, velocity.y);
@@ -602,7 +681,7 @@ export class Ecosystem {
     return out;
   }
 
-  /** 水底を這い、天敵が来ると後ろ向きに跳ねて離れ、砂に潜ってやり過ごす */
+  /** 水底を這い、天敵が来ると後ろ向きに跳ねて離れ、砂に潜ってやり過ごす。カニは横に歩き、跳ねずに走って石の陰に隠れる */
   private crawl(c: Creature, dt: number): void {
     const { species, position, velocity } = c;
     if (c.buryTime > 0) {
@@ -612,7 +691,10 @@ export class Ecosystem {
       if (c.buryTime <= 0 && c.mode === 'flee') c.buryTime = 1.5;
       return;
     }
-    const ground = floorHeight(position.x, position.z) + 0.12 * c.scale;
+    const { sideways } = species;
+    /** 進む向きに対する、体の向き */
+    const aside = sideways ? (Math.PI / 2) * sideOf(c) : 0;
+    const ground = floorHeight(position.x, position.z) + footing(c);
     const grounded = position.y <= ground + 0.02;
     if (c.mode === 'flee') {
       c.fleeTime -= dt;
@@ -629,8 +711,11 @@ export class Ecosystem {
         if (this.offShore(c)) this.inward(position, away);
         away.normalize();
         velocity.copy(away).multiplyScalar(species.burst * c.speed);
-        velocity.y = 3.2;
-        c.yaw = Math.atan2(-away.x, -away.z);
+        if (sideways) c.yaw += shortestTurn(c.yaw, Math.atan2(away.x, away.z) + aside) * (1 - Math.exp(-12 * dt));
+        else {
+          velocity.y = 3.2;
+          c.yaw = Math.atan2(-away.x, -away.z);
+        }
       }
     } else if (grounded) {
       if (c.feast) {
@@ -645,7 +730,7 @@ export class Ecosystem {
         // 近くに仲間がいれば離れる向きへ、いなければ気の向く方へ歩き出す
         const crowd = this.crowding(c, C.territory);
         if (this.offShore(c)) this.inward(position, crowd);
-        const heading = crowd.lengthSq() > 0.01 ? Math.atan2(crowd.x, crowd.z) : c.yaw;
+        const heading = crowd.lengthSq() > 0.01 ? Math.atan2(crowd.x, crowd.z) : c.yaw - aside;
         const hungry = c.energy.max < L.scavenge.until;
         const turn = hungry ? this.browse(c, heading) : heading + this.between(-1.2, 1.2);
         const pause = this.random() < stillness(this.sky, hungry ? 0.2 : F.idle) ? 0 : species.cruise;
@@ -654,7 +739,8 @@ export class Ecosystem {
       }
       velocity.x = damp(velocity.x, c.goal.x, 5, dt);
       velocity.z = damp(velocity.z, c.goal.z, 5, dt);
-      if (c.goal.lengthSq() > 0) c.yaw += shortestTurn(c.yaw, Math.atan2(c.goal.x, c.goal.z)) * (1 - Math.exp(-4 * dt));
+      // 死骸を食べる間は、横に歩く種もそちらを向く
+      if (c.goal.lengthSq() > 0) c.yaw += shortestTurn(c.yaw, Math.atan2(c.goal.x, c.goal.z) + (c.feast ? 0 : aside)) * (1 - Math.exp(-4 * dt));
     }
     const { x: fromX, y: fromY, z: fromZ } = position;
     velocity.y -= 9 * dt;
@@ -677,7 +763,7 @@ export class Ecosystem {
       position.z = fromZ;
       c.goalTime = 0;
     }
-    const floor = floorHeight(position.x, position.z) + 0.12 * c.scale;
+    const floor = floorHeight(position.x, position.z) + footing(c);
     if (position.y < floor) {
       position.y = floor;
       velocity.y = 0;
@@ -690,21 +776,64 @@ export class Ecosystem {
     }
   }
 
-  /** 空から落ちてきて、水面を小刻みに滑る */
+  /** 空から落ちている間は true。水面に着くと、波紋を立てる */
+  private drop({ position, velocity }: Creature, dt: number): boolean {
+    if (position.y <= waterLevel) return false;
+    velocity.y -= 14 * dt;
+    position.addScaledVector(velocity, dt);
+    if (position.y > waterLevel) return true;
+    position.y = waterLevel;
+    velocity.set(0, 0, 0);
+    this.events.ripple?.(position.x, position.z, 0.35);
+    return false;
+  }
+
+  /** 出てくる時間帯が過ぎた虫を、水面から飛び立たせる。飛び去るところなら true */
+  private leave(c: Creature, dt: number): boolean {
+    const { species: { hours }, position, velocity } = c;
+    if (!hours) return false;
+    if (!c.leaving && !isHour(this.sky, hours) && this.random() < C.leaveRate * dt) c.leaving = true;
+    if (!c.leaving) return false;
+    velocity.set(Math.sin(c.yaw), 2.5, Math.cos(c.yaw));
+    position.addScaledVector(velocity, dt);
+    if (position.y > waterLevel + 8) c.alive = false;
+    return true;
+  }
+
+  /** 岸から落ち、身をくねらせながら水底まで沈む。着いてからも、時々のたうつ */
+  private sink(c: Creature, dt: number): void {
+    const { species, position, velocity } = c;
+    if (this.drop(c, dt)) return;
+    // 水底や、岩と倒木の上の平らな所に着いたか
+    const sunk = this.obstacles.distance(position.x, position.y, position.z) < footing(c) + 0.02 && this.obstacles.normal(position, this.normal).y > 0.7;
+    if (c.goalTime <= 0) {
+      c.goalTime = this.between(2, 6);
+      c.yaw += this.between(-1.2, 1.2);
+      const push = this.between(species.cruise, species.burst) * (sunk ? 0.5 : 1);
+      velocity.x = Math.sin(c.yaw) * push;
+      velocity.z = Math.cos(c.yaw) * push;
+    }
+    velocity.multiplyScalar(Math.exp(-0.9 * dt));
+    velocity.y = sunk ? 0 : damp(velocity.y, -species.burst * 0.8, 3, dt);
+    position.addScaledVector(velocity, dt).addScaledVector(c.flow, sunk ? 0 : dt);
+    this.contain(c);
+    if (c.flow.lengthSq() > 0 && this.washedOut(position)) c.alive = false;
+  }
+
+  /** 空から落ちてきて、水面を小刻みに滑る。逃げる種は、天敵から離れる向きへ続けて滑る */
   private skate(c: Creature, dt: number): void {
     const { species, position, velocity } = c;
-    if (position.y > waterLevel) {
-      velocity.y -= 14 * dt;
-      position.addScaledVector(velocity, dt);
-      if (position.y > waterLevel) return;
-      position.y = waterLevel;
-      velocity.set(0, 0, 0);
-      this.events.ripple?.(position.x, position.z, 0.35);
+    if (this.leave(c, dt) || this.drop(c, dt)) return;
+    const fleeing = c.mode === 'flee';
+    if (fleeing) {
+      c.fleeTime -= dt;
+      if (c.fleeTime <= 0) c.mode = 'wander';
+      c.goalTime = Math.min(c.goalTime, 0.3);
     }
     if (c.goalTime <= 0) {
-      c.goalTime = this.between(1.2, 4);
-      c.yaw += this.between(-1.8, 1.8);
-      const push = this.between(species.cruise, species.burst);
+      c.goalTime = fleeing ? 0.3 : this.between(1.2, 4);
+      c.yaw = fleeing ? Math.atan2(position.x - c.threat.x, position.z - c.threat.z) + this.between(-0.5, 0.5) : c.yaw + this.between(-1.8, 1.8);
+      const push = fleeing ? species.burst : this.between(species.cruise, species.burst);
       velocity.set(Math.sin(c.yaw) * push, 0, Math.cos(c.yaw) * push);
       this.events.ripple?.(position.x, position.z, 0.1);
     }
@@ -804,41 +933,60 @@ export class Ecosystem {
     const calm = c.mode === 'wander';
     c.energy = tick(c.energy, dt, { recovery: calm ? 1 : 0, hunger: life.hunger });
     if (calm && !(c.buryTime > 0)) {
-      const bottom = species.motion === 'bottom';
       if (grazes(c) && c.energy.max < CONFIG.energy.cap) {
-        const pasture = bottom ? this.algae : this.plankton;
+        const pasture = browses(species) ? this.algae : this.plankton;
         c.energy = feed(c.energy, pasture.graze(c.position.x, c.position.z, life.graze.rate * dt));
       }
-      if (bottom) this.scavenge(c, dt);
+      if (species.motion === 'bottom') this.scavenge(c, dt);
     }
     if (isDead(c.energy)) {
       this.perish(c);
       return false;
     }
     resize(c, grow(c.size, c.growth, c.energy.max, dt));
+    if (c.becomes && c.size >= life.mature) this.metamorphose(c, c.becomes);
     c.breedTime -= dt;
     if (this.canBreed(c, life)) this.breed(c, life);
     return c.alive;
   }
 
+  /** オタマジャクシがカエルになる。カエルが混み合っていれば、空くまで待つ */
+  private metamorphose(c: Creature, into: Species): void {
+    if (this.groups.get(into.id)!.length + this.expecting(into) >= stockOf(this.area, into).crowd) return;
+    c.alive = false;
+    const grown = createCreature(into, into.life!.birth, -1, c.position, this.random);
+    grown.age = 0;
+    grown.energy = c.energy;
+    grown.yaw = grown.previousYaw = c.yaw;
+    this.newborn.push(grown);
+  }
+
+  /** この更新で生まれた、その種の数 */
+  private expecting(species: Species): number {
+    return this.newborn.reduce((n, b) => n + Number(b.species === species), 0);
+  }
+
   private canBreed(c: Creature, life: Life): boolean {
-    return c.alive && c.size >= life.mature && c.breedTime <= 0 && c.energy.max >= L.breedAt && c.mode === 'wander' && !(c.buryTime > 0);
+    return life.brood > 0 && c.alive && c.size >= life.mature && c.breedTime <= 0 && c.energy.max >= L.breedAt && c.mode === 'wander' && !(c.buryTime > 0);
   }
 
   /** 近くに相手がいれば、二匹とも活力を使って子を産む */
   private breed(c: Creature, life: Life): void {
     const group = this.groups.get(c.species.id)!;
-    const babies = this.newborn.reduce((n, b) => n + Number(b.species === c.species), 0);
-    if (group.length + babies >= stockOf(this.area, c.species).crowd) return;
+    /** 子の種。カエルなら、オタマジャクシ */
+    const child = life.larva ? speciesOf(life.larva) : c.species;
+    const full = (species: Species) => this.groups.get(species.id)!.length + this.expecting(species) >= stockOf(this.area, species).crowd;
+    if (full(child) || (child !== c.species && full(c.species))) return;
     const mate = group.find(
-      (o) => o !== c && this.canBreed(o, life) && o.position.distanceToSquared(c.position) < L.breedRange ** 2,
+      (o) => o !== c && this.canBreed(o, life) && o.position.distanceToSquared(c.position) < (life.call ?? L.breedRange) ** 2,
     );
     if (!mate) return;
     for (let i = 0; i < life.brood; i++) {
       const at = new Vector3(this.between(-0.6, 0.6), 0, this.between(-0.6, 0.6)).add(c.position);
       // 歩みの遅い水底の子は、親元に溜まらないよう、仲間のいない砂の中から出てこさせる
-      const settles = c.species.motion === 'bottom' && this.findHome(c.species, life.birth / 10, null, 0, at);
-      const baby = createCreature(c.species, life.birth, this.smallestSchool(c.species), at, this.random);
+      const { birth } = child.life!;
+      const settles = child.motion === 'bottom' && this.findHome(child, birth / 10, null, 0, at);
+      const baby = createCreature(child, birth, this.smallestSchool(child), at, this.random, child === c.species ? null : c.species);
       if (settles) baby.buryTime = this.between(1, 3);
       baby.age = 0;
       this.newborn.push(baby);
@@ -868,14 +1016,15 @@ export class Ecosystem {
     }
   }
 
-  /** 死んだものを片付け、生まれたものを加える。魚とエビは産んで増えるだけで、よそからは来ない */
+  /** 死んだものを片付け、生まれたものを加える。空から落ちてくる種のほかは、産んで増えるだけで、よそからは来ない */
   private renew(dt: number, visitor: Visitor): void {
     for (let i = this.creatures.length - 1; i >= 0; i--) if (!this.creatures[i]!.alive) this.creatures.splice(i, 1);
     this.creatures.push(...this.newborn.splice(0));
     this.insectWait -= dt;
     if (this.insectWait > 0) return;
     for (const species of SPECIES) {
-      if (species.motion !== 'surface' || this.groups.get(species.id)!.length >= stockOf(this.area, species).population) continue;
+      if (!falls(species) || this.groups.get(species.id)!.length >= stockOf(this.area, species).population) continue;
+      if (species.hours && !isHour(this.sky, species.hours)) continue;
       this.insectWait = C.insectInterval;
       this.settle(species, visitor);
     }
@@ -885,10 +1034,12 @@ export class Ecosystem {
   private settle(species: Species, visitor: Visitor): void {
     const size = this.between(...species.size);
     const position = new Vector3();
-    const surface = species.motion === 'surface';
-    if (!this.findHome(species, size / 10, visitor.position, surface ? 0 : C.startMinDistance, position)) return;
-    if (surface) position.y = waterLevel + this.between(5, 9);
-    const c = createCreature(species, size, this.smallestSchool(species), position, this.random);
+    const falling = falls(species);
+    if (!this.findHome(species, size / 10, visitor.position, falling ? 0 : C.startMinDistance, position)) return;
+    if (falling) position.y = waterLevel + this.between(5, 9);
+    const parents = SPECIES.filter((s) => s.life?.larva === species.id && stockOf(this.area, s).population > 0);
+    const becomes = parents.length > 0 ? parents[Math.floor(this.random() * parents.length)]! : null;
+    const c = createCreature(species, size, this.smallestSchool(species), position, this.random, becomes);
     // 全員が一斉に狩りや子育てを始めないよう、ずらしておく
     c.hungerTime = this.random() * 3;
     c.breedTime = this.random() * (species.life?.rest ?? 0);
@@ -946,10 +1097,10 @@ export class Ecosystem {
       const floor = floorHeight(x, z);
       if (floor > waterLevel - 3 - clear || floor < (species.shallows ?? -Infinity)) continue;
       if (from && Math.hypot(from.x - x, from.z - z) < minDistance) continue;
-      if (species.motion === 'surface') return out.set(x, waterLevel, z), true;
-      if (species.motion === 'bottom') {
+      if (falls(species) || species.rests?.at === 'surface') return out.set(x, waterLevel, z), true;
+      if (species.motion === 'bottom' || species.hugs) {
         if (floor > species.height[1] - 1) continue;
-        const y = floor + 0.12 * scale;
+        const y = floor + footing({ species, scale });
         if (this.obstacles.solidDistance(x, y, z) < 0.5) continue;
         return out.set(x, y, z), true;
       }

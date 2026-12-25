@@ -41,6 +41,8 @@ export interface Creature extends Quarry {
   age: number;
   /** 次に産めるまでの時間 */
   breedTime: number;
+  /** 育つと別の種になる子の、親の種。オタマジャクシだけにある */
+  readonly becomes: Species | null;
   /** 群れの番号。単独なら -1 */
   readonly school: number;
   readonly position: Vector3;
@@ -86,6 +88,12 @@ export interface Creature extends Quarry {
   /** 石の藻を削る動き。していなければ null。scrapeWait は、次に削りに行くまでの時間 */
   scrape: Scrape | null;
   scrapeWait: number;
+  /** 次に息をしに上がるまでの時間、水面で息をしている時間、足を止めている残り時間 */
+  breathTime: number;
+  airTime: number;
+  restTime: number;
+  /** 落ちてくる時間帯が過ぎ、水面から飛び去るところか */
+  leaving: boolean;
   /** 食べている死骸の場所。食べていなければ null */
   feast: Vector3 | null;
   /** 尾びれの動き */
@@ -107,13 +115,14 @@ export function createCreature(
   school: number,
   position: Vector3,
   random: () => number,
+  becomes: Species | null = null,
 ): Creature {
   const yaw = random() * Math.PI * 2;
   const { life } = species;
   const adult = species.size[1] * MathUtils.lerp(...G.adult, random());
   const c: Creature = {
     // 乱数を余分に使うと暮らしの結果まで変わるので、育つ大きさの端数から作る
-    species, quirk: (adult * 1000) % 1, size: 0, scale: 0, speed: 1, school,
+    species, quirk: (adult * 1000) % 1, size: 0, scale: 0, speed: 1, becomes, school,
     growth: life && growthTo(adult, life.birth, life.mature, life.matureTime),
     energy: fullEnergy(), age: Infinity, breedTime: 0,
     position: position.clone(),
@@ -132,8 +141,13 @@ export function createCreature(
     hungerTime: 0,
     woundTime: 0, limp: 1, bitten: false, angry: false,
     bite: null, scrape: null, scrapeWait: 0, feast: null,
+    // 全員がそろって上がらないよう、ずらしておく
+    breathTime: (species.breath ?? 0) * ((adult * 100) % 1), airTime: 0, restTime: 0, leaving: false,
     swimPhase: random() * 10, swimEffort: 0,
   };
   resize(c, size);
   return c;
 }
+
+/** 水底に着いたときの、水底から体の真ん中までの高さ */
+export const footing = ({ species: { stance = 0.12 }, scale }: Pick<Creature, 'species' | 'scale'>): number => stance * scale;

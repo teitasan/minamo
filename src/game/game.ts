@@ -26,8 +26,8 @@ const L = CONFIG.lock;
 const G = CONFIG.growth;
 const GROWTH = growthTo(G.playerLimit, CONFIG.size.playerStart, G.playerPeak, G.playerTime);
 
-/** これ以上育つと、どの生き物も一口で食べられる */
-const PEAK_SIZE = Math.max(...SPECIES.map((s) => s.size[1])) * CONFIG.size.swallowRatio;
+/** これ以上育つと、どの魚も一口で食べられる。魚ではないオオサンショウウオだけは、まだ大きい */
+const PEAK_SIZE = Math.max(...SPECIES.flatMap((s) => (s.kind === 'fish' ? [s.size[1]] : []))) * CONFIG.size.swallowRatio;
 
 /** 死因。by は食べた相手。いなければ、釣り上げられたか餓死 */
 export interface Death {
