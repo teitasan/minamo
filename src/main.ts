@@ -7,13 +7,13 @@ import { CONFIG } from './config';
 import { createInput } from './core/input';
 import { createFixedLoop } from './core/loop';
 import { load, save } from './core/storage';
+import { Gulp } from './creatures/blackbass/gulp';
 import { BlackBass, createBassParts } from './creatures/blackbass/model';
 import { BassMotion } from './creatures/blackbass/motion';
-import { createBody } from './creatures/bodies';
 import { drawPortraits } from './creatures/portraits';
 import { SPECIES } from './creatures/species';
 import type { Creature } from './ecosystem/creature';
-import { createEcosystemView } from './ecosystem/view';
+import { createEcosystemView, createShoals } from './ecosystem/view';
 import type { Kin } from './family/kin';
 import { describe, TRAIT_WORDS } from './family/words';
 import { Game, type GameEvents } from './game/game';
@@ -41,9 +41,6 @@ const DEATH_PAUSE = 1.8;
 const DAWN_PAUSE = 3.2;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-const portraits = drawPortraits(renderer, SPECIES.map(({ id }) => [id, createBody(id)] as const));
-const lurePortraits = drawPortraits(renderer, LURES.map(({ id }) => [id, createLureBody(id)] as const));
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -52,12 +49,17 @@ const obstacles = createObstacles(layout);
 const cover = createCover(layout);
 const scenery = createScenery(scene, layout);
 const bass = createBassParts(renderer);
+const shoals = createShoals(renderer, bass.surroundings, scenery.light);
+const portraits = drawPortraits(renderer, SPECIES.map(({ id }) => [id, shoals.get(id)!.portrait()] as const));
+const lurePortraits = drawPortraits(renderer, LURES.map(({ id }) => [id, createLureBody(id)] as const));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const fish = new BlackBass(bass, scenery.light, 1);
 /** 同じ種の相手と、稚魚を守る親 */
 const kinfolk = new BlackBass(bass, scenery.light, CONFIG.family.mates + 1);
 const crumbs = createCrumbs();
-scene.add(fish.group, kinfolk.group, crumbs.points);
-const drawEcosystem = createEcosystemView(scene);
+const gulp = new Gulp(scenery.light.glow);
+scene.add(fish.group, kinfolk.group, crumbs.points, gulp.points);
+const drawEcosystem = createEcosystemView(scene, shoals);
 const drawAngler = createAnglerView(scene);
 const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 250);
 const follow = new FollowCamera(camera, obstacles);
@@ -78,7 +80,11 @@ const events: GameEvents = {
     const { id, name } = prey.species;
     const first = !records.eaten[id];
     remember(addCatch(records, id, prey.size));
-    crumbs.burst(prey.position, 10 + Math.round(prey.size), prey.scale * 2);
+    meal = { prey, from: prey.position.clone().sub(game.player.pose.position), time: 0 };
+    // うろこは、吸い込んだ水と一緒にえらから出る。空中では水がないので、その場に散らす
+    const scales = 10 + Math.round(prey.size);
+    if (game.player.airborne) crumbs.burst(prey.position, scales, prey.scale * 2);
+    else gulp.feed(scales);
     hud.say(first ? `図鑑に載った：${name}` : `${name}を食べた`, 'good');
   },
   escaped(prey) {
@@ -131,6 +137,9 @@ const events: GameEvents = {
   buried(c) {
     if (nearby(c.position)) crumbs.burst(c.position, 7, 0.7);
   },
+  scraped(at) {
+    if (nearby(at)) crumbs.burst(at, 3, 0.4);
+  },
   ripple(x, z, strength) {
     const { position } = game.player.pose;
     if (Math.hypot(x - position.x, z - position.z) < RIPPLE_RANGE) scenery.ripple(x, z, strength);
@@ -142,6 +151,8 @@ const pose: Pose = { position: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0 };
 let swimPhase = 0;
 let swimEffort = 0;
 let motion = new BassMotion();
+/** 口へ吸い込まれていく獲物と、食べたときの魚から見た位置 */
+let meal: { prey: Creature; from: THREE.Vector3; time: number } | null = null;
 let wakeTimer = 0;
 let deadTime = 0;
 let dawnTime = 0;
@@ -163,6 +174,7 @@ function begin(lineage = FIRST) {
   game.populate();
   deadTime = dawnTime = swimEffort = 0;
   motion = new BassMotion();
+  meal = null;
   hud.clear();
   minimap.clear();
   hud.dawn(0);
@@ -239,7 +251,11 @@ const loop = createFixedLoop((dt) => {
 function drawPlayer(dt: number) {
   const { death, safeTime, player } = game;
   const braking = playing && input.held('KeyS');
-  motion.update(dt, { yaw: pose.yaw, effort: swimEffort, striking: game.striking, braking, dead: death !== null });
+  const { strikes, striking } = game;
+  motion.update(dt, {
+    yaw: pose.yaw, effort: swimEffort, scale: player.scale, strikes, striking, lunging: player.lunging, braking, dead: death !== null,
+  });
+  gulp.update(dt, { ...pose, scale: player.scale }, player.velocity, motion, !player.airborne && !death);
   fish.begin();
   // 食べられたら姿を消し、餓死なら腹を上に向ける。釣り上げられたら岸へ飛んでいく
   if (!death?.by) {
@@ -252,6 +268,17 @@ function drawPlayer(dt: number) {
   fish.setVisibility((0.25 + 0.75 * follow.clearance) * blink, player.airborne);
 }
 
+/** 食べた獲物を、口の奥へ引き込みながら小さくする */
+function swallow(dt: number): Creature | null {
+  if (!meal) return null;
+  meal.time += dt;
+  const t = meal.time / CONFIG.strike.swallowTime;
+  if (t >= 1) return (meal = null);
+  const { prey, from } = meal;
+  const at = from.clone().add(pose.position).lerp(gulp.throatOf({ ...pose, scale: game.player.scale }, place), t * t);
+  return { ...prey, alive: true, buryTime: 0, position: at, previousPosition: at, scale: prey.scale * (1 - 0.7 * t) };
+}
+
 const kinPose: Pose = { position: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0 };
 const kinMotions = new WeakMap<Kin, BassMotion>();
 
@@ -262,7 +289,9 @@ function drawKin(dt: number) {
     const { swimPhase, swimEffort } = kin;
     const its = kinMotions.get(kin) ?? new BassMotion();
     kinMotions.set(kin, its);
-    its.update(dt, { yaw: kinPose.yaw, effort: swimEffort, striking: false, braking: false, dead: false });
+    its.update(dt, {
+      yaw: kinPose.yaw, effort: swimEffort, scale: kin.body.scale, strikes: 0, striking: false, lunging: false, braking: false, dead: false,
+    });
     kinfolk.add({ ...kinPose, scale: kin.body.scale, swimPhase, swimEffort }, its);
   }
   kinfolk.end();
@@ -385,9 +414,10 @@ renderer.setAnimationLoop((now) => {
   drawPlayer(drawn);
   drawKin(drawn);
   const { lure } = game.angler;
-  const creatures = game.ecosystems.flatMap((e) => e.creatures);
+  const eaten = swallow(drawn);
+  const creatures = [...game.ecosystems.flatMap((e) => e.creatures), ...[lure, eaten].filter((c) => c !== null)];
   const carcasses = game.ecosystems.flatMap((e) => e.carcasses);
-  drawEcosystem(lure ? [...creatures, lure] : creatures, carcasses, camera.position, alpha, drawn);
+  drawEcosystem(creatures, carcasses, camera.position, alpha, drawn);
   drawAngler(game.angler, pose, game.player.scale, camera, alpha, drawn);
   scenery.setSky(game.time, skyAt(game.time));
   scenery.setCamera(camera.position);

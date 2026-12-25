@@ -1,6 +1,7 @@
 import { Vector3, type BufferGeometry } from 'three';
 import { describe, expect, test } from 'vitest';
-import { createBodyGeometry, createFinGeometry, FIN, PART } from './form';
+import { FIN, PART } from '../fish/mold';
+import { createBodyGeometry, createFinGeometry, GILL, JAW, throatShare } from './form';
 
 const body = createBodyGeometry();
 const fins = createFinGeometry();
@@ -67,9 +68,45 @@ describe('ブラックバスの形', () => {
     expect(lower.filter((k) => upper.has(k)).length).toBeGreaterThan(60);
   });
 
+  test('吸い込むときに下がるのは、のどの底だけ。えらの後ろの胸は膨らまない', () => {
+    const at = Array.from({ length: 400 }, (_, i) => i / 1000);
+    const deepest = at.reduce((best, s) => (throatShare(s, -0.13) > throatShare(best, -0.13) ? s : best));
+    expect(throatShare(deepest, -0.13)).toBeCloseTo(1, 2);
+    expect(deepest).toBeLessThan(JAW.s);
+    for (const s of at.filter((s) => s >= GILL.s - 0.075)) expect(throatShare(s, -0.13)).toBe(0);
+    // 口の線より上の頬も動かない
+    for (const s of at) expect(throatShare(s, 0)).toBe(0);
+  });
+
+  test('えらの縁は、側面では後ろへ張り出し、のどの真ん中では V 字に切れ込む', () => {
+    const [rig, tint, position] = [body.getAttribute('aRig'), body.getAttribute('aTint'), body.getAttribute('position')];
+    // 肌の tint の1つ目は、えらの縁から前への隔たり
+    const edge = (near: (x: number, y: number) => boolean) => {
+      const inside: number[] = [];
+      for (let i = 0; i < rig.count; i++) {
+        if (rig.getZ(i) === PART.skin && tint.getX(i) > 0 && near(position.getX(i), position.getY(i))) inside.push(0.5 - position.getZ(i));
+      }
+      return Math.max(...inside);
+    };
+    expect(edge((x, y) => Math.abs(x) < 1e-6 && y < 0)).toBeCloseTo(GILL.apex, 1);
+    expect(edge((x, y) => x > 0.05 && Math.abs(y - GILL.y) < 0.01)).toBeCloseTo(GILL.s, 1);
+    expect(edge((x, y) => Math.abs(x) < 0.02 && y < -0.05)).toBeLessThan(edge((x, y) => x > 0.05 && y < 0) - 0.08);
+  });
+
+  test('口の奥は、上あごと下あごがつながって閉じている', () => {
+    const [rig, position, index] = [body.getAttribute('aRig'), body.getAttribute('position'), body.index!];
+    let back = Infinity;
+    for (let i = 0; i < rig.count; i++) if (rig.getZ(i) === PART.mouth) back = Math.min(back, position.getZ(i));
+    const heights = new Set<string>();
+    for (const i of new Set(index.array)) {
+      if (rig.getZ(i) === PART.mouth && position.getZ(i) < back + 0.0015) heights.add(position.getY(i).toFixed(4));
+    }
+    expect(heights.size).toBe(1);
+  });
+
   test('5種類のひれがそろう', () => {
     const rig = fins.getAttribute('aRig');
     const kinds = new Set(Array.from({ length: rig.count }, (_, i) => rig.getX(i)));
-    expect([...kinds].sort()).toEqual(Object.values(FIN).sort());
+    expect([...kinds].sort()).toEqual([FIN.spiny, FIN.soft, FIN.tail, FIN.pectoral, FIN.pelvic]);
   });
 });

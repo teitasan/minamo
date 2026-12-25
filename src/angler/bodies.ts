@@ -1,7 +1,25 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { flat, paint } from '../creatures/bodies';
 import type { SpeciesId } from '../creatures/species';
+
+/** 位置で決まる色を、頂点に持たせる */
+function paint(geometry: THREE.BufferGeometry, colorAt: (x: number, y: number, z: number, out: THREE.Color) => void) {
+  const position = geometry.getAttribute('position');
+  const colors = new Float32Array(position.count * 3);
+  const color = new THREE.Color();
+  for (let i = 0; i < position.count; i++) {
+    colorAt(position.getX(i), position.getY(i), position.getZ(i), color);
+    color.toArray(colors, i * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.deleteAttribute('uv');
+  return geometry;
+}
+
+const flat = (hex: number) => {
+  const color = new THREE.Color(hex);
+  return (_x: number, _y: number, _z: number, out: THREE.Color) => void out.copy(color);
+};
 
 /** 正体を現したルアーの形。どれも長さ 1、糸を結ぶ先が +Z。生き物と見間違えないよう、塗り分けた硬い体と大きな針にする */
 

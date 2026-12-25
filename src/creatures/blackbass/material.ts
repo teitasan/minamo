@@ -1,22 +1,14 @@
 import * as THREE from 'three';
-import { CONFIG } from '../../config';
-import { CAUSTIC_WEB } from '../../world/caustics';
-import { FIN, JAW, LIP, PART } from './form';
+import { num } from '../fish/glsl';
+import { FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, SHINE_THROUGH, skinNormal, spine, type WaterLight } from '../fish/light';
+import { FIN, PART } from '../fish/mold';
+import { JAW, LIP, THROAT } from './form';
 import type { Skin } from './skin';
-
-/** 水中の光。水底の網目模様と同じ時計を使い、光がそろって揺れるようにする */
-export interface WaterLight {
-  readonly time: { value: number };
-  /** 時刻による明るさ */
-  readonly glow: { value: number };
-}
-
-const f = (n: number) => n.toFixed(5);
 
 /** 体もひれも同じ背骨に沿って曲げる。体長 1、正面 +Z の座標で動かす */
 const MOVES = /* glsl */ `
 attribute vec4 aMove;  // 位相, 強さ, 曲がり, 口の開き
-attribute vec3 aGear;  // ひれの張り, 胸びれの位相, えらの開き
+attribute vec4 aGear;  // ひれの張り, 胸びれの位相, えらの開き, のどの下がり
 attribute vec4 aRig;
 attribute vec3 aBase;
 attribute vec3 aTint;
@@ -24,25 +16,7 @@ varying vec3 vTint;
 varying vec3 vWorld;
 varying float vGrown;
 
-/** 背骨の横ずれ。lag は遅れて付いてくる分 */
-float spineAt(float z, float lag) {
-  float t = clamp(0.5 - z, 0.0, 1.05);
-  float wave = sin(aMove.x - t * 4.2 - lag) * (0.012 + t * t * mix(0.05, 0.19, aMove.y));
-  // 曲がるときは、頭と尾の両方が内側へ入る
-  float d = z - 0.08;
-  return wave + aMove.z * d * d * (z > 0.08 ? 0.75 : 0.62);
-}
-/** 節 z にある点と向きを、背骨に沿って置き直す */
-void follow(inout vec3 p, inout vec3 n, float z, float lag) {
-  const float e = 0.01;
-  float lean = (spineAt(z + e, lag) - spineAt(z - e, lag)) / (2.0 * e);
-  vec3 ahead = normalize(vec3(lean, 0.0, 1.0));
-  vec3 aside = vec3(ahead.z, 0.0, -ahead.x);
-  p = vec3(spineAt(z, lag), p.y, z) + aside * p.x + ahead * (p.z - z);
-  n = aside * n.x + ahead * n.z + vec3(0.0, n.y, 0.0);
-}
-mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
-/** 若い魚は細く、育つほど体高が出る */
+${spine()}/** 若い魚は細く、育つほど体高が出る */
 vec3 build(vec3 p, float grown) { return p * vec3(mix(0.92, 1.06, grown), mix(0.9, 1.05, grown), 1.0); }
 float grownAt() {
   #ifdef USE_INSTANCING
@@ -58,29 +32,54 @@ vec3 p = position, n = normal;
 vGrown = grownAt();
 vPart = aRig.z;
 vSkin = uv;
-float open = aMove.w;
+if (aRig.z > 0.5 && aRig.z < 1.5) p = aBase + (p - aBase) * mix(1.24, 0.94, vGrown);
+float open = aMove.w, flare = aGear.z, throat = aGear.w;
+float along = 0.5 - position.z;
+bool isSkin = aRig.z < 0.5, isMouth = aRig.z > 1.5;
+// えらぶたの縁までの距離。開いたときに、すき間からえらを見せる
+vSlit = isSkin ? vec2(aTint.x, flare * aTint.y) : vec2(1.0, 0.0);
 // 口の中は、開くまで光が届かない
-vTint = aRig.z > 1.5 ? aTint * mix(0.05, 1.0, smoothstep(0.1, 0.9, open)) : aTint;
+vTint = isMouth ? aTint * mix(0.05, 1.0, smoothstep(0.1, 0.9, open)) : aTint;
+// のどの底が下がり、口の中が広がる
+float drop = throat * ${num(THROAT.fall)};
+// あごの底とのどの底の間は、皮が張ってくぼまない
+float taut = (along - ${num(JAW.s - 0.018)}) / 0.022;
+drop = (drop + open * 0.005 * exp(-taut * taut)) * (isSkin ? aTint.z : isMouth ? aRig.y : 0.0);
 if (aRig.x > 0.0) {
   // 下あごは、口角を支点に開く
   mat2 hinge = turn(-open * 0.66 * aRig.x);
-  vec2 pivot = vec2(${f(0.5 - JAW.s)}, ${f(JAW.y)});
+  vec2 pivot = vec2(${num(0.5 - JAW.s)}, ${num(JAW.y)});
+  vec2 held = p.zy;
   p.zy = pivot + hinge * (p.zy - pivot);
   n.zy = hinge * n.zy;
+  // 口角より後ろの皮は、あごにつられて持ち上がらず、後ろへも押されない
+  p.y = mix(p.y, min(p.y, held.y), smoothstep(${num(JAW.s - 0.06)}, ${num(JAW.s)}, along));
+  p.z = mix(p.z, max(p.z, held.x), smoothstep(${num(JAW.s - 0.08)}, ${num(JAW.s)}, along));
 } else {
   p.zy += vec2(0.016, 0.012) * open * -aRig.x;
 }
+p.y -= drop;
 if (aRig.w > 0.0) {
   // 骨板の後ろの端が下がって、口の横をふさぐ
   mat2 swing = turn(open * 0.42 * aRig.w);
-  vec2 pivot = vec2(${f(0.5 - 0.03)}, ${f(LIP.start - LIP.fall * 0.03)}) + vec2(0.016, 0.012) * open;
+  vec2 pivot = vec2(${num(0.5 - 0.03)}, ${num(LIP.start - LIP.fall * 0.03)}) + vec2(0.016, 0.012) * open;
   p.zy = pivot + swing * (p.zy - pivot);
   n.zy = swing * n.zy;
   p.x += sign(p.x) * 0.004 * open * aRig.w;
 }
-float flare = aGear.z + open * 0.55;
-p.x += sign(p.x) * aRig.y * flare * 0.014;
-if (aRig.z > 0.5 && aRig.z < 1.5) p = aBase + (p - aBase) * mix(1.24, 0.94, vGrown);
+// えらぶたは、前の縁を軸に外へ開く
+if (isSkin) {
+  p.x += sign(p.x) * aRig.y * flare * 0.04;
+  p.z += aRig.y * flare * 0.008;
+}
+// 上あごごと頭が持ち上がる
+{
+  float raise = (open * 0.6 + throat * 0.4) * 0.17 * (1.0 - smoothstep(0.1, 0.3, aRig.z > 0.5 && aRig.z < 1.5 ? 0.5 - aBase.z : along));
+  mat2 nod = turn(raise);
+  const vec2 neck = vec2(0.23, 0.03);
+  p.zy = neck + nod * (p.zy - neck);
+  n.zy = nod * n.zy;
+}
 p = build(p, vGrown);
 follow(p, n, p.z, 0.0);
 vec3 objectNormal = n;
@@ -112,7 +111,8 @@ if (kind < ${FIN.soft}.5) {
 } else {
   // 胸びれと腹びれ。止まっているときは漕ぎ、速く泳ぐときは体に添わせる
   bool front = kind < ${FIN.pectoral}.5;
-  float rest = 1.0 - smoothstep(0.15, 0.85, effort);
+  // 止まるときは、泳ぎの途中でも張り出して水を受ける
+  float rest = max(1.0 - smoothstep(0.15, 0.85, effort), smoothstep(0.75, 1.0, spread));
   float beat = aGear.y + (side > 0.0 ? 0.0 : 0.5) - v * 1.15 - u * 0.5;
   float sweep = front ? mix(-0.5, 0.05, rest) + sin(beat) * 0.34 * rest + (spread - 0.5) * 0.7 : mix(-0.22, 0.0, rest) + (spread - 0.5) * 0.4;
   float flap = front ? cos(beat) * 0.3 * rest : sin(beat * 0.6) * 0.1 * rest;
@@ -129,35 +129,12 @@ follow(p, n, node, lag);
 vec3 objectNormal = n;
 `;
 
-const PLACE = /* glsl */ `
-vec3 transformed = p;
-#ifdef USE_INSTANCING
-  vWorld = (modelMatrix * instanceMatrix * vec4(p, 1.0)).xyz;
-#else
-  vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
-#endif
-`;
-
-const LIT = /* glsl */ `
-uniform float uTime;
-uniform float uGlow;
-varying vec3 vTint;
-varying vec3 vWorld;
-varying float vGrown;
-${CAUSTIC_WEB}
-/** 上を向いた面に落ちる、水面からの光の網目 */
-vec3 caustics(vec3 facing) {
-  float up = smoothstep(0.05, 0.85, inverseTransformDirection(facing, viewMatrix).y);
-  float under = smoothstep(${f(CONFIG.world.waterLevel)}, ${f(CONFIG.world.waterLevel - 1.5)}, vWorld.y);
-  return vec3(0.75, 0.95, 0.8) * causticsAt(vWorld.xz, uTime) * up * under * uGlow;
-}
-`;
-
 const BODY_LOOK = /* glsl */ `
 uniform sampler2D uSkin;
 uniform sampler2D uRelief;
 varying vec2 vSkin;
 varying float vPart;
+varying vec2 vSlit;
 
 /** 目の中の向き（x が正面、y が前、z が上）から、虹彩と瞳の色を決める */
 vec3 eyeColor(vec3 d) {
@@ -174,16 +151,6 @@ vec3 eyeColor(vec3 d) {
 }
 `;
 
-/** 映り込みは使うが、周りの明るさは場面の光に任せる */
-const REFLECT_ONLY = THREE.ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', '');
-
-function patch(source: string, changes: readonly (readonly [string, string])[]): string {
-  return changes.reduce((text, [from, to]) => {
-    if (!text.includes(from)) throw new Error(`シェーダーに ${from} がない`);
-    return text.replace(from, () => to);
-  }, source);
-}
-
 export function createBodyMaterial(skin: Skin, surroundings: THREE.Texture, light: WaterLight): THREE.MeshPhysicalMaterial {
   const material = new THREE.MeshPhysicalMaterial({
     envMap: surroundings, roughness: 1, metalness: 1, clearcoat: 0.27, clearcoatRoughness: 0.2,
@@ -192,7 +159,7 @@ export function createBodyMaterial(skin: Skin, surroundings: THREE.Texture, ligh
     Object.assign(shader.uniforms, {
       uSkin: { value: skin.color }, uRelief: { value: skin.relief }, uTime: light.time, uGlow: light.glow,
     });
-    shader.vertexShader = `${MOVES}\nvarying vec2 vSkin;\nvarying float vPart;\n${patch(shader.vertexShader, [
+    shader.vertexShader = `${MOVES}\nvarying vec2 vSkin;\nvarying float vPart;\nvarying vec2 vSlit;\n${patch(shader.vertexShader, [
       ['#include <beginnormal_vertex>', BODY_MOVE],
       ['#include <begin_vertex>', PLACE],
     ])}`;
@@ -209,20 +176,18 @@ export function createBodyMaterial(skin: Skin, surroundings: THREE.Texture, ligh
         // あごの縁に並ぶ、やすりのような歯
         float teeth = smoothstep(0.8, 0.9, vSkin.y) * (1.0 - smoothstep(0.96, 1.0, vSkin.y)) * (0.5 + 0.5 * sin(vSkin.x * 1500.0)) * (0.5 + 0.5 * sin(vSkin.y * 160.0));
         vec3 inside = vTint * (1.0 + teeth * 0.9);
+        // 開いたえらぶたの奥に、赤いえらが見える
+        float slit = isSkin * smoothstep(-0.0155, -0.0095, vSlit.x) * (1.0 - smoothstep(0.0008, 0.0028, vSlit.x)) * smoothstep(0.25, 0.6, vSlit.y);
+        coat = mix(coat, vec3(0.3, 0.035, 0.03) * (0.55 + 0.45 * sin(vSkin.y * 420.0)), slit);
         diffuseColor.rgb *= isSkin > 0.5 ? coat : isEye > 0.5 ? eyeColor(vTint) : inside;`],
-      ['#include <roughnessmap_fragment>', 'float roughnessFactor = isSkin > 0.5 ? grain.b : isEye > 0.5 ? 0.12 : 0.4;'],
-      ['#include <metalnessmap_fragment>', 'float metalnessFactor = isSkin * grain.a * 0.34;'],
-      ['#include <normal_fragment_maps>', /* glsl */ `
-        {
-          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-          vec2 st0 = dFdx(vSkin), st1 = dFdy(vSkin);
-          vec3 q1perp = cross(q1, normal), q0perp = cross(normal, q0);
-          vec3 T = q1perp * st0.x + q0perp * st1.x, B = q1perp * st0.y + q0perp * st1.y;
-          vec2 slope = (grain.xy * 2.0 - 1.0) * isSkin;
-          float size = min(dot(T, T), dot(B, B));
-          if (size > 0.0) normal = normalize(normalize(T) * slope.x + normalize(B) * slope.y + normal * sqrt(max(0.05, 1.0 - dot(slope, slope))));
-        }`],
-      ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * caustics(nonPerturbedNormal) * (1.0 - isEye) * 1.1;'],
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor = isSkin > 0.5 ? mix(grain.b, 0.6, slit) : isEye > 0.5 ? 0.12 : 0.4;'],
+      ['#include <metalnessmap_fragment>', 'float metalnessFactor = isSkin * grain.a * 0.34 * (1.0 - slit);'],
+      ['#include <normal_fragment_maps>', skinNormal('isSkin * (1.0 - slit)')],
+      ['#include <emissivemap_fragment>', /* glsl */ `
+        totalEmissiveRadiance += diffuseColor.rgb * caustics(nonPerturbedNormal) * (1.0 - isEye) * 1.1;
+        // 下を向いた白い腹には、水と水底から返る光が当たる
+        float beneath = smoothstep(0.2, -0.95, inverseTransformDirection(normal, viewMatrix).y);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.16, 0.215, 0.215) * beneath * isSkin * uGlow;`],
       ['#include <lights_physical_fragment>', /* glsl */ `
         #include <lights_physical_fragment>
         // 見る角度で、うろこの照りが金から緑へ移る
@@ -241,26 +206,6 @@ export function createBodyMaterial(skin: Skin, surroundings: THREE.Texture, ligh
   material.customProgramCacheKey = () => 'blackbass-body';
   return material;
 }
-
-const FIN_LOOK = /* glsl */ `
-varying vec4 vFin;  // 条の番号と、先へ向かう位置, 種類, 前後の位置
-float finHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float finNoise(vec2 p) {
-  vec2 i = floor(p), q = fract(p);
-  q = q * q * (3.0 - 2.0 * q);
-  return mix(mix(finHash(i), finHash(i + vec2(1, 0)), q.x), mix(finHash(i + vec2(0, 1)), finHash(i + vec2(1, 1)), q.x), q.y);
-}
-/** 条の濃さ（0〜1）。軟条は先へ向かって2回枝分かれする。遠くで細かくなりすぎたら平均の濃さにする */
-float rayAt(vec2 at, float branching) {
-  float gap = abs(fract(at.x + 0.5) - 0.5);
-  gap = abs(gap - smoothstep(0.3, 1.0, at.y) * 0.21 * branching);
-  gap = abs(gap - smoothstep(0.62, 1.0, at.y) * 0.1 * branching);
-  float half_ = mix(0.17, mix(0.1, 0.055, branching), at.y);
-  float blur = max(fwidth(at.x), 0.012);
-  float line = 1.0 - smoothstep(half_ - blur, half_ + blur, gap);
-  return mix(line, 0.42, smoothstep(0.35, 0.8, blur));
-}
-`;
 
 export function createFinMaterial(surroundings: THREE.Texture, light: WaterLight): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ envMap: surroundings, roughness: 0.42, alphaToCoverage: true });
@@ -291,24 +236,10 @@ export function createFinMaterial(surroundings: THREE.Texture, light: WaterLight
         float film = mix(isPaired > 0.5 ? 0.36 : 0.7, 1.0, max(ray * mix(1.0, 0.62, isPaired), root));
         diffuseColor.a *= film * mix(1.0, frayed, 1.0 - isSpiny);
         if (diffuseColor.a < 0.02) discard;`],
-      ['#include <normal_fragment_maps>', /* glsl */ `
-        {
-          // 条のところだけ盛り上がる
-          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-          vec3 T = cross(q1, normal) * dFdx(vFin.x) + cross(normal, q0) * dFdy(vFin.x);
-          float across = fract(vFin.x + 0.5) - 0.5;
-          float bulge = clamp(across * 5.0, -1.0, 1.0) * ray * (1.0 - smoothstep(0.2, 0.6, fwidth(vFin.x)));
-          if (dot(T, T) > 0.0) normal = normalize(normal + normalize(T) * bulge * 0.55);
-        }`],
+      ['#include <normal_fragment_maps>', RAY_BULGE],
       ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * caustics(normal) * 0.7;'],
       ['#include <lights_fragment_maps>', REFLECT_ONLY],
-      ['#include <lights_fragment_end>', /* glsl */ `
-        #include <lights_fragment_end>
-        #if NUM_DIR_LIGHTS > 0
-          // 裏から当たった光が、膜を透けて出てくる
-          float through = saturate(-dot(normal, directionalLights[0].direction)) * (1.0 - root) * mix(0.55, 0.2, ray);
-          reflectedLight.directDiffuse += directionalLights[0].color * through * BRDF_Lambert(material.diffuseColor * vec3(1.25, 1.15, 0.7));
-        #endif`],
+      ['#include <lights_fragment_end>', SHINE_THROUGH],
     ]);
   };
   material.customProgramCacheKey = () => 'blackbass-fin';

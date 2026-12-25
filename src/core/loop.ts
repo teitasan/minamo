@@ -1,4 +1,5 @@
-const STEP = 1 / 60;
+/** 更新の間隔（秒） */
+export const STEP = 1 / 60;
 /** タブが裏に回った後などに、まとめて進めすぎないための上限 */
 const MAX_FRAME = 0.1;
 

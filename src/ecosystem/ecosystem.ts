@@ -14,6 +14,7 @@ import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
 import { floorHeight } from '../world/terrain';
 import { createCreature, isExposed, resize, type Creature, type Quarry } from './creature';
+import { besideStone, closeOn, findStone, openFor, scrapeEnds, scrapeRest, stepBite } from './feeding';
 import { Pasture, type Carcass } from './food';
 
 const { waterLevel } = CONFIG.world;
@@ -53,6 +54,8 @@ export interface EcosystemEvents {
   evaded?(by: Creature): void;
   /** 砂に潜った */
   buried?(c: Creature): void;
+  /** 石の藻を削った */
+  scraped?(c: Creature, at: Vector3): void;
   /** 水面が揺れた。strength は 0〜1 */
   ripple?(x: number, z: number, strength: number): void;
 }
@@ -332,6 +335,7 @@ export class Ecosystem {
     const burst = species.burst * c.speed * (c.woundTime > 0 ? c.limp : 1) * (c.energy.exhausted ? L.tiredSpeed : 1);
     const desired = this.desired.set(0, 0, 0);
     let accel = species.cruise * 2;
+    if (c.mode !== 'wander') c.scrape = null;
 
     if (c.mode === 'flee') {
       c.fleeTime -= dt;
@@ -352,6 +356,8 @@ export class Ecosystem {
       const d = target.position.distanceTo(position);
       // 飢えているほど、必死に追う
       const chase = burst * (onVisitor ? D.chaseRatio : 1) * lerp(1.05, 0.85, c.energy.max / CONFIG.energy.cap);
+      /** 噛みつける距離まで、あとどれだけか */
+      const gap = d - (c.scale * 0.45 + target.size * 0.02 + 0.12);
       if (c.windTime > 0) c.windTime -= dt;
       else c.energy = spend(c.energy, CONFIG.swim.dashCostPerSecond * dt);
       if (!isExposed(target) || c.energy.exhausted || c.lostTime >= (onVisitor ? D : C).giveUpTime - 1e-6 || d > species.sight * predatorSight(this.sky) * 1.3) {
@@ -367,10 +373,14 @@ export class Ecosystem {
           c.goalTime = this.between(1, 2);
           if (visitor.alive) this.events.evaded?.(c);
         }
-      } else if (!blind && !(c.windTime > 0) && d < c.scale * 0.45 + target.size * 0.02 + 0.12) {
+      } else if (!blind && !(c.windTime > 0) && gap < 0) {
         if (onVisitor) this.attack(c);
         else this.snap(c, target as Creature);
       } else {
+        if (!blind && !(c.windTime > 0)) {
+          const closing = this.offset.subVectors(target.position, position).normalize().dot(this.ahead.subVectors(velocity, target.velocity));
+          openFor(c, gap, Math.max(closing, chase * 0.35));
+        }
         // 逃げる先を少し読んで追う
         desired
           .copy(blind ? c.lastSeen : target.position)
@@ -381,25 +391,59 @@ export class Ecosystem {
         accel = species.burst * 3;
       }
     }
-    if (c.mode === 'wander') this.wander(c, desired);
+    if (c.mode === 'wander' && !(species.scrapes && this.scrape(c, dt, desired))) this.wander(c, desired);
 
-    this.avoid(c, desired);
+    // 石に口を当てる間は、石を避けない
+    if (!c.scrape) this.avoid(c, desired);
     // ふだんは流れに逆らって居場所を保つ。追うときと逃げるときは、流れの向きで速さが変わる
     if (c.mode === 'wander') desired.sub(c.flow).clampLength(0, burst * 0.9);
     const change = this.offset.subVectors(desired, velocity);
     const limit = accel * dt;
     if (change.length() > limit) change.setLength(limit);
     velocity.add(change);
+    stepBite(c, dt);
     position.addScaledVector(velocity, dt).addScaledVector(c.flow, dt);
     this.contain(c);
 
-    const speed = velocity.length();
-    if (speed > 0.2) {
-      const rate = 9 * c.scale ** -0.35;
+    const rate = 9 * c.scale ** -0.35;
+    if (c.scrape && c.scrape.time > 0) {
+      const { x, y, z } = c.scrape.forward;
+      c.yaw += shortestTurn(c.yaw, Math.atan2(x, z)) * (1 - Math.exp(-rate * dt));
+      c.pitch = damp(c.pitch, Math.asin(y), rate, dt);
+    } else if (velocity.length() > 0.2) {
       const level = Math.hypot(velocity.x, velocity.z);
       c.yaw += shortestTurn(c.yaw, Math.atan2(velocity.x, velocity.z)) * (1 - Math.exp(-rate * dt));
       c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, level), -1.1, 1.1), rate, dt);
     }
+  }
+
+  /** 時々、近くの石へ寄り、口を当てて藻を削る。削りに行かないときは false */
+  private scrape(c: Creature, dt: number, desired: Vector3): boolean {
+    const S = CONFIG.feeding.scrape;
+    if (!c.scrape) {
+      c.scrapeWait -= dt;
+      if (c.scrapeWait > 0) return false;
+      c.scrapeWait = scrapeRest(c);
+      c.scrape = findStone(c, this.obstacles);
+      if (!c.scrape) return false;
+    }
+    const { scrape } = c;
+    besideStone(scrape, c.scale, desired).sub(c.position);
+    const gap = desired.length();
+    if (scrape.time > 0 || gap < 0.18 * c.scale) {
+      const { strokeTime } = S;
+      const strokes = Math.floor(scrape.time / strokeTime + 0.55);
+      scrape.time += dt;
+      if (Math.floor(scrape.time / strokeTime + 0.55) > strokes) this.events.scraped?.(c, scrape.spot);
+      desired.multiplyScalar(4);
+      if (scrape.time > scrapeEnds(c)) c.scrape = null;
+    } else {
+      scrape.patience -= dt;
+      if (scrape.patience <= 0) c.scrape = null;
+      // 着くところで止まるように、近づくほど遅くする
+      desired.multiplyScalar(Math.min(c.species.cruise * c.speed * 1.2, gap * 3 + 0.3) / gap);
+    }
+    return true;
   }
 
   /** 追いも逃げもしていないときは、餌を探して泳ぐ */
@@ -589,7 +633,15 @@ export class Ecosystem {
         c.yaw = Math.atan2(-away.x, -away.z);
       }
     } else if (grounded) {
-      if (c.goalTime <= 0) {
+      if (c.feast) {
+        // 死骸の前で足を止め、そちらを向いて食べる
+        const [dx, dz] = [c.feast.x - position.x, c.feast.z - position.z];
+        const d = Math.hypot(dx, dz);
+        const pace = d > 0.55 * c.scale + 0.2 ? species.cruise / d : 0;
+        c.goal.set(dx * pace, 0, dz * pace);
+        c.goalTime = 0.3;
+        c.yaw += shortestTurn(c.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-4 * dt));
+      } else if (c.goalTime <= 0) {
         // 近くに仲間がいれば離れる向きへ、いなければ気の向く方へ歩き出す
         const crowd = this.crowding(c, C.territory);
         if (this.offShore(c)) this.inward(position, crowd);
@@ -683,6 +735,7 @@ export class Ecosystem {
     c.target = null;
     c.goalTime = 0;
     c.hungerTime = this.between(...D.rest);
+    closeOn(c, null);
     this.events.attacked?.(c);
     c.angry = false;
   }
@@ -692,7 +745,9 @@ export class Ecosystem {
     c.mode = 'wander';
     c.target = null;
     c.hungerTime = restRatio(this.sky) * this.between(...L.mealRest);
-    if (this.random() >= biteChance(c.size, prey.size, prey.energy.max) && this.wound(prey, c.position, biteDamage(c.size, prey.size))) return;
+    const slipped = this.random() >= biteChance(c.size, prey.size, prey.energy.max) && this.wound(prey, c.position, biteDamage(c.size, prey.size));
+    closeOn(c, slipped ? null : prey);
+    if (slipped) return;
     prey.alive = false;
     c.energy = eat(c.energy, c.size, prey.size);
     this.events.eaten?.(prey, c);
@@ -717,6 +772,7 @@ export class Ecosystem {
   /** 腹が膨れきっていなければ、近くの沈んだ死骸へ寄って食べる */
   private scavenge(c: Creature, dt: number): void {
     const { range, reach, rate, until } = L.scavenge;
+    c.feast = null;
     if (c.energy.max > until) return;
     for (const carcass of this.carcasses) {
       const { x, y, z } = carcass.position;
@@ -728,6 +784,7 @@ export class Ecosystem {
         const got = Math.min(carcass.food, rate * dt);
         carcass.food -= got;
         c.energy = feed(c.energy, got);
+        c.feast = carcass.position;
       } else if (c.goalTime < 1) {
         c.goal.set(dx / d, 0, dz / d).multiplyScalar(c.species.cruise);
         c.goalTime = 1;
@@ -796,9 +853,9 @@ export class Ecosystem {
   /** 食べられずに死んだ。死骸になって沈む */
   private perish(c: Creature): void {
     c.alive = false;
-    const { species, position, yaw, scale, size } = c;
+    const { species, quirk, position, yaw, scale, size } = c;
     const { time, foodPerCm } = L.carcass;
-    this.carcasses.push({ species, position: position.clone(), yaw, scale, food: size * foodPerCm, time });
+    this.carcasses.push({ species, quirk, position: position.clone(), yaw, scale, food: size * foodPerCm, time });
   }
 
   private sinkCarcasses(dt: number): void {

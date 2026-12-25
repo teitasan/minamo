@@ -46,6 +46,7 @@ export class Pasture {
 /** 餓死か、産んで力尽きた生き物の死骸。水底へ沈み、エビの餌になる */
 export interface Carcass {
   readonly species: Species;
+  readonly quirk: number;
   readonly position: Vector3;
   readonly yaw: number;
   /** 体長 / 10cm */

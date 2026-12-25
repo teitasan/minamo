@@ -104,6 +104,88 @@ export const CONFIG = {
     /** 噛みついたとき、この距離にいる同じ種の仲間が散る */
     startleRange: 7,
   },
+  /** 噛みつくときの主人公の動き。見た目だけで、判定には影響しない。時間は秒 */
+  strike: {
+    /** 尾で蹴る速さ（体長10cmのとき、ラジアン毎秒）と、振れ幅（全力で泳ぐときを 1 とする） */
+    beat: 40,
+    sweep: 1.4,
+    /** 蹴り続ける時間と、収まるまでの時間。息切れして飛び出せないときの蹴りの強さ */
+    kickTime: 0.16,
+    kickFade: 0.34,
+    weakKick: 0.35,
+    /** 口が開ききるまでの時間、獲物に届いてから閉じ始めるまでの時間、閉じきるまでの時間 */
+    openTime: 0.08,
+    hold: 0.05,
+    shutTime: 0.1,
+    /** のどが口に遅れて下がる時間と、元に戻るまでの時間 */
+    throatLag: 0.035,
+    throatFall: 0.2,
+    /** 口が閉じ始めてからえらが開き始めるまでの時間と、開く、開いたまま、閉じるのにかかる時間 */
+    gillLag: 0.02,
+    gillTime: 0.08,
+    gillHold: 0.06,
+    gillFall: 0.26,
+    /** ひれを張って止まる時間 */
+    brakeTime: 0.28,
+    /** 食べた獲物が口の奥へ消えるまでの時間 */
+    swallowTime: 0.1,
+  },
+  /** 主人公のほかの生き物の、食べる動き。見た目に効く。時間は秒 */
+  feeding: {
+    /**
+     * 種ごとの、獲物の食べ方。
+     * coilTime と coil は飛び出す前に体を溜める時間と深さ、open・hold・close は口を開く、開いたまま、閉じる時間。
+     * brake はひれを張って止まる強さ、veer は食べたあとに身を翻す角度、chews は飲み込むまでに口を動かす回数、shakes と shake は首を振る回数と角度
+     */
+    habits: {
+      insect: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0, veer: 0, chews: 0, shakes: 0, shake: 0 },
+      shrimp: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0, veer: 0, chews: 0, shakes: 0, shake: 0 },
+      // 群れから飛び出してついばみ、すぐ身を翻す
+      minnow: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.07, brake: 0, veer: 1.5, chews: 2, shakes: 0, shake: 0 },
+      // 小魚をくわえたまま、素早く向きを変える
+      dace: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.15, veer: 1.9, chews: 3, shakes: 0, shake: 0 },
+      sweetfish: { coilTime: 0, coil: 0, open: 0.07, hold: 0.03, close: 0.08, brake: 0, veer: 0.6, chews: 1, shakes: 0, shake: 0 },
+      // 獲物の前でひれを張って止まり、突き出した口で吸い込む。その場でもぐもぐと噛む
+      hunter: { coilTime: 0, coil: 0, open: 0.08, hold: 0.06, close: 0.11, brake: 1, veer: 0, chews: 5, shakes: 0, shake: 0 },
+      // 追いついた勢いのまま大口で襲い、走り抜けながら飲み込む
+      bass: { coilTime: 0.12, coil: 0.35, open: 0.11, hold: 0.07, close: 0.12, brake: 0, veer: 0.7, chews: 2, shakes: 0, shake: 0 },
+      // 体を S の字に溜めて一気に飛び出し、くわえると首を振って身をひねる
+      apex: { coilTime: 0.3, coil: 1, open: 0.12, hold: 0.08, close: 0.1, brake: 0.6, veer: 2.2, chews: 2, shakes: 3, shake: 0.32 },
+    },
+    /** 口を閉じてからも、えらが開いたままの時間と、閉じるのにかかる時間 */
+    gillHold: 0.05,
+    gillFall: 0.24,
+    /** ひれを張って止まる時間と、その間に毎秒失う勢い */
+    brakeTime: 0.45,
+    brakeDrag: 7,
+    /** 口を1回動かす、首を1往復振る、身を翻すのにかかる時間 */
+    chewTime: 0.34,
+    shakeTime: 0.2,
+    veerTime: 0.35,
+    /** 獲物が口元まで吸い込まれる時間と、体の大きな獲物を飲み込むのに余分にかかる時間 */
+    suckTime: 0.09,
+    gulpTime: 0.8,
+    /** 届かないまま、口を開けている時間 */
+    missTime: 0.25,
+    /** プランクトンをついばむ間隔と、1回の長さ */
+    peckEvery: 1.5,
+    peckTime: 0.42,
+    /** 石の藻を削る。距離は、体長 10cm のときの値 */
+    scrape: {
+      /** 次に削りに行くまでの時間、1回削る時間、続けて削る回数（個体ごとに 2 回まで増える） */
+      every: 7,
+      strokeTime: 0.72,
+      strokes: 3,
+      /** 石を探す所の数、その散らばり、届く距離、水底より岩を好む分 */
+      looks: 5,
+      around: 3,
+      range: 12,
+      preferRock: 5,
+      /** 石に対して頭を下げる角度と、着くまで待つ時間 */
+      lean: 0.55,
+      patience: 4,
+    },
+  },
   /** 獲物を狙い続ける。距離は体長10cmのときの値 */
   lock: {
     /** 狙い始められる距離と、外れる距離 */
@@ -230,6 +312,10 @@ export const CONFIG = {
     detail: 3,
     /** 仲間の跳ねた場所を示す秒数 */
     pingTime: 8,
+  },
+  view: {
+    /** 作り込んだ魚を、どの細かさで描くかの境目。体長 ÷ カメラからの距離で、0.06 が画面の高さの約5% */
+    detail: { near: 0.06, mid: 0.018 },
   },
   /** 距離と高さは体長10cmのときの値 */
   camera: {

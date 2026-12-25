@@ -65,6 +65,8 @@ export interface GameEvents {
   eaten?(prey: Creature): void;
   /** 砂に潜った */
   buried?(c: Creature): void;
+  /** 石の藻を削り取った */
+  scraped?(at: Vector3): void;
   ripple?(x: number, z: number, strength: number): void;
 }
 
@@ -91,6 +93,8 @@ export class Game {
   /** 体長（cm）。見た目と動きの大きさは、これに少し遅れて追いつく */
   size: number = CONFIG.size.playerStart;
   catches = 0;
+  /** 噛みついた回数 */
+  strikes = 0;
   /** 噛まれた回数 */
   bites = 0;
   death: Death | null = null;
@@ -153,6 +157,7 @@ export class Game {
       ecosystem: new Ecosystem(obstacles, cover, random, {
         eaten: (prey) => events.eaten?.(prey),
         buried: (c) => events.buried?.(c),
+        scraped: (_c, at) => events.scraped?.(at),
         ripple: (x, z, strength) => events.ripple?.(x, z, strength),
         attacked: (by) => this.suffer(by),
         evaded: (by) => events.evaded?.(by),
@@ -333,7 +338,7 @@ export class Game {
 
   // ---- 噛みつく ----
 
-  /** 噛みつこうと飛び出している最中か */
+  /** 噛みつこうとして、まだ相手に届いていないか */
   get striking(): boolean {
     return this.lungeTime > 0;
   }
@@ -353,6 +358,7 @@ export class Game {
       this.biteWish = 0;
       this.biteWait = B.cooldown;
       this.lungeTime = B.lungeTime;
+      this.strikes++;
       this.prey = this.aimed;
       // 息切れ中は飛び出せず、口の届く相手だけに噛みつける
       if (!this.energy.exhausted) this.player.lunge(B.lungeTime, this.prey?.position ?? null);

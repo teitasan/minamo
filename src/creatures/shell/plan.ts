@@ -1,0 +1,34 @@
+import type { Texture } from 'three';
+import type { WaterLight } from '../fish/light';
+import { Mold } from '../fish/mold';
+import type { Dresser, Level, Part } from '../shoal';
+import { createShellMaterial } from './material';
+
+/** エビやバッタのように、殻と節のある足をもつ生き物の見た目。種ごとに、これを一つ作る */
+export interface ShellPlan {
+  /** シェーダーを使い回すための、種ごとに違う名前 */
+  readonly key: string;
+  /** 形。shell/form.ts の部品で mold に足していく。長さは 1、正面は +Z */
+  build(mold: Mold, level: Level): void;
+  /** 動き。void pose(inout vec3 p, inout vec3 n, vec4 rig, vec3 base, vec3 move, vec2 look, vec4 feed) を書いた GLSL。move は（位相, 強さ, 曲がり）、look は（装い, 明るさ）、feed は（口元の脚の動き, はさみで支える割合, 引く力, 空き） */
+  readonly motion: string;
+  /**
+   * 表面。次の3つを書いた GLSL。at は動く前の位置で、模様はこれを基に描く
+   * vec4 coat(vec3 at, vec3 tint, vec4 rig, vec2 plate, float dress)：色と濃さ。濃さが 1 未満なら透ける
+   * vec2 finish(vec3 at, vec4 rig, vec2 plate)：粗さと、裏からの光の透けやすさ
+   * float relief(vec3 at, vec4 rig, vec2 plate)：表面の高さ。単位は体長
+   */
+  readonly surface: string;
+  readonly look: Dresser;
+}
+
+export function shellParts({ key, build, motion, surface }: ShellPlan, surroundings: Texture, light: WaterLight): readonly Part[] {
+  return [{
+    material: createShellMaterial(key, motion, surface, surroundings, light),
+    geometry(level) {
+      const mold = new Mold();
+      build(mold, level);
+      return mold.cast();
+    },
+  }];
+}

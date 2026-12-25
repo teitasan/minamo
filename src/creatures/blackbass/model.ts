@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import type { SwarmPose } from '../swarm';
+import { CONFIG } from '../../config';
+import { reflectionAt, thinFilm, type WaterLight } from '../fish/light';
+import { createSurroundings } from '../fish/sky';
+import type { Stance } from '../shoal';
 import { createBodyGeometry, createFinGeometry } from './form';
-import { createBodyMaterial, createFinMaterial, type WaterLight } from './material';
+import { createBodyMaterial, createFinMaterial } from './material';
 import type { BassMotion } from './motion';
 import { paintSkin, type Skin } from './skin';
-import { createSurroundings } from './sky';
 
 /** 何匹でも使い回せる、形と絵 */
 export interface BassParts {
@@ -23,7 +25,7 @@ export function createBassParts(renderer: THREE.WebGLRenderer): BassParts {
   };
 }
 
-/** 主人公とその仲間のブラックバス。使い方は Swarm と同じで、体とひれの2回に分けて描く */
+/** 主人公とその仲間のブラックバス。使い方は Shoal と同じで、体とひれの2回に分けて描く */
 export class BlackBass {
   readonly group = new THREE.Group();
   private readonly body: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
@@ -35,7 +37,7 @@ export class BlackBass {
 
   constructor(parts: BassParts, private readonly light: WaterLight, private readonly capacity: number) {
     this.move = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    this.gear = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.gear = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     const own = (shape: THREE.BufferGeometry) => {
       const geometry = new THREE.BufferGeometry().setIndex(shape.index);
       for (const [name, attribute] of Object.entries(shape.attributes)) geometry.setAttribute(name, attribute);
@@ -55,7 +57,7 @@ export class BlackBass {
     this.used = 0;
   }
 
-  add(pose: SwarmPose, motion: BassMotion): void {
+  add(pose: Stance, motion: BassMotion): void {
     if (this.used >= this.capacity) return;
     const { dummy } = this;
     dummy.position.copy(pose.position);
@@ -63,19 +65,22 @@ export class BlackBass {
     dummy.scale.setScalar(pose.scale);
     dummy.updateMatrix();
     this.body.setMatrixAt(this.used, dummy.matrix);
-    this.move.setXYZW(this.used, pose.swimPhase, pose.swimEffort, motion.bend, motion.mouth);
-    this.gear.setXYZ(this.used, motion.spread, motion.beat, motion.gill);
+    const effort = THREE.MathUtils.lerp(pose.swimEffort, CONFIG.strike.sweep, motion.kick);
+    this.move.setXYZW(this.used, pose.swimPhase + motion.stroke, effort, motion.bend, motion.mouth);
+    this.gear.setXYZW(this.used, motion.spread, motion.beat, motion.gill, motion.throat);
     this.used++;
   }
 
   end(): void {
     this.body.count = this.fins.count = this.used;
     this.body.instanceMatrix.needsUpdate = this.move.needsUpdate = this.gear.needsUpdate = true;
-    // 夜は、映り込む水面も暗い
-    this.body.material.envMapIntensity = this.fins.material.envMapIntensity = 0.1 + 0.75 * this.light.glow.value;
+    this.body.material.envMapIntensity = this.fins.material.envMapIntensity = reflectionAt(this.light);
   }
 
-  /** opacity が 1 未満なら透かす。overWater なら水面の手前に描く（Swarm と同じ理由） */
+  /**
+   * opacity が 1 未満なら透かす。overWater なら水面の手前に描く。
+   * 水面は半透明なので、手前に描くには同じ半透明の組に入れて順番を後にする。
+   */
   setVisibility(opacity: number, overWater: boolean): void {
     const transparent = opacity < 1 || overWater;
     const { body, fins } = this;
@@ -84,15 +89,7 @@ export class BlackBass {
       material.transparent = transparent;
       material.opacity = opacity;
     }
-    // ひれの膜は、ふだんは画素の標本を間引いて透かす。重なる順を気にせずに済む。
-    // 標本の間引きに使った透明度が画面に残ると背景が透けるので、書き込まない
-    const thin = fins.material;
-    thin.alphaToCoverage = !transparent;
-    thin.blending = transparent ? THREE.NormalBlending : THREE.CustomBlending;
-    thin.blendSrc = THREE.OneFactor;
-    thin.blendDst = THREE.ZeroFactor;
-    thin.blendSrcAlpha = THREE.ZeroFactor;
-    thin.blendDstAlpha = THREE.OneFactor;
+    thinFilm(fins.material, transparent);
     body.renderOrder = overWater ? 1 : 0;
     fins.renderOrder = overWater ? 2 : 0;
   }

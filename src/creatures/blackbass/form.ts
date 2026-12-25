@@ -1,4 +1,8 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Vector3 } from 'three';
+import { curve } from '../fish/curve';
+import { addFin, fan, type FinPlan } from '../fish/fins';
+import { gillEdge } from '../fish/gill';
+import { FIN, Mold, PART } from '../fish/mold';
 
 /**
  * オオクチバスの形。長さは体長（尾びれの先まで）を 1 とし、正面は +Z。
@@ -6,34 +10,6 @@ import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Vector3 } fro
  */
 
 const { clamp, lerp, smoothstep } = MathUtils;
-type Knot = readonly [at: number, value: number];
-
-/** 点をすべて通り、点の間で行き過ぎない曲線。round なら始まりを丸める（鼻先や口先に使う） */
-function curve(knots: readonly Knot[], round = false): (at: number) => number {
-  const warp = (at: number) => (round ? Math.sqrt(Math.max(0, at)) : at);
-  const xs = knots.map(([at]) => warp(at));
-  const ys = knots.map(([, value]) => value);
-  const last = knots.length - 1;
-  const rise = xs.slice(1).map((x, i) => (ys[i + 1]! - ys[i]!) / (x - xs[i]!));
-  const slopes = xs.map((_, i) => {
-    if (i === 0) return rise[0]!;
-    if (i === last) return rise[last - 1]!;
-    const [a, b] = [rise[i - 1]!, rise[i]!];
-    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
-  });
-  return (at) => {
-    const x = clamp(warp(at), xs[0]!, xs[last]!);
-    let i = 0;
-    while (i < last - 1 && x > xs[i + 1]!) i++;
-    const width = xs[i + 1]! - xs[i]!;
-    const t = (x - xs[i]!) / width;
-    const [t2, t3] = [t * t, t * t * t];
-    return (
-      ys[i]! * (2 * t3 - 3 * t2 + 1) + slopes[i]! * width * (t3 - 2 * t2 + t) +
-      ys[i + 1]! * (3 * t2 - 2 * t3) + slopes[i + 1]! * width * (t3 - t2)
-    );
-  };
-}
 
 // ---- 体の輪郭 ----
 
@@ -67,10 +43,22 @@ const lateral = curve([[0, 0.02], [0.15, 0.045], [0.3, 0.05], [0.4, 0.046], [0.5
 /** 上あごと下あごの継ぎ目。オオクチバスの口は、目の後ろの縁より奥まで裂ける */
 export const JAW = { s: JAW_END, y: lipLine(JAW_END) } as const;
 export const EYE = { s: 0.099, y: 0.033, radius: 0.0215 } as const;
-/** 弓なりの縁。s が一番後ろへ張り出す所、y がその高さ、above と below が上下での曲がり */
-export const GILL = { s: 0.294, y: 0.012, above: 5.5, below: 7.5 } as const;
-/** えらぶたの後ろの縁。y の高さでの s */
-const gillEdge = (y: number): number => GILL.s - (y > GILL.y ? GILL.above : GILL.below) * (y - GILL.y) ** 2;
+/** えらの後ろの縁。top は、えらぶたが開く範囲の上の端 */
+export const GILL = { s: 0.294, y: 0.012, above: 5.5, top: 0.085, apex: 0.115, reach: 0.17, round: 0.006 } as const;
+const { inside: insideGill, at: gillAt } = gillEdge(GILL);
+
+/** 下あごの骨の下の縁。先で左右が合わさって V 字に開き、口角より後ろはえらぶたの下の縁へ続く。値は腹の真ん中からの道のり */
+export const CHIN = { start: 0.004, spread: 0.3, band: 0.034, rear: 0.008 } as const;
+const chinAt = (s: number) => lerp(
+  CHIN.start + CHIN.spread * s,
+  gillAt(s) + lerp(CHIN.band, CHIN.rear, smoothstep(s, 0.14, 0.28)),
+  smoothstep(s, 0.11, 0.17),
+);
+
+/** 吸い込むときに下がる、のどの底。えらの後ろの胸は動かない */
+export const THROAT = { from: 0.03, full: 0.12, until: 0.215, fall: 0.016 } as const;
+export const throatShare = (s: number, y: number) =>
+  smoothstep(LIP.start - LIP.fall * Math.min(s, 0.17) - y, 0, 0.045) * smoothstep(s, THROAT.from, THROAT.full) * (1 - smoothstep(s, THROAT.full, THROAT.until));
 
 /** 上あごの骨板の幅。後ろの端で、へらのように広がる */
 export const PLATE = { front: 0.007, rear: 0.023 } as const;
@@ -81,9 +69,9 @@ export const PLATE_ROUND = 70;
 const plateEnd = (above: number) => JAW.s + 0.006 - PLATE_ROUND * (above - PLATE.rear * 0.45) ** 2;
 
 /** 骨や骨板による、体の表面のふくらみ */
-function swell(s: number, y: number): number {
+function swell(s: number, y: number, belly: number): number {
   // えらぶたは後ろの縁ほど浮き、縁で段になって落ちる
-  const inside = gillEdge(y) - s;
+  const inside = insideGill(s, y, belly);
   const gill = 0.0048 * Math.exp(-Math.max(0, inside) / 0.05) * smoothstep(inside, -0.007, 0.002);
   // 口の線の上に重なる、上あごの骨板。後ろほど幅広い
   const above = y - lipLine(s);
@@ -97,6 +85,24 @@ function swell(s: number, y: number): number {
   return gill + plate + lips + socket;
 }
 
+/** 下から見える作り。あごの骨の間がくぼみ、えらの膜が胸に重なる */
+function hollow(s: number, y: number, belly: number): number {
+  const edge = chinAt(s);
+  const between = 1 - smoothstep(belly, edge - 0.009, edge + 0.001);
+  const trough = -0.0042 * between * smoothstep(s, 0.015, 0.05) * (1 - smoothstep(s, 0.1, 0.16));
+  const rim = 0.0012 * Math.exp(-(((belly - edge - 0.003) / 0.004) ** 2)) * smoothstep(s, 0.01, 0.04) * (1 - smoothstep(s, 0.13, 0.17));
+  const inside = insideGill(s, y, belly);
+  const fold = 0.0026 * Math.exp(-Math.max(0, inside) / 0.02) * smoothstep(inside, -0.009, 0.002) * smoothstep(s, 0.11, 0.135);
+  return trough + rim + fold * (1 - smoothstep(belly, 0.05, 0.1));
+}
+
+/** 腹の真ん中から、体の表面をたどった道のり。turn は surface の a を片側へ折り返したもの */
+function bellyPath(s: number, turn: number): number {
+  const [across, deep, b] = [width(s), widest(s) - bottom(s), Math.PI - turn];
+  const pace = (x: number) => Math.hypot(across * Math.cos(x), deep * Math.sin(x));
+  return (b / 6) * (pace(0) + 4 * pace(b / 2) + pace(b));
+}
+
 /** 体の表面。a は背が 0、腹が π で、負と π 超は反対側へ続く */
 function surface(s: number, a: number, out: Vector3): Vector3 {
   const turn = a < 0 ? -a : a > Math.PI ? 2 * Math.PI - a : a;
@@ -105,9 +111,17 @@ function surface(s: number, a: number, out: Vector3): Vector3 {
   const middle = widest(s);
   const height = upper ? top(s) - middle : middle - bottom(s);
   const power = upper ? 1.05 : 0.93;
-  const y = middle + (upper ? 1 : -1) * height * Math.abs(Math.cos(turn)) ** power;
+  let y = middle + (upper ? 1 : -1) * height * Math.abs(Math.cos(turn)) ** power;
   const across = Math.max(0, Math.sin(turn)) ** power;
-  const x = width(s) * across + swell(s, y) * smoothstep(across, 0.1, 0.75) * smoothstep(s, 0, 0.02);
+  const belly = bellyPath(s, turn);
+  let x = width(s) * across + swell(s, y, belly) * smoothstep(across, 0.1, 0.75) * smoothstep(s, 0, 0.02);
+  if (!upper && s < GILL.s) {
+    // 面に垂直な向きへ動かす
+    const [nx, ny] = [height * Math.sin(turn), width(s) * Math.cos(turn)];
+    const lift = hollow(s, y, belly) / Math.max(1e-5, Math.hypot(nx, ny));
+    x = Math.max(0, x + nx * lift);
+    y += ny * lift;
+  }
   return out.set(side * x, y, 0.5 - s);
 }
 
@@ -133,82 +147,28 @@ function surfaceNormal(s: number, a: number, out: Vector3): Vector3 {
   return out.crossVectors(dv, du).normalize();
 }
 
-// ---- 頂点を集める ----
-
-export const PART = { skin: 0, eye: 1, mouth: 2 } as const;
-export const FIN = { spiny: 0, soft: 1, tail: 2, pectoral: 3, pelvic: 4 } as const;
-
-interface Vertex {
-  at: Vector3;
-  normal: Vector3;
-  uv: readonly [number, number];
-  /** 体では（顎, えら, 部位, 上あごの骨板）、ひれでは（種類, 前後の位置, 先へ向かう位置, 左右） */
-  rig: readonly [number, number, number, number];
-  /** 動くときの支点 */
-  base: Vector3;
-  tint: Color;
-}
-
-class Mold {
-  private readonly data = { position: [] as number[], normal: [] as number[], uv: [] as number[], aRig: [] as number[], aBase: [] as number[], aTint: [] as number[] };
-  private readonly index: number[] = [];
-  private count = 0;
-
-  add({ at, normal, uv, rig, base, tint }: Vertex): number {
-    const { data } = this;
-    data.position.push(at.x, at.y, at.z);
-    data.normal.push(normal.x, normal.y, normal.z);
-    data.uv.push(...uv);
-    data.aRig.push(...rig);
-    data.aBase.push(base.x, base.y, base.z);
-    data.aTint.push(tint.r, tint.g, tint.b);
-    return this.count++;
-  }
-
-  /** 頂点の法線と同じ側が表になるように張る。つぶれた三角形は捨てる */
-  triangle(a: number, b: number, c: number): void {
-    const { position, normal } = this.data;
-    const read = (from: number[], i: number) => new Vector3(from[i * 3], from[i * 3 + 1], from[i * 3 + 2]);
-    const origin = read(position, a);
-    const face = read(position, b).sub(origin).cross(read(position, c).sub(origin));
-    if (face.lengthSq() < 1e-18) return;
-    const facing = read(normal, a).add(read(normal, b)).add(read(normal, c));
-    if (face.dot(facing) >= 0) this.index.push(a, b, c);
-    else this.index.push(a, c, b);
-  }
-
-  /** 格子に面を張る。skip が真の行の間はあける */
-  grid(rows: readonly (readonly number[])[], skip: (column: number) => boolean = () => false): void {
-    for (let i = 0; i + 1 < rows.length; i++) {
-      for (let j = 0; j + 1 < rows[i]!.length; j++) {
-        if (skip(j)) continue;
-        const [a, b, c, d] = [rows[i]![j]!, rows[i]![j + 1]!, rows[i + 1]![j]!, rows[i + 1]![j + 1]!];
-        this.triangle(a, b, c);
-        this.triangle(b, d, c);
-      }
-    }
-  }
-
-  cast(): BufferGeometry {
-    const geometry = new BufferGeometry();
-    const sizes = { position: 3, normal: 3, uv: 2, aRig: 4, aBase: 3, aTint: 3 } as const;
-    for (const name of Object.keys(sizes) as (keyof typeof sizes)[]) {
-      geometry.setAttribute(name, new Float32BufferAttribute(this.data[name], sizes[name]));
-    }
-    return geometry.setIndex(this.index);
-  }
-}
-
 // ---- 体 ----
 
-const RINGS = 132;
+const RINGS = 168;
 /** 背から口の線までと、口の線から腹までの分割 */
 const ABOVE = 24;
-const BELOW = 14;
-const WHITE = new Color(1, 1, 1);
+const BELOW = 20;
 
-/** 頭ほど細かく刻む */
-const ringAt = (i: number) => BODY_END * (i / RINGS) ** 1.5;
+/** 輪切りの位置。頭ほど細かく、大きく開くえらぶたの縁のあたりはさらに細かく刻む */
+const ringAt = (() => {
+  const steps = 2000;
+  const placeOf = (x: number) => BODY_END * x ** 1.5;
+  const crowd = [0];
+  for (let k = 1; k <= steps; k++) crowd.push(crowd[k - 1]! + 1 + 1.5 * Math.exp(-(((placeOf(k / steps) - 0.258) / 0.05) ** 2)));
+  const rings = [0];
+  for (let k = 1, i = 1; i < RINGS; k++) {
+    if (crowd[k]! < (crowd[steps]! * i) / RINGS) continue;
+    rings.push(placeOf(k / steps));
+    i++;
+  }
+  rings.push(BODY_END);
+  return (i: number) => rings[i]!;
+})();
 
 /** 体の周りの分割。口の線の所は、上唇と下唇として2つ重ねる */
 function anglesAt(s: number): number[] {
@@ -223,7 +183,7 @@ function anglesAt(s: number): number[] {
 function jawShare(s: number, j: number): number {
   if (j <= ABOVE) return 0;
   if (s < JAW.s) return 1;
-  return (1 - smoothstep(s, JAW.s, JAW.s + 0.11)) * smoothstep(j - ABOVE - 1, 0, 6);
+  return (1 - smoothstep(s, JAW.s, JAW.s + 0.075)) * smoothstep((j - ABOVE - 1) / BELOW, 0, 0.43);
 }
 
 /** 上あごの先は、口を開くと前へせり出す */
@@ -233,7 +193,9 @@ const lipShare = (s: number) => -(1 - smoothstep(s, 0, 0.09));
 const plateShare = (s: number, above: number) =>
   smoothstep(s, 0.012, 0.05) * (1 - smoothstep(s, JAW.s, JAW.s + 0.055)) * (1 - smoothstep(above, plateAt(s) * 0.8, plateAt(s) + 0.012));
 
-const gillShare = (s: number, y: number) => smoothstep(s, 0.19, GILL.s) * smoothstep(gillEdge(y) - s, -0.004, 0.003);
+/** えらぶたと一緒に開く割合。うなじの近くは骨につながっていて開かない */
+const gillShare = (s: number, y: number, inside: number) =>
+  smoothstep(s, 0.19, GILL.s) * smoothstep(inside, -0.013, 0.002) * (1 - smoothstep(y, GILL.top - 0.045, GILL.top));
 
 function addSkin(mold: Mold): void {
   for (const side of [1, -1]) {
@@ -246,10 +208,13 @@ function addSkin(mold: Mold): void {
         const jaw = jawShare(s, j) || (j <= ABOVE ? lipShare(s) : 0);
         const v = j <= ABOVE ? (j / ABOVE) * LIP_V : LIP_V + ((j - ABOVE - 1) / BELOW) * (1 - LIP_V);
         const plate = j <= ABOVE ? plateShare(s, at.y - lipLine(s)) : 0;
-        const rig = [jaw, gillShare(s, at.y), PART.skin, plate] as const;
+        const inside = insideGill(s, at.y, bellyPath(s, a));
+        const rig = [jaw, gillShare(s, at.y, inside), PART.skin, plate] as const;
+        const parted = smoothstep(s, 0.18, 0.235) * (1 - smoothstep(at.y, GILL.top - 0.045, GILL.top - 0.01));
+        const tint = new Color(inside, parted, throatShare(s, at.y));
         at.x *= side;
         normal.x *= side;
-        return mold.add({ at, normal, uv: [i / RINGS, v], rig, base: at, tint: WHITE });
+        return mold.add({ at, normal, uv: [i / RINGS, v], rig, base: at, tint });
       }));
     }
     mold.grid(rows, (j) => j === ABOVE);
@@ -259,9 +224,9 @@ function addSkin(mold: Mold): void {
 /** 肌の絵の中での、口の線の位置 */
 const LIP_V = 0.64;
 
-const FLESH = new Color(0xc99a86);
-const GUM = new Color(0xd9cba6);
-const THROAT = new Color(0x170908);
+const FLESH = new Color(0xa87868);
+const GUM = new Color(0xa39370);
+const GULLET = new Color(0x170908);
 
 /** 口の中。閉じているときは唇の裏に隠れる */
 function addMouth(mold: Mold): void {
@@ -276,7 +241,7 @@ function addMouth(mold: Mold): void {
       const far = smoothstep(s, JAW.s * 0.7, depth);
       // 奥へ行くほど狭まり、のどで閉じる
       const half = Math.max(0, lip.x - 0.0008 - far * lip.x * 0.55);
-      const room = (roof ? top(s) - lip.y : lip.y - bottom(s)) * 0.62 * (1 - far * 0.65);
+      const room = i === lengthwise ? 0 : (roof ? top(s) - lip.y : lip.y - bottom(s)) * 0.62 * (1 - far * 0.65);
       rows.push(Array.from({ length: across + 1 }, (_, k) => {
         const turn = (Math.PI * k) / across;
         const tongue = roof ? 0 : 0.35 * Math.exp(-(((k / across - 0.5) / 0.16) ** 2)) * smoothstep(s, 0.03, 0.06);
@@ -285,10 +250,13 @@ function addMouth(mold: Mold): void {
         const normal = new Vector3(-Math.cos(turn) * 0.8, roof ? -1 : 1, 0.25).normalize();
         const jaw = roof ? lipShare(s) : s < JAW.s ? 1 : 1 - smoothstep(s, JAW.s, depth);
         const rim = Math.abs(k / across - 0.5) * 2;
-        const plate = roof ? plateShare(s, 0) * rim ** 3 : 0;
-        const tint = FLESH.clone().lerp(GUM, smoothstep(rim, 0.6, 1)).lerp(THROAT, smoothstep(s - rim * 0.015, 0.012, roof ? 0.11 : 0.085));
+        // 骨板につられて動くのは口角まで。その奥は、のどの下へ垂れない
+        const plate = roof ? plateShare(s, 0) * rim ** 3 * (1 - smoothstep(s, JAW.s - 0.01, JAW.s + 0.02)) : 0;
+        // 奥ほど暗い。ただし縁は、口の横をふさぐ膜として明るさを残す
+        const dark = smoothstep(s - rim * 0.015, 0.012, roof ? 0.11 : 0.085) * (1 - 0.55 * smoothstep(rim, 0.65, 0.95) * (1 - smoothstep(s, JAW.s, JAW.s + 0.04)));
+        const tint = FLESH.clone().lerp(GUM, smoothstep(rim, 0.6, 1)).lerp(GULLET, dark);
         // uv は、縁に並ぶ細かい歯を描くのに使う
-        return mold.add({ at, normal, uv: [s, rim], rig: [jaw, 0, PART.mouth, plate], base: at, tint });
+        return mold.add({ at, normal, uv: [s, rim], rig: [jaw, throatShare(s, at.y), PART.mouth, plate], base: at, tint });
       }));
     }
     mold.grid(rows);
@@ -330,10 +298,11 @@ export function createBodyGeometry(): BufferGeometry {
 
 /**
  * 肌の絵を描くための型紙。体の片側を平らに開き、絵の各点が体のどこにあたるかを持たせる。
- * aAt は（s, 高さ, 側線からの道のり。下が正, 背から腹までの割合）
+ * aAt は（s, 高さ, 側線からの道のり。下が正, 腹の真ん中からの道のり）、aLevel は背から腹までの割合
  */
 export function createPattern(): BufferGeometry {
   const at: number[] = [];
+  const level: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
   const point = new Vector3();
@@ -357,7 +326,8 @@ export function createPattern(): BufferGeometry {
     const line = pathTo(angleAt(s, lateral(s)));
     anglesAt(s).forEach((a, j) => {
       surface(s, a, point);
-      at.push(s, point.y, pathTo(a) - line, (top(s) - point.y) / Math.max(1e-5, top(s) - bottom(s)));
+      at.push(s, point.y, pathTo(a) - line, bellyPath(s, a));
+      level.push((top(s) - point.y) / Math.max(1e-5, top(s) - bottom(s)));
       uv.push(i / RINGS, j <= ABOVE ? (j / ABOVE) * LIP_V : LIP_V + ((j - ABOVE - 1) / BELOW) * (1 - LIP_V));
       if (i === RINGS || j === columns - 1 || j === ABOVE) return;
       const corner = i * columns + j;
@@ -366,6 +336,7 @@ export function createPattern(): BufferGeometry {
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('aAt', new Float32BufferAttribute(at, 4));
+  geometry.setAttribute('aLevel', new Float32BufferAttribute(level, 1));
   geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   // 描画に使わないが、three が頂点の数を知るのに要る
   geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array((at.length / 4) * 3), 3));
@@ -373,88 +344,6 @@ export function createPattern(): BufferGeometry {
 }
 
 // ---- ひれ ----
-
-interface FinPlan {
-  readonly kind: number;
-  /** 条の数。0 番目が前（尾びれでは上） */
-  readonly rays: number;
-  /** 前から何本が、硬い棘か */
-  readonly spines: number;
-  /** 棘の間で、膜がどれだけ切れ込むか */
-  readonly notch: number;
-  /** 先が後ろへ反る量 */
-  readonly sweep: number;
-  readonly thickness: number;
-  readonly tint: Color;
-  readonly side: number;
-  /** 付け根と先。u は 0（前）〜1（後ろ） */
-  base(u: number): Vector3;
-  tip(u: number): Vector3;
-}
-
-const ROWS = 12;
-const BETWEEN = 4;
-
-function addFin(mold: Mold, plan: FinPlan): void {
-  const { kind, rays, spines, notch, sweep, thickness, side, tint } = plan;
-  const last = rays - 1;
-  /** 膜の上の点。条の間では、先が少し切れ込む */
-  const place = (u: number, v: number): Vector3 => {
-    const between = (u * last) % 1;
-    const cut = (u * last < spines - 0.5 ? notch : 0.035) * 4 * between * (1 - between);
-    const [base, tip] = [plan.base(u), plan.tip(u)];
-    const reach = v * (1 - cut);
-    const at = base.clone().lerp(tip, reach);
-    // 途中が前へふくらみ、先が後ろへ反る
-    at.z += sweep * 4 * reach * (1 - reach);
-    return at;
-  };
-  const columns = last * BETWEEN;
-  const normalAt = (u: number, v: number) => {
-    const e = 0.4 / columns;
-    const along = place(Math.min(1, u + e), Math.max(v, 0.04)).sub(place(Math.max(0, u - e), Math.max(v, 0.04)));
-    const outward = plan.tip(u).sub(plan.base(u));
-    const normal = along.cross(outward).normalize();
-    return normal.x * (side || 1) < 0 ? normal.negate() : normal;
-  };
-  // 両面を別々に張り、付け根に厚みを持たせる
-  for (const face of [1, -1]) {
-    const rows: number[][] = [];
-    for (let c = 0; c <= columns; c++) {
-      const u = c / columns;
-      const base = plan.base(u);
-      rows.push(Array.from({ length: ROWS + 1 }, (_, r) => {
-        const v = r / ROWS;
-        const normal = normalAt(u, v).multiplyScalar(face);
-        const at = place(u, v).addScaledVector(normal, thickness * (1 - v) ** 1.6 + 0.0003);
-        return mold.add({ at, normal, uv: [u * last, v], rig: [kind, u, v, side], base, tint });
-      }));
-    }
-    mold.grid(rows);
-  }
-  for (let k = 0; k < spines; k++) addSpine(mold, plan, k / last, place);
-}
-
-/** 先の尖った棘 */
-function addSpine(mold: Mold, { kind, rays, side, tint, base }: FinPlan, u: number, place: (u: number, v: number) => Vector3): void {
-  const [around, segments] = [6, 6];
-  const axis = place(u, 1).sub(place(u, 0)).normalize();
-  const across = new Vector3(1, 0, 0).addScaledVector(axis, -axis.x).normalize();
-  const along = new Vector3().crossVectors(axis, across);
-  const root = base(u);
-  const pale = tint.clone().lerp(WHITE, 0.18);
-  const rows = Array.from({ length: segments + 1 }, (_, r) => {
-    const v = r / segments;
-    const radius = lerp(0.003, 0.0004, v ** 0.8);
-    return Array.from({ length: around + 1 }, (_, k) => {
-      const turn = (Math.PI * 2 * k) / around;
-      const normal = across.clone().multiplyScalar(Math.cos(turn)).addScaledVector(along, Math.sin(turn));
-      const at = place(u, v * 1.03).addScaledVector(normal, radius);
-      return mold.add({ at, normal, uv: [Math.round(u * (rays - 1)), v], rig: [kind, u, v, side], base: root, tint: pale });
-    });
-  });
-  mold.grid(rows);
-}
 
 const OLIVE = new Color(0x596a30);
 const TAIL_TINT = new Color(0x53622d);
@@ -502,14 +391,6 @@ function medianFins(): FinPlan[] {
 
 /** 左右で対になるひれ。付け根の線と、そこから扇に開く条で決める */
 function pairedFins(side: number): FinPlan[] {
-  const fan = (axis: Vector3, edge: Vector3, spread: readonly [number, number], reach: (u: number) => number) => {
-    axis.normalize();
-    edge.addScaledVector(axis, -edge.dot(axis)).normalize();
-    return (u: number) => {
-      const lean = lerp(spread[0], spread[1], u);
-      return new Vector3().addScaledVector(axis, Math.cos(lean) * reach(u)).addScaledVector(edge, Math.sin(lean) * reach(u));
-    };
-  };
   const onSkin = (s: number, y: number, sink: number) => {
     const at = surface(s, angleAt(s, y), new Vector3());
     return at.setX((at.x - sink) * side);

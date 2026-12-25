@@ -1,20 +1,75 @@
 import { expect, test } from 'vitest';
+import { CONFIG } from '../../config';
 import { BassMotion, type Behaviour } from './motion';
 
-const CALM: Behaviour = { yaw: 0, effort: 0.2, striking: false, braking: false, dead: false };
+const CALM: Behaviour = { yaw: 0, effort: 0.2, scale: 1, strikes: 0, striking: false, lunging: false, braking: false, dead: false };
 
 function run(motion: BassMotion, seconds: number, behaviour: (time: number) => Partial<Behaviour> = () => ({})) {
   for (let t = 0; t < seconds; t += 1 / 60) motion.update(1 / 60, { ...CALM, ...behaviour(t) });
   return motion;
 }
 
-test('噛みつく間だけ口を大きく開け、すぐに閉じる', () => {
+/** met 秒で獲物に届く噛みつき。毎回の様子を並べて返す */
+function strike(motion: BassMotion, met: number, more: Partial<Behaviour> = {}) {
+  const frames: Pick<BassMotion, 'mouth' | 'throat' | 'gill' | 'kick' | 'spread' | 'intake' | 'outflow'>[] = [];
+  run(motion, 0.9, (t) => {
+    frames.push({ ...motion });
+    return { strikes: 1, striking: t < met, lunging: t < met, ...more };
+  });
+  return frames;
+}
+const most = (frames: ReturnType<typeof strike>, part: keyof ReturnType<typeof strike>[number]) => Math.max(...frames.map((f) => f[part]));
+
+test('噛みつくと、えらを閉じたまま口で吸い込み、口を閉じてからえらで水を出す', () => {
   const motion = run(new BassMotion(), 1);
+  const frames = strike(motion, 0.1);
+  expect(most(frames, 'mouth')).toBeGreaterThan(0.9);
+  expect(most(frames, 'throat')).toBeGreaterThan(0.9);
+  expect(most(frames, 'gill')).toBeGreaterThan(0.9);
+  for (const f of frames) {
+    if (f.intake > 0.3) expect(f.gill).toBeLessThan(0.15);
+    if (f.gill > 0.6) expect(f.mouth).toBeLessThan(0.5);
+    expect(Math.min(f.intake, f.outflow)).toBeLessThan(0.05);
+  }
   expect(motion.mouth).toBeLessThan(0.2);
-  run(motion, 0.12, () => ({ striking: true }));
-  expect(motion.mouth).toBeGreaterThan(0.9);
-  run(motion, 0.3);
-  expect(motion.mouth).toBeLessThan(0.2);
+  expect(motion.gill).toBeLessThan(0.3);
+});
+
+test('噛みついたその瞬間に獲物へ届いても、口は開く', () => {
+  const frames = strike(run(new BassMotion(), 1), 0);
+  expect(most(frames, 'mouth')).toBeGreaterThan(0.85);
+  expect(most(frames, 'gill')).toBeGreaterThan(0.9);
+});
+
+test('飛び出すときは尾を大きく振り、畳んだひれを張って止まる', () => {
+  const motion = run(new BassMotion(), 1);
+  const before = motion.stroke;
+  const frames = strike(motion, 0.15);
+  expect(most(frames, 'kick')).toBeGreaterThan(0.9);
+  // 少なくとも1往復
+  expect(motion.stroke - before).toBeGreaterThan(Math.PI * 2);
+  expect(motion.kick).toBeLessThan(0.02);
+  expect(Math.min(...frames.slice(0, 15).map((f) => f.spread))).toBeLessThan(0.2);
+  expect(most(frames.slice(15), 'spread')).toBeGreaterThan(0.85);
+});
+
+test('大きな魚ほど尾をゆっくり振り、息切れ中は弱くしか蹴らない', () => {
+  const turned = (more: Partial<Behaviour>) => {
+    const motion = run(new BassMotion(), 1);
+    strike(motion, 0.15, more);
+    return motion.stroke;
+  };
+  expect(turned({ scale: 5 })).toBeLessThan(turned({}) * 0.6);
+  expect(turned({ lunging: false })).toBeLessThan(turned({}) * (CONFIG.strike.weakKick + 0.1));
+});
+
+test('力尽きたら、噛みつく動きも途中でやめる', () => {
+  const motion = run(new BassMotion(), 1);
+  run(motion, 0.05, () => ({ strikes: 1, striking: true, lunging: true }));
+  run(motion, 0.5, () => ({ strikes: 1, dead: true }));
+  expect(motion.kick).toBeLessThan(0.01);
+  expect(motion.throat).toBeLessThan(0.01);
+  expect(motion.outflow).toBe(0);
 });
 
 test('曲がる側へ体がしなり、まっすぐ泳ぐと戻る', () => {
@@ -41,6 +96,6 @@ test('全力で泳ぐとひれを畳み、止まるときは立てる', () => {
 test('止めている間（dt が 0）は何も変わらない', () => {
   const motion = run(new BassMotion(), 1);
   const before = { ...motion };
-  motion.update(0, { ...CALM, yaw: 3, striking: true });
+  motion.update(0, { ...CALM, yaw: 3, strikes: 1, striking: true });
   expect({ ...motion }).toEqual(before);
 });

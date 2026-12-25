@@ -1,8 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CONFIG } from './config';
+import { biteAt, biteEnds, CALM, habitOf, leadOf, nibbleAt, scrapeAt, shutAt, type BitePose } from './creatures/bite';
+import { Gulp } from './creatures/blackbass/gulp';
 import { BlackBass, createBassParts } from './creatures/blackbass/model';
 import { BassMotion } from './creatures/blackbass/motion';
+import { PLANS } from './creatures/plans';
+import { LEVELS, Shoal } from './creatures/shoal';
+import { SPECIES, type Species } from './creatures/species';
 import { skyAt } from './rules/day';
 import { createWorldLayout } from './world/layout';
 import { createScenery } from './world/scenery';
@@ -14,8 +19,13 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const scenery = createScenery(scene, createWorldLayout());
-const fish = new BlackBass(createBassParts(renderer), scenery.light, 1);
-scene.add(fish.group);
+const parts = createBassParts(renderer);
+const fish = new BlackBass(parts, scenery.light, 1);
+const CROWD = 24;
+/** ほかの生き物 */
+const others = SPECIES.map((species) => ({ ...species, shoal: new Shoal(renderer, PLANS[species.id], parts.surroundings, scenery.light, CROWD) }));
+const gulp = new Gulp(scenery.light.glow);
+scene.add(fish.group, gulp.points, ...others.map(({ shoal }) => shoal.group));
 const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 250);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -34,51 +44,131 @@ function slider(label: string, min: number, max: number, value: number, show: (n
   form.append(row, output);
   return input;
 }
-const size = slider('体長', 5, 60, 30, (n) => `${n.toFixed(0)} cm`);
+function choice(label: string, names: readonly string[]) {
+  const select = document.createElement('select');
+  select.append(...names.map((name) => new Option(name)));
+  const row = document.createElement('label');
+  row.textContent = label;
+  row.append(select);
+  row.style.display = 'contents';
+  form.append(row, document.createElement('span'));
+  return select;
+}
+const kind = choice('魚', ['ブラックバス', ...others.map(({ name }) => name)]);
+const size = slider('体長', 2, 60, 30, (n) => `${n.toFixed(0)} cm`);
 const effort = slider('泳ぎの強さ', 0, 1, 0.3, (n) => `${(n * 100).toFixed(0)}%`);
 const turning = slider('曲がり', -3, 3, 0, (n) => (Math.abs(n) < 0.05 ? 'まっすぐ' : n < 0 ? '右' : '左'));
 const hour = slider('時刻', 0, 24, 12, (n) => `${Math.floor(n)}時`);
-const bite = Object.assign(document.createElement('button'), { type: 'button', textContent: '噛みつく' });
+const pace = slider('再生の速さ', 0, 1, 1, (n) => `${(n * 100).toFixed(0)}%`);
+/** 0 が体の真ん中、1 が鼻先 */
+const aim = slider('見る所', -1, 1, 0, (n) => (Math.abs(n) < 0.05 ? '真ん中' : n < 0 ? '尾' : '頭'));
+const dress = slider('婚姻色', 0, 1, 0, (n) => `${(n * 100).toFixed(0)}%`);
+const crowd = slider('数', 1, CROWD, 1, (n) => `${Math.round(n)}匹`);
+const detail = choice('細かさ', ['距離しだい', '近く', '中ほど', '遠く']);
+/** 手順書で必ず見ることにしている向き。体長 10cm あたりの、魚の真ん中からカメラまで */
+const SIDES = { '斜め前': [1.55, 0.25, 0.75], '横': [1.75, 0, 0], '正面': [0.12, 0.05, 1.6], '上': [0.1, 1.75, 0], '下': [0.25, -1.7, 0.1], '後ろ': [0.35, 0.3, -1.6], '遠く': [7, 1.5, -5] } as const;
+const side = choice('向き', Object.keys(SIDES));
+const bite = Object.assign(document.createElement('button'), { type: 'button', textContent: '食べる' });
 form.append(bite);
+/** 獲物に届くまでの残り時間と、噛みついた回数、食べ始めてからの秒数 */
 let biteTime = 0;
-bite.addEventListener('click', () => (biteTime = 0.35));
+let strikes = 0;
+let since = Infinity;
+bite.addEventListener('click', () => {
+  if (kind.selectedIndex === 0) {
+    biteTime = 0.1;
+    strikes++;
+  }
+  since = 0;
+});
+/** 主人公のほかの生き物の、食べる動き */
+function feedingOf({ id, motion, scrapes }: Species): BitePose {
+  const habit = habitOf(id);
+  const { strokeTime, strokes } = CONFIG.feeding.scrape;
+  if (motion === 'bottom') return { ...CALM, ...nibbleAt(since, 0.3, since < 4 ? 1 : 0) };
+  if (scrapes) return since < strokeTime * strokes ? scrapeAt((since / strokeTime) % 1, 1) : CALM;
+  const shut = shutAt(habit, leadOf(habit));
+  return motion === 'swim' && since < biteEnds(habit, shut) ? biteAt(habit, since, shut, 1) : CALM;
+}
 
 const motion = new BassMotion();
 const centre = new THREE.Vector3(0, CONFIG.world.waterLevel * 0.55, 0);
 let yaw = 0;
 let phase = 0;
 
-/** 体長に合わせた距離で、斜め前から見る */
+/** 体長に合わせた距離で、選んだ向きから見る */
 function frame() {
   const scale = size.valueAsNumber / 10;
   controls.target.copy(centre);
-  camera.position.copy(centre).add(new THREE.Vector3(1.55, 0.25, 0.75).multiplyScalar(scale));
+  camera.position.copy(centre).add(new THREE.Vector3(...SIDES[side.value as keyof typeof SIDES]).multiplyScalar(scale));
 }
 size.addEventListener('input', frame);
-frame();
+side.addEventListener('change', frame);
+/** 選んだ魚で使わないつまみは隠す */
+function choose() {
+  const picked = kind.selectedIndex - 1;
+  size.valueAsNumber = others[picked] ? others[picked].size[1] * 0.9 : 30;
+  size.dispatchEvent(new Event('input'));
+  bite.hidden = others[picked]?.motion === 'surface';
+  since = Infinity;
+  for (const input of [dress, crowd, detail]) {
+    const row = input.parentElement!;
+    row.style.display = picked >= 0 ? 'contents' : 'none';
+    (row.nextElementSibling as HTMLElement).hidden = picked < 0;
+  }
+}
+kind.addEventListener('change', choose);
+choose();
 
 function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 }
+aim.addEventListener('input', () => {
+  const shift = aim.valueAsNumber * size.valueAsNumber * 0.05 - controls.target.z;
+  controls.target.z += shift;
+  camera.position.z += shift;
+});
 addEventListener('resize', resize);
 resize();
 
 const still = new THREE.Vector3();
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(0.05, (now - last) / 1000) * pace.valueAsNumber;
   last = now;
   const scale = size.valueAsNumber / 10;
   const power = effort.valueAsNumber;
   yaw += turning.valueAsNumber * dt;
   phase += dt * THREE.MathUtils.lerp(3, 22, power) * scale ** -0.4;
+  const striking = biteTime > 0;
   biteTime -= dt;
+  since += dt;
   // 向きは変えずに、曲がっているつもりの体の形だけを見せる
-  motion.update(dt, { yaw, effort: power, striking: biteTime > 0, braking: false, dead: false });
+  motion.update(dt, { yaw, effort: power, scale, strikes, striking, lunging: striking, braking: false, dead: false });
+  gulp.update(dt, { position: centre, yaw: 0, pitch: 0, scale }, still, motion, true);
+  const picked = kind.selectedIndex - 1;
   fish.begin();
-  fish.add({ position: centre, yaw: 0, pitch: 0, roll: 0, scale, swimPhase: phase, swimEffort: power }, motion);
+  if (picked < 0) fish.add({ position: centre, yaw: 0, pitch: 0, roll: 0, scale, swimPhase: phase, swimEffort: power }, motion);
+  others.forEach(({ shoal, ...species }, i) => {
+    shoal.only = detail.selectedIndex > 0 ? LEVELS[detail.selectedIndex - 1]! : null;
+    shoal.begin(camera.position);
+    for (let n = 0; i === picked && n < Math.round(crowd.valueAsNumber); n++) {
+      // 1匹目は真ん中に置き、残りは群れらしくばらつかせる。装いは雄だけ
+      const [a, b, c] = [Math.sin(n * 12.9) * 43758.5, Math.sin(n * 78.2) * 43758.5, Math.sin(n * 37.7) * 43758.5].map((x) => x - Math.floor(x)) as [number, number, number];
+      const position = centre.clone().add(n === 0 ? still : new THREE.Vector3((a - 0.5) * 5, (b - 0.5) * 3, (c - 0.5) * 6).multiplyScalar(scale));
+      const { dress: worn, tone } = shoal.look(size.valueAsNumber, n === 0 ? 0 : c);
+      const { yaw: aside, pitch, roll, bend, kick, ahead, ...gape } = feedingOf(species);
+      position.z += ahead * scale;
+      shoal.add(
+        { position, yaw: aside + (n === 0 ? 0 : (a - 0.5) * 0.5), pitch, roll, scale, swimPhase: phase + n * 1.7, swimEffort: Math.max(power, kick) },
+        { dress: n === 0 ? dress.valueAsNumber : worn, tone: n === 0 ? 1 : tone, bend: motion.bend + bend },
+        gape,
+      );
+    }
+    shoal.end();
+  });
   scenery.update(dt, still);
   scenery.setSky(hour.valueAsNumber / 24, skyAt(hour.valueAsNumber / 24));
   fish.end();

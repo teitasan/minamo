@@ -1,9 +1,15 @@
-import { MathUtils, Vector3, type Scene } from 'three';
-import { createBody } from '../creatures/bodies';
-import { SPECIES, type SpeciesId } from '../creatures/species';
-import { Swarm } from '../creatures/swarm';
+import { MathUtils, Vector3, type Scene, type Texture, type WebGLRenderer } from 'three';
+import { CONFIG } from '../config';
+import { directionOf, shortestTurn } from '../core/angles';
+import { STEP } from '../core/loop';
+import { biteAt, CALM, habitOf, nibbleAt, peckAt, scrapeAt, swallowAt, type BitePose } from '../creatures/bite';
+import type { WaterLight } from '../creatures/fish/light';
+import { PLANS } from '../creatures/plans';
+import { Shoal, type Gape, type Stance } from '../creatures/shoal';
+import { SPECIES, type Species, type SpeciesId } from '../creatures/species';
 import { AREAS, stockOf } from '../world/areas';
 import type { Creature } from './creature';
+import { sideOf } from './feeding';
 import type { Carcass } from './food';
 
 /** 生まれた子が、元の大きさで見えるようになるまでの秒数 */
@@ -13,25 +19,92 @@ const DRAW_RANGE = 90;
 /** 死骸が、消える前に砂へ沈みきるまでの秒数 */
 const FADE_TIME = 3;
 
+/** 同時に描く最大の数。産んで増える分と、死骸、ルアーの分を見込む */
+function capacityOf(species: Species): number {
+  const most = AREAS.map((area) => stockOf(area, species)).reduce((n, s) => n + Math.max(s.population, s.crowd), 0);
+  return Math.ceil(most * 1.5) + 8;
+}
+
+/** 種ごとの描き手。図鑑の絵にも使う */
+export function createShoals(renderer: WebGLRenderer, surroundings: Texture, light: WaterLight): ReadonlyMap<SpeciesId, Shoal> {
+  return new Map(SPECIES.map((species) => [species.id, new Shoal(renderer, PLANS[species.id], surroundings, light, capacityOf(species))]));
+}
+
 /** 生き物と死骸を、種ごとにまとめて描く */
 export function createEcosystemView(
   scene: Scene,
+  shoals: ReadonlyMap<SpeciesId, Shoal>,
 ): (creatures: Iterable<Creature>, carcasses: Iterable<Carcass>, eye: Vector3, alpha: number, dt: number) => void {
-  const swarms = new Map<SpeciesId, Swarm>();
-  for (const species of SPECIES) {
-    // 産んで増える分と、死骸、ルアーの分を見込む
-    const most = AREAS.map((area) => stockOf(area, species)).reduce((n, s) => n + Math.max(s.population, s.crowd), 0);
-    const capacity = Math.ceil(most * 1.5) + 8;
-    const swarm = new Swarm(createBody(species.id), capacity, species.motion === 'swim' ? 1 : 0);
-    swarms.set(species.id, swarm);
-    scene.add(swarm.mesh);
-  }
+  for (const shoal of shoals.values()) scene.add(shoal.group);
   const position = new Vector3();
   /** 砂に沈んでいる割合。見た目だけを滑らかにする */
   const buried = new WeakMap<Creature, number>();
+  /** 曲がる側へ体がしなる量。同じく滑らかにする */
+  const bends = new WeakMap<Creature, number>();
+  /** 死骸を食べている割合と、飛び出す前に溜めている割合。どちらも滑らかにする */
+  const feasts = new WeakMap<Creature, number>();
+  const coils = new WeakMap<Creature, number>();
+  const draw = (id: SpeciesId, stance: Stance, size: number, quirk: number, bend: number, gape?: Gape) => {
+    const shoal = shoals.get(id)!;
+    shoal.add(stance, { ...shoal.look(size, quirk), bend }, gape);
+  };
+  /** ついばむ間合いを決める時計 */
+  let clock = 0;
+  const [mouthAt, preyAt, facing] = [new Vector3(), new Vector3(), new Vector3()];
+  const ease = (from: WeakMap<Creature, number>, c: Creature, goal: number, rate: number, dt: number) => {
+    const now = from.get(c) ?? 0;
+    if (now === goal) return goal;
+    const next = Math.abs(now - goal) < 1e-3 ? goal : MathUtils.damp(now, goal, rate, dt);
+    from.set(c, next);
+    return next;
+  };
+  /** 食べる動き。何もしていなければ、ふだんのまま */
+  const feedingOf = (c: Creature, dt: number): BitePose => {
+    const { species: { id, motion, life }, bite, scrape } = c;
+    const habit = habitOf(id);
+    if (motion === 'surface') return CALM;
+    if (motion === 'bottom') {
+      const feast = ease(feasts, c, c.feast ? 1 : 0, 5, dt);
+      return c.mode === 'wander' && c.velocity.lengthSq() < 0.04 ? { ...CALM, ...nibbleAt(clock, c.quirk, feast) } : CALM;
+    }
+    if (bite) return biteAt(habit, bite.time, bite.shut, sideOf(c));
+    const { strokeTime } = CONFIG.feeding.scrape;
+    if (scrape) return scrape.time > 0 ? scrapeAt((scrape.time / strokeTime) % 1, sideOf(c)) : CALM;
+    // プレイヤーを狙って構えている間は、体を溜める
+    const coil = ease(coils, c, c.mode === 'chase' && c.windTime > 0 ? MathUtils.lerp(0.3, 1, habit.coil) : 0, 6, dt);
+    if (coil > 0) return { ...CALM, coil: coil * sideOf(c), brake: coil * 0.6 };
+    return c.mode === 'wander' && life && c.size <= life.graze.until && !(c.species.scrapes && c.size > life.mature * 0.6) ? peckAt(clock, c.quirk) : CALM;
+  };
+  /** くわえた獲物が、吸い込まれて口の奥へ消えるまで */
+  const drawPrey = (c: Creature, at: Vector3, yaw: number, pitch: number) => {
+    const { bite } = c;
+    if (!bite?.prey) return;
+    const { prey } = bite;
+    const { drawn, sunk } = swallowAt(habitOf(c.species.id), bite.time - bite.met, prey.size / c.size);
+    if (sunk >= 1) return;
+    directionOf(yaw, pitch, facing);
+    // 吸い込まれるときは頭か尾の、口に近いほうから入る
+    const flip = Math.cos(prey.yaw - yaw) < 0 ? Math.PI : 0;
+    const scale = prey.scale * (1 - 0.65 * sunk);
+    mouthAt.copy(at).addScaledVector(facing, c.scale * 0.43 + scale * 0.36 * (1 - sunk) - c.scale * 0.24 * sunk);
+    mouthAt.y -= c.scale * 0.03;
+    draw(prey.species.id, {
+      position: preyAt.lerpVectors(prey.position, mouthAt, drawn),
+      yaw: prey.yaw + shortestTurn(prey.yaw, yaw + flip) * drawn,
+      pitch: MathUtils.lerp(prey.pitch, flip ? -pitch : pitch, drawn), roll: 0,
+      scale, swimPhase: prey.swimPhase + bite.time * 30, swimEffort: 0.6 * (1 - sunk),
+    }, prey.size, prey.quirk, 0);
+  };
   const seen = (at: Vector3, eye: Vector3) => at.distanceToSquared(eye) < DRAW_RANGE ** 2;
+  const bendOf = (c: Creature, dt: number) => {
+    const goal = MathUtils.clamp(((c.yaw - c.previousYaw) / STEP) * 0.3, -1, 1);
+    const bend = MathUtils.damp(bends.get(c) ?? 0, goal, 7, dt);
+    bends.set(c, bend);
+    return bend;
+  };
   return (creatures, carcasses, eye, alpha, dt) => {
-    for (const swarm of swarms.values()) swarm.begin();
+    clock += dt;
+    for (const shoal of shoals.values()) shoal.begin(eye);
     for (const c of creatures) {
       if (!c.alive || !seen(c.position, eye)) continue;
       const goal = c.buryTime > 0 ? 1 : 0;
@@ -40,25 +113,27 @@ export function createEcosystemView(
       const sink = MathUtils.damp(depth, goal, 7, dt);
       if (c.species.motion === 'bottom') buried.set(c, sink);
       if (sink > 0.97) continue;
-      swarms.get(c.species.id)!.add({
-        position: position.lerpVectors(c.previousPosition, c.position, alpha).setY(position.y - sink * c.scale * 0.35),
-        yaw: MathUtils.lerp(c.previousYaw, c.yaw, alpha),
-        pitch: MathUtils.lerp(c.previousPitch, c.pitch, alpha),
-        roll: 0,
+      position.lerpVectors(c.previousPosition, c.position, alpha).setY(position.y - sink * c.scale * 0.35);
+      const { yaw, pitch, roll, bend, ahead, kick, ...gape } = feedingOf(c, dt);
+      const [turned, tilted] = [MathUtils.lerp(c.previousYaw, c.yaw, alpha) + yaw, MathUtils.lerp(c.previousPitch, c.pitch, alpha) + pitch];
+      drawPrey(c, position, turned, tilted);
+      if (ahead) position.addScaledVector(directionOf(turned, tilted, facing), ahead * c.scale);
+      draw(c.species.id, {
+        position, yaw: turned, pitch: tilted, roll,
         scale: c.scale * MathUtils.smoothstep(c.age, -0.2, HATCH_TIME),
         swimPhase: c.swimPhase,
-        swimEffort: c.swimEffort,
-      });
+        swimEffort: Math.max(c.swimEffort, kick),
+      }, c.size, c.quirk, MathUtils.clamp(bendOf(c, dt) + bend, -1.2, 1.2), gape);
     }
-    for (const { species, position: at, yaw, scale, time } of carcasses) {
+    for (const { species, position: at, yaw, scale, time, quirk } of carcasses) {
       if (!seen(at, eye)) continue;
       const depth = 1 - MathUtils.clamp(time / FADE_TIME, 0, 1);
       // 腹を上に向けて沈む
-      swarms.get(species.id)!.add({
+      draw(species.id, {
         position: position.copy(at).setY(at.y - depth * scale * 0.4),
         yaw, pitch: 0, roll: Math.PI, scale, swimPhase: 0, swimEffort: 0,
-      });
+      }, scale * 10, quirk, 0);
     }
-    for (const swarm of swarms.values()) swarm.end();
+    for (const shoal of shoals.values()) shoal.end();
   };
 }

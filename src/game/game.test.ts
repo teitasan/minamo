@@ -94,6 +94,8 @@ test('食べられない大きな魚にも、噛みつけばゲージを削れ�
   }
   expect(apex.alive).toBe(false);
   expect(game.catches).toBe(1);
+  // 触れた瞬間に決着しても、噛みついた回数は数える。見た目の動きの合図に使う
+  expect(game.strikes).toBe(bites);
   expect(bites).toBeGreaterThan(8);
 });
 
@@ -244,7 +246,7 @@ test('気づいた天敵は、少し構えてから襲いかかる', () => {
   expect(game.chaser).toBe(hunter);
   run(0.9);
   expect(hunter.velocity.length()).toBeLessThan(3);
-  run(0.6);
+  run(0.4);
   expect(hunter.velocity.length()).toBeGreaterThan(6);
 });
 

@@ -129,6 +129,11 @@ export class Swimmer {
     this.velocity.copy(this.lungeDirection()).multiplyScalar(speed);
   }
 
+  /** 噛みつくために飛び出しているか */
+  get lunging(): boolean {
+    return this.lungeTime > 0;
+  }
+
   /** 吸い付くのをやめる。勢いは残り、水の抵抗で緩やかに落ちる */
   endLunge(): void {
     this.lungeTime = 0;

@@ -3,6 +3,7 @@ import { CONFIG } from '../config';
 import type { Species } from '../creatures/species';
 import { fullEnergy, type Energy } from '../rules/energy';
 import { growthTo, type Growth } from '../rules/growth';
+import type { Bite, Scrape } from './feeding';
 
 const G = CONFIG.growth;
 
@@ -24,6 +25,8 @@ export const isExposed = (q: Quarry): boolean => q.alive && !(q.buryTime! > 0);
 
 export interface Creature extends Quarry {
   readonly species: Species;
+  /** 個体ごとに決まる 0〜1 の数。雌雄や色の濃さなど、見た目の違いだけに使う */
+  readonly quirk: number;
   /** 体長（cm）。変えるときは resize を使う */
   size: number;
   /** 体長 / 10cm */
@@ -78,6 +81,13 @@ export interface Creature extends Quarry {
   bitten: boolean;
   /** 噛まれて怒り、プレイヤーを追っている。噛み返すか、見失うまで続く */
   angry: boolean;
+  /** 獲物に噛みつく動き。していなければ null */
+  bite: Bite | null;
+  /** 石の藻を削る動き。していなければ null。scrapeWait は、次に削りに行くまでの時間 */
+  scrape: Scrape | null;
+  scrapeWait: number;
+  /** 食べている死骸の場所。食べていなければ null */
+  feast: Vector3 | null;
   /** 尾びれの動き */
   swimPhase: number;
   swimEffort: number;
@@ -102,7 +112,8 @@ export function createCreature(
   const { life } = species;
   const adult = species.size[1] * MathUtils.lerp(...G.adult, random());
   const c: Creature = {
-    species, size: 0, scale: 0, speed: 1, school,
+    // 乱数を余分に使うと暮らしの結果まで変わるので、育つ大きさの端数から作る
+    species, quirk: (adult * 1000) % 1, size: 0, scale: 0, speed: 1, school,
     growth: life && growthTo(adult, life.birth, life.mature, life.matureTime),
     energy: fullEnergy(), age: Infinity, breedTime: 0,
     position: position.clone(),
@@ -120,6 +131,7 @@ export function createCreature(
     fleeTime: 0,
     hungerTime: 0,
     woundTime: 0, limp: 1, bitten: false, angry: false,
+    bite: null, scrape: null, scrapeWait: 0, feast: null,
     swimPhase: random() * 10, swimEffort: 0,
   };
   resize(c, size);

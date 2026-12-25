@@ -50,6 +50,8 @@ export interface Species {
   readonly damage: number;
   /** 群れの数。0 なら単独 */
   readonly schools: number;
+  /** 石や水底に生えた藻を、口で削り取って食べるか */
+  readonly scrapes?: boolean;
   /** なければ、育ちも産みもせず、腹も減らない */
   readonly life: Life | null;
 }
@@ -58,56 +60,56 @@ const ALWAYS = Infinity;
 
 export const SPECIES: readonly Species[] = [
   {
-    id: 'insect', name: '水面の虫',
-    note: '水に落ちて、水面を滑っている。波紋が目印。',
+    id: 'insect', name: 'トノサマバッタ',
+    note: '岸から水に落ちて、もがいている。緑のものと、褐色のものがいる。水面の波紋が目印。',
     motion: 'surface', size: [3, 5], population: 19, height: [30, 30],
     cruise: 0.5, burst: 1.6, sight: 0, alarm: 0, diet: [], hunt: null, damage: 0, schools: 0, life: null,
   },
   {
-    id: 'shrimp', name: 'エビ',
-    note: '水底で藻や死骸を食べる。驚くと後ろへ跳ねて、砂に潜る。そっと近づくこと。',
+    id: 'shrimp', name: 'テナガエビ',
+    note: '体ほどもある長いはさみ脚で、水底の藻や死骸を食べる。驚くと後ろへ跳ねて砂に潜る。そっと近づくこと。',
     motion: 'bottom', size: [5, 8], population: 26, height: [0, 8],
     cruise: 0.5, burst: 9, sight: 0, alarm: 5, diet: [], hunt: null, damage: 0, schools: 0,
     life: { birth: 2, mature: 5, matureTime: 60, hunger: 0.29, brood: 2, cost: 46, rest: 30, graze: { rate: 2.5, until: ALWAYS }, crowd: 40 },
   },
   {
-    id: 'minnow', name: '小魚',
-    note: '群れで泳ぎ回る。散ったところを1匹に絞って追う。',
+    id: 'minnow', name: 'オイカワ',
+    note: '銀色の群れで泳ぎ回る。育った雄は青緑と朱に色づく。散ったところを1匹に絞って追う。',
     motion: 'swim', size: [6, 10], population: 96, height: [9, 27],
     cruise: 3, burst: 8.5, sight: 9, alarm: 8, diet: ['insect'], hunt: { from: 95, full: 80 }, damage: 0, schools: 6,
     life: { birth: 2.5, mature: 6, matureTime: 58, hunger: 0.2, brood: 3, cost: 43, rest: 106, graze: { rate: 2.3, until: ALWAYS }, crowd: 150 },
   },
   {
-    id: 'dace', name: '細身の魚',
-    note: '小魚の群れを追う、すばしこい魚。小さいうちは、こちらが追われる側になる。',
+    id: 'dace', name: 'カワムツ',
+    note: 'えらから尾まで続く、太い紺の帯が目印。オイカワの群れを追う。小さいうちは、こちらが追われる側になる。',
     motion: 'swim', size: [10, 14], population: 22, height: [8, 26],
     cruise: 3.1, burst: 9.6, sight: 12, alarm: 11, diet: ['insect', 'shrimp', 'minnow'], hunt: { from: 85, full: 60 }, damage: 25, schools: 0,
     life: { birth: 3.5, mature: 10, matureTime: 100, hunger: 0.25, brood: 3, cost: 45, rest: 130, graze: { rate: 1.6, until: 7 }, crowd: 32 },
   },
   {
-    id: 'sweetfish', name: '瀬の魚',
-    note: '川の浅瀬で流れに頭を向け、石に付いた藻をはむ。池にはいない。',
+    id: 'sweetfish', name: 'アユ',
+    note: '胸の後ろの黄色い斑と、大きな背びれが目印。川の浅瀬で流れに頭を向け、石の藻をはむ。池にはいない。',
     motion: 'swim', size: [13, 19], population: 0, height: [0, 27], shallows: 13,
-    cruise: 3.4, burst: 10.4, sight: 0, alarm: 11, diet: [], hunt: null, damage: 0, schools: 0,
+    cruise: 3.4, burst: 10.4, sight: 0, alarm: 11, diet: [], hunt: null, damage: 0, schools: 0, scrapes: true,
     life: { birth: 4, mature: 12, matureTime: 110, hunger: 0.22, brood: 3, cost: 44, rest: 150, graze: { rate: 2, until: ALWAYS }, crowd: 1 },
   },
   {
-    id: 'hunter', name: '中型魚',
-    note: '虫も小魚も食べる働き者。体が近い大きさなら無視される。',
+    id: 'hunter', name: 'ブルーギル',
+    note: 'えらの後ろの黒い耳と、暗い横帯が目印。虫も小魚も食べる働き者。体が近い大きさなら無視される。',
     motion: 'swim', size: [15, 22], population: 11, height: [6, 25],
     cruise: 3.2, burst: 10.5, sight: 15, alarm: 13, diet: ['insect', 'shrimp', 'minnow', 'dace', 'sweetfish'], hunt: { from: 75, full: 50 }, damage: 35, schools: 0,
     life: { birth: 5, mature: 15, matureTime: 143, hunger: 0.23, brood: 3, cost: 46, rest: 240, graze: { rate: 1.6, until: 8 }, crowd: 15 },
   },
   {
-    id: 'bass', name: '肉食魚',
-    note: '中型魚まで丸呑みにする。腹が減ると、しつこく獲物を探し回る。',
+    id: 'bass', name: 'ハス',
+    note: '「へ」の字に裂けた大きな口で、ブルーギルまで丸呑みにする。腹が減ると、しつこく獲物を探し回る。',
     motion: 'swim', size: [24, 34], population: 5, height: [6, 22],
     cruise: 3.1, burst: 11.8, sight: 18, alarm: 14, diet: ['shrimp', 'minnow', 'dace', 'sweetfish', 'hunter'], hunt: { from: 65, full: 42 }, damage: 42, schools: 0,
     life: { birth: 6.5, mature: 24, matureTime: 195, hunger: 0.2, brood: 2, cost: 45, rest: 240, graze: { rate: 1.6, until: 11 }, crowd: 7 },
   },
   {
-    id: 'apex', name: '大型肉食魚',
-    note: '池でいちばん大きい。見つかったら水草か岩陰へ。',
+    id: 'apex', name: 'カムルチー',
+    note: 'ライギョとも呼ばれる、池でいちばん大きな魚。体に並ぶ黒い斑紋が見えたら、水草か岩陰へ。',
     motion: 'swim', size: [35, 50], population: 2, height: [6, 18],
     cruise: 3, burst: 13, sight: 22, alarm: 14, diet: ['minnow', 'dace', 'sweetfish', 'hunter', 'bass'], hunt: { from: 64, full: 40 }, damage: 50, schools: 0,
     life: { birth: 8, mature: 35, matureTime: 245, hunger: 0.18, brood: 2, cost: 37, rest: 228, graze: { rate: 1.6, until: 13 }, crowd: 3 },
