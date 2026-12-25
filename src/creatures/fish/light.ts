@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from '../../config';
 import { CAUSTIC_WEB } from '../../world/caustics';
-import { num } from './glsl';
+import { WATER_AT } from '../../world/look/level';
 
 /** どの魚も同じ水の中にいるように見せるための、動きと光の部品 */
 
@@ -69,10 +68,11 @@ varying vec3 vTint;
 varying vec3 vWorld;
 varying float vGrown;
 ${CAUSTIC_WEB}
+${WATER_AT}
 /** 上を向いた面に落ちる、水面からの光の網目 */
 vec3 caustics(vec3 facing) {
   float up = smoothstep(0.05, 0.85, inverseTransformDirection(facing, viewMatrix).y);
-  float under = smoothstep(${num(CONFIG.world.waterLevel)}, ${num(CONFIG.world.waterLevel - 1.5)}, vWorld.y);
+  float under = smoothstep(0.0, 1.5, waterAt(vWorld.xz) - vWorld.y);
   return vec3(0.75, 0.95, 0.8) * causticsAt(vWorld.xz, uTime) * up * under * uGlow;
 }
 `;

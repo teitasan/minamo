@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { waterFog } from '../world/look/optics';
 
 export interface Portrait {
   readonly color: string;
@@ -29,7 +30,7 @@ export function createStudio(renderer: THREE.WebGLRenderer): Studio {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x14494d);
   // 濃さ 0 の霧は見た目を変えない。光の数と霧の種類をゲームの景色と揃え、同じシェーダーを使い回すために置く。違うと、全種を2度作ることになる
-  scene.fog = new THREE.FogExp2(0x14494d, 0);
+  scene.fog = waterFog(0x14494d, 0);
   const sun = new THREE.DirectionalLight(0xffffff, 2.6);
   sun.position.set(2, 4, 1);
   // 影を落とす光の数も揃える。撮る形は影を受けないので、絵は変わらない

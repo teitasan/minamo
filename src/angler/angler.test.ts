@@ -4,10 +4,12 @@ import { CONFIG } from '../config';
 import { Game, type GameEvents } from '../game/game';
 import type { SwimIntent } from '../player/swimmer';
 import { relationTo } from '../rules/size';
-import { MIDSTREAM } from '../world/areas';
+import { areaAt, RAVINE } from '../world/areas';
 import { createLayout, createWorldLayout, seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
-import { channelCenter, floorHeight, riverCenter } from '../world/terrain';
+import { levelAt, pointAt, poolAround } from '../world/river/course';
+import { spotOf } from '../world/river/map';
+import { channelCenter, floorHeight, waterAt } from '../world/terrain';
 import { speciesOf } from '../creatures/species';
 import { biteReach } from '../rules/bite';
 import { LURES } from './lures';
@@ -51,22 +53,26 @@ test('どの体長のときも、一口で食べられる大きさのルアー�
 
 test('川では、長い糸を張れる岸に立って淵へ投げ込む。水路の途中には投げ込まない', () => {
   const obstacles = createObstacles(createWorldLayout());
-  const { waterLevel } = CONFIG.world;
   let casts = 0;
   for (let seed = 1; seed <= 30; seed++) {
     const { game } = setup({ obstacles, seed });
     const { angler } = game;
     expect(angler.cast(new Vector3(75, 24, channelCenter(75)), 20)).toBe(false);
-    const z = seed * 7 - 108;
-    if (!angler.cast(new Vector3(riverCenter(z), 24, z), 20)) continue;
+    // 渓流から下流まで
+    const s = 40 + seed * 145;
+    const [px, pz] = pointAt(s);
+    if (!angler.cast(new Vector3(px, levelAt(s) - 5, pz), 20)) continue;
     casts++;
     const { x, z: at } = angler.lure!.position;
-    expect(MIDSTREAM.holds(x)).toBe(true);
-    expect(floorHeight(x, at)).toBeLessThan(waterLevel - 8);
+    const area = areaAt(x, at);
+    expect(area.zone).not.toBe('pond');
+    expect(floorHeight(x, at)).toBeLessThan(waterAt(x, at) - 8 * area.shoaling);
+    // 渓流では、滝を挟んで糸を張らない
+    if (RAVINE.includes(area)) expect(poolAround(spotOf(angler.tip.x, angler.tip.z)![0])).toEqual(poolAround(spotOf(x, at)![0]));
     expect(Math.hypot(angler.tip.x - x, angler.tip.z - at)).toBeGreaterThanOrEqual(CONFIG.angling.minLine);
     // 足元は岸の上、竿先は水の上にある
-    expect(floorHeight(angler.foot.x, angler.foot.z)).toBeGreaterThan(waterLevel);
-    expect(floorHeight(angler.tip.x, angler.tip.z)).toBeLessThan(waterLevel);
+    expect(floorHeight(angler.foot.x, angler.foot.z)).toBeGreaterThan(waterAt(angler.foot.x, angler.foot.z));
+    expect(floorHeight(angler.tip.x, angler.tip.z)).toBeLessThan(waterAt(angler.tip.x, angler.tip.z));
   }
   expect(casts).toBeGreaterThan(20);
 });

@@ -1,6 +1,6 @@
-import { CONFIG } from '../config';
 import { pondLimbs, pondRocks, pondWeeds } from './pond/place';
-import { floorHeight, riffle, riverCenter } from './terrain';
+import { riverLimbs, riverRocks, riverWeeds } from './river/place';
+import { floorHeight } from './terrain';
 
 export interface Rock {
   readonly center: readonly [number, number, number];
@@ -68,47 +68,12 @@ export function createLayout(seed: number): Layout {
   return { rocks: pondRocks(floorHeight, between), limbs, logs: solidParts(limbs), weeds: pondWeeds() };
 }
 
-/** 川の置き場所。瀬には丸い岩を多く、淵には大岩と流木、岸ぎわには水草を置く */
-function createRiver(seed: number): Layout {
+/** 川の置き場所 */
+export function createRiver(seed: number): Layout {
   const random = seeded(seed);
-  const { length, half } = CONFIG.river;
   const between = (min: number, max: number) => min + (max - min) * random();
-  /** 条件に合う場所を選ぶ。side は真ん中から岸までの割合 */
-  const spot = (side: number, fits: (z: number) => boolean): readonly [number, number] => {
-    for (;;) {
-      const z = between(-0.42, 0.42) * length;
-      if (!fits(z)) continue;
-      const x = riverCenter(z) + (random() < 0.5 ? -1 : 1) * between(0, side) * half;
-      // 水路の出口は空けておく
-      if (x < 126 && Math.abs(z) < 20) continue;
-      return [x, z];
-    }
-  };
-  const boulder = (r: number, [x, z]: readonly [number, number]): Rock => {
-    const radii = [r * between(0.9, 1.4), r * between(0.7, 1.1), r] as const;
-    return { center: [x, floorHeight(x, z) + radii[1] * 0.25, z], radii, yaw: random() * Math.PI * 2 };
-  };
-  const rocks = [
-    ...Array.from({ length: 34 }, () => boulder(between(0.9, 2.8), spot(0.6, (z) => riffle(z) > 0.35))),
-    ...Array.from({ length: 16 }, () => boulder(between(2, 6), spot(0.65, (z) => riffle(z) < 0.3))),
-  ];
-  const limbs = Array.from({ length: 6 }, (): Limb => {
-    const [x, z] = spot(0.45, (at) => riffle(at) < 0.25);
-    const angle = random() * Math.PI * 2;
-    const reach = between(9, 16);
-    const radius = between(0.5, 1);
-    const [x2, z2] = [x + Math.cos(angle) * reach, z + Math.sin(angle) * reach];
-    return {
-      points: [[x, floorHeight(x, z) + radius * 0.4, z], [x2, floorHeight(x2, z2) + radius + between(1, 6), z2]],
-      radii: [radius, radius],
-      kind: 'trunk',
-    };
-  });
-  const weeds = Array.from({ length: 12 }, (): WeedPatch => {
-    const [x, z] = spot(0.6, (at) => riffle(at) < 0.35);
-    return { x, z, radius: between(3.5, 6), kind: 'ribbon' };
-  });
-  return { rocks, limbs, logs: solidParts(limbs), weeds };
+  const limbs = riverLimbs(between);
+  return { rocks: riverRocks(between), limbs, logs: solidParts(limbs), weeds: riverWeeds(between) };
 }
 
 /** 池と川を合わせた、すべての置き場所 */

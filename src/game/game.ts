@@ -51,7 +51,7 @@ export interface GameEvents {
   /** 水場でいちばん大きな魚になった */
   crowned?(): void;
   /** 子を残せる大きさになり、相手が現れた */
-  grown?(): void;
+  grown?(area: Area): void;
   /** 同じ種の相手が、どこかで跳ねた */
   leapt?(kin: Kin): void;
   /** 相手のそばにいるが、まだ子を残せない。hungry なら腹が足りず、でなければ体が小さい */
@@ -86,6 +86,13 @@ const IDLE = { thrust: false, dash: false, brake: false, steer: 0 };
 export class Game {
   readonly player: Swimmer;
   private readonly habitats: readonly Habitat[];
+  /** 動いている水域と、生き物を置き終えた水域 */
+  private awake: readonly Habitat[] = [];
+  private readonly settled = new Set<Habitat>();
+  private stocked = false;
+  private rouseWait = 0;
+  /** 相手の現れた水域 */
+  courtArea: Area | null = null;
   readonly angler: Angler;
   /** 今の時刻（0〜1）。0 が真夜中 */
   time: number = CONFIG.day.start;
@@ -163,6 +170,7 @@ export class Game {
         ripple: (x, z, strength) => events.ripple?.(x, z, strength),
         attacked: (by) => this.suffer(by),
         evaded: (by) => events.evaded?.(by),
+        left: (c) => this.handOver(area, c),
       }, area, this.player.current),
     }));
     this.angler = new Angler(obstacles, random, {
@@ -173,10 +181,20 @@ export class Game {
       },
       landed: () => this.die(null, true),
     });
+    this.rouse();
   }
 
+  /** 生き物を置く。まだ遠い水域には、近づいたときに置く */
   populate(): void {
-    for (const { ecosystem, visitor } of this.habitats) ecosystem.populate(visitor);
+    this.stocked = true;
+    this.rouse();
+  }
+
+  /** 流れていくものを、隣の動いている水域へ渡す。渡せなければ false */
+  private handOver(from: Area, c: Creature): boolean {
+    const next = this.awake.find(({ area }) => area !== from && area === areaAt(c.position.x, c.position.z));
+    next?.ecosystem.adopt(c);
+    return next !== undefined;
   }
 
   private visit(area: Area): Visitor {
@@ -189,7 +207,7 @@ export class Game {
       },
       get alive() {
         // 釣り人と引き合っている間と、親に守られている間、よその水域にいる間は襲わせない
-        return !game.death && !game.next && !game.angler.fight && !game.guarded && game.safeTime <= 0 && area.holds(this.position.x);
+        return !game.death && !game.next && !game.angler.fight && !game.guarded && game.safeTime <= 0 && area.holds(this.position.x, this.position.z);
       },
       get loud() {
         return game.dashing || game.biteWait > 0;
@@ -199,7 +217,8 @@ export class Game {
 
   /** プレイヤーのいる水域 */
   get area(): Area {
-    return areaAt(this.player.pose.position.x);
+    const { x, z } = this.player.pose.position;
+    return areaAt(x, z);
   }
 
   private get habitat(): Habitat {
@@ -211,8 +230,26 @@ export class Game {
     return this.habitat.ecosystem;
   }
 
+  /** プレイヤーの近くの、動いている水域の生き物 */
   get ecosystems(): readonly Ecosystem[] {
-    return this.habitats.map((h) => h.ecosystem);
+    return this.awake.map((h) => h.ecosystem);
+  }
+
+  /** 近くの水域を動かし、遠い水域は止めておく。見えない所なので、近づいたら続きから動き出す */
+  private rouse(): void {
+    const { x, z } = this.player.pose.position;
+    this.awake = this.habitats.filter(({ area }) => area.gap(x, z) < CONFIG.ecosystem.wakeRange);
+    for (const h of this.awake) {
+      if (!this.stocked || this.settled.has(h)) continue;
+      this.settled.add(h);
+      h.ecosystem.sky = skyAt(this.time);
+      h.ecosystem.populate(h.visitor);
+    }
+  }
+
+  /** その生き物の暮らす水域 */
+  private homeOf(c: Creature): Habitat {
+    return this.awake.find(({ ecosystem }) => ecosystem.creatures.includes(c)) ?? this.habitat;
   }
 
   /** 噛みつくときの体の大きさ。口が大きいほど、大きな獲物を飲み込める */
@@ -227,8 +264,13 @@ export class Game {
 
   /** プレイヤーを追っている、一番近い相手 */
   get chaser(): Creature | null {
-    const { ecosystem, visitor } = this.habitat;
-    return ecosystem.chaserOf(visitor);
+    let [nearest, best]: [number, Creature | null] = [Infinity, null];
+    for (const { ecosystem, visitor } of this.awake) {
+      const c = ecosystem.chaserOf(visitor);
+      const d = c ? c.position.distanceToSquared(visitor.position) : Infinity;
+      if (d < nearest) [nearest, best] = [d, c];
+    }
+    return best;
   }
 
   /** 今噛みついたら食べられる確率 */
@@ -238,7 +280,7 @@ export class Game {
 
   /** 噛みつける相手。ルアーは獲物と見分けずに扱う */
   private *targets(): Generator<Creature> {
-    for (const { ecosystem } of this.habitats) yield* ecosystem.creatures;
+    for (const { ecosystem } of this.awake) yield* ecosystem.creatures;
     if (this.angler.lure) yield this.angler.lure;
   }
 
@@ -328,7 +370,12 @@ export class Game {
     this.angler.step(dt, player, this.size, { ...intent, dash: this.dashing }, calm);
     this.time = (this.time + dt / CONFIG.day.length) % 1;
     const sky = skyAt(this.time);
-    for (const { ecosystem, visitor } of this.habitats) {
+    this.rouseWait -= dt;
+    if (this.rouseWait <= 0) {
+      this.rouseWait = 0.5;
+      this.rouse();
+    }
+    for (const { ecosystem, visitor } of this.awake) {
       ecosystem.sky = sky;
       ecosystem.step(dt, visitor);
     }
@@ -382,7 +429,7 @@ export class Game {
       this.events.hooked?.(lure);
       return;
     }
-    const { ecosystem, visitor } = this.habitat;
+    const { ecosystem, visitor } = this.homeOf(prey);
     if (relationTo(this.size, prey.size) === 'predator') {
       // 大きな相手に手を出したら、襲われない時間は終わり。噛まれた直後の無敵を攻めに使わせない
       this.safeTime = 0;
@@ -441,9 +488,16 @@ export class Game {
     });
   }
 
+  /** ここから一番近い、性格の違う水域 */
+  private abroad(): Area {
+    const { x, z } = this.player.pose.position;
+    const { zone } = this.area;
+    return AREAS.filter((a) => a.zone !== zone).reduce((near, a) => (a.gap(x, z) < near.gap(x, z) ? a : near));
+  }
+
   /** 大人になったら、違う力を持つ相手を、よその水域に置く。生まれた水域では出会えず、旅に出ることになる */
   private meetMates(): void {
-    const area = AREAS.find((a) => a !== this.area)!;
+    const area = (this.courtArea ??= this.abroad());
     const open = openTraits(this.lineage);
     const gifts = open.length > 0 ? open : [...TRAITS];
     for (let i = 0; i < F.mates; i++) {
@@ -460,7 +514,8 @@ export class Game {
   private court(dt: number): void {
     if (!this.grown && isGrown(this.size)) {
       this.grown = true;
-      this.events.grown?.();
+      this.courtArea = this.abroad();
+      this.events.grown?.(this.courtArea);
     }
     // 置ける場所が見つからなければ、次の更新でまた探す
     if (this.grown && this.mates.length === 0) this.meetMates();

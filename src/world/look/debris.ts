@@ -5,15 +5,23 @@ import { patch } from '../../creatures/fish/light';
 import { seeded } from '../layout';
 import { hash, noise } from '../noise';
 import type { Obstacles } from '../obstacles';
-import { floorHeight } from '../terrain';
+import type { Ground } from '../pond/ground';
+import { halfAt, pointAt } from '../river/course';
+import { oxbowDepth, oxbowSpot } from '../river/oxbow';
+import { LENGTH } from '../river/plan';
+import { floorHeight, nearPond, waterAt } from '../terrain';
 import { groundAt } from './floor';
-import { glowUniforms, SCENE_LOOK, type Glow } from './ground';
-import type { Bed } from './plants';
-import { giveReach, REACH_HEAD, thin, type Eye, type Reach } from './reach';
+import { glowUniforms, LEVEL_HEAD, SCENE_LOOK, type Glow } from './ground';
+import { borrow, giveReach, REACH_HEAD, thin, type Bed, type Eye, type Reach } from './reach';
 
-const { waterLevel } = CONFIG.world;
+/** 池に置く数に対する、川に置く数 */
+const RIVER_SHARE = 14;
+/** 落ちた物が留まれる、一番急な傾き */
+const STEEPEST = 1.3;
 const { reach } = CONFIG.view;
+/** 描く数を場所で変えるための、区画の大きさ。池と川 */
 const PLOT = 30;
+const RIVER_PLOT = 42;
 
 /** 水底に散らばる、小石、落ち葉、小枝、貝殻。絵だけでは平らに見える底に、近くで厚みを出す */
 interface Bit {
@@ -98,8 +106,8 @@ function bitMaterial(light: Glow, eye: Eye): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, glowUniforms(light), { uEye: eye });
-    shader.vertexShader = `varying vec3 vAt;\nvarying vec3 vUp;\nvarying vec3 vOwn;\n${REACH_HEAD}\n${patch(shader.vertexShader, [
-      ['#include <begin_vertex>', '#include <begin_vertex>\ntransformed *= standing(); vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz; vUp = normalize(mat3(instanceMatrix) * normal); vOwn = position;'],
+    shader.vertexShader = `varying vec3 vAt;\nvarying vec3 vUp;\nvarying vec3 vOwn;\n${LEVEL_HEAD}\n${REACH_HEAD}\n${patch(shader.vertexShader, [
+      ['#include <begin_vertex>', '#include <begin_vertex>\ntransformed *= standing(); vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz; vUp = normalize(mat3(instanceMatrix) * normal); vOwn = position; vLevel = waterAt(vAt.xz);'],
     ])}`;
     shader.fragmentShader = patch(shader.fragmentShader, [
       ['#include <common>', `#include <common>\nvarying vec3 vOwn;\n${SCENE_LOOK}`],
@@ -138,29 +146,45 @@ export function createDebris({ eye, ...light }: Glow & { readonly eye: Eye }, ob
   };
   const pick = (colors: readonly number[]) => new THREE.Color(colors[Math.floor(random() * colors.length)]!).multiplyScalar(0.75 + 0.5 * random());
   /** 合う場所を探して散らす。chance は、そこに置く割合 */
-  const scatter = (count: number, chance: (x: number, z: number) => number, make: (x: number, z: number) => Bit): Bit[] => {
+  const scatter = (count: number, chance: (g: Ground) => number, make: (x: number, z: number) => Bit): Bit[] => {
     const bits: Bit[] = [];
-    for (let i = 0; i < count * 7 && bits.length < count; i++) {
-      const [x, z] = [-60 + random() * 122, -58 + random() * 116];
-      if (floorHeight(x, z) > waterLevel - 0.4 || random() > chance(x, z)) continue;
-      if (obstacles.solidDistance(x, floorHeight(x, z) + 0.1, z) < 0.15) continue;
-      bits.push(make(x, z));
-    }
+    const drop = (many: number, spot: () => readonly [number, number]) => {
+      const goal = bits.length + many;
+      for (let i = 0; i < many * 7 && bits.length < goal; i++) {
+        const [x, z] = spot();
+        const floor = floorHeight(x, z);
+        if (floor > waterAt(x, z) - 0.4 || random() > chance(groundAt(x, z, floor))) continue;
+        if (obstacles.solidDistance(x, floor + 0.1, z) < 0.15) continue;
+        // 滝の壁やえぐれた岸のような、急な面には留まらない
+        if (Math.hypot(floorHeight(x + 0.4, z) - floorHeight(x - 0.4, z), floorHeight(x, z + 0.4) - floorHeight(x, z - 0.4)) > 0.8 * STEEPEST) continue;
+        bits.push(make(x, z));
+      }
+    };
+    drop(count, () => [-60 + random() * 122, -58 + random() * 116]);
+    // 川は池の何倍も広いので、同じ混み具合になる数を置く
+    drop(count * RIVER_SHARE, () => {
+      const s = 4 + random() * (LENGTH - 24);
+      return pointAt(s, (random() * 2 - 1) * halfAt(s));
+    });
+    drop(count * 0.12, () => {
+      const [x, z] = oxbowSpot(random(), random());
+      return oxbowDepth(x, z) > 0.5 ? [x, z] : [0, 1e4];
+    });
     return bits;
   };
-  const stones = scatter(3000, (x, z) => { const g = groundAt(x, z); return g.gravel * 0.9 + g.sand * 0.07 + g.mud * 0.03; }, (x, z) => {
+  const stones = scatter(3000, (g) => g.gravel * 0.9 + g.sand * 0.07 + g.mud * 0.03, (x, z) => {
     const r = 0.1 + 0.42 * random() ** 3.2;
     return { at: lay(x, z, new THREE.Vector3(r, r, r), r * 0.18, 0.5), color: pick([0x8c8a80, 0x6f6a5c, 0xa89a80, 0x5c5f5c, 0xc2b8a4, 0x8a6a52]) };
   });
-  const leaves = scatter(3200, (x, z) => { const g = groundAt(x, z); return g.litter * 1.1 + 0.035; }, (x, z) => {
+  const leaves = scatter(3200, (g) => g.litter * 1.1 + 0.035, (x, z) => {
     const r = 0.4 + 0.5 * random();
     return { at: lay(x, z, new THREE.Vector3(r, r, r), 0.04, 0.3), color: pick([0x72522c, 0x5a4026, 0x43331f, 0x8a6a36, 0x684c2e, 0x7a4426, 0x504a2c]) };
   });
-  const twigs = scatter(520, (x, z) => { const g = groundAt(x, z); return g.litter * 0.8 + 0.05; }, (x, z) => {
+  const twigs = scatter(520, (g) => g.litter * 0.8 + 0.05, (x, z) => {
     const r = 1.6 + 3.4 * random() ** 2;
     return { at: lay(x, z, new THREE.Vector3(r, r, r), 0.03, 0.35), color: pick([0x5a4630, 0x42342a, 0x7a6448]) };
   });
-  const shells = scatter(90, (x, z) => { const g = groundAt(x, z); return g.sand * 0.6 + g.mud * 0.25; }, (x, z) => {
+  const shells = scatter(90, (g) => g.sand * 0.6 + g.mud * 0.25, (x, z) => {
     const r = 0.55 + 0.6 * random();
     const cup = random() < 0.4 ? -1 : 1;
     return { at: lay(x, z, new THREE.Vector3(r, r * cup, r), cup < 0 ? 0.1 * r : -0.02, 0.5), color: pick(cup < 0 ? [0xd8d6cc, 0xc4c8c8] : [0x5a5640, 0x3f3c30, 0x787058]) };
@@ -169,13 +193,17 @@ export function createDebris({ eye, ...light }: Glow & { readonly eye: Eye }, ob
     const plots = new Map<string, Bit[]>();
     for (const bit of bits) {
       const { 12: x, 14: z } = bit.at.elements;
-      const key = `${Math.floor(x / PLOT)} ${Math.floor(z / PLOT)} ${Math.floor(random() * shapes.length)}`;
+      const inPond = nearPond(x!, z!) && x! < 70;
+      const size = inPond ? PLOT : RIVER_PLOT;
+      const [px, pz] = [Math.floor(x! / size), Math.floor(z! / size)];
+      // 川では、一つの区画に一種類の形だけを使い、描く回数を抑える
+      const key = `${px} ${pz} ${inPond ? Math.floor(random() * shapes.length) : Math.abs(px * 5 + pz * 3) % shapes.length} ${inPond}`;
       const plot = plots.get(key);
       if (plot) plot.push(bit);
       else plots.set(key, [bit]);
     }
     const meshes = [...plots].map(([key, list]) => {
-      const mesh = new THREE.InstancedMesh(shapes[Number(key.split(' ')[2])]!.clone(), material, list.length);
+      const mesh = new THREE.InstancedMesh(borrow(shapes[Number(key.split(' ')[2])]!), material, list.length);
       // 大きいものほど遠くまで残す
       list.sort((a, b) => sizeOf(b) - sizeOf(a));
       list.forEach((bit, i) => {

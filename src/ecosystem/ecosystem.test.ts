@@ -63,7 +63,7 @@ test('水底を追い回されても、エビは一か所に集まらない', ()
   for (let x = -60; x < 60; x++) for (let z = -60; z < 60; z++) if (floorHeight(x, z) < speciesOf('shrimp').height[1]) room++;
   const scattered = (eco.count('shrimp') * Math.PI * 12 ** 2) / room;
   expect(crowd).toBeLessThanOrEqual(2 * scattered);
-}, 30_000);
+});
 
 test('誰も来なければ、エビは斜面を滑り落ちず、暮らす場所に留まる', () => {
   const visitor: Visitor = { position: new Vector3(0, 18, 0), velocity: new Vector3(), size: 1, alive: false };

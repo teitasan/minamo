@@ -1,11 +1,13 @@
 import { MathUtils } from 'three';
 import { CONFIG } from '../config';
 import type { Area } from '../world/areas';
-import { floorHeight, riverCenter } from '../world/terrain';
+import { halfAt, levelAt, pointAt, poolAround } from '../world/river/course';
+import { spotOf } from '../world/river/map';
+import { LENGTH } from '../world/river/plan';
+import { floorHeight } from '../world/terrain';
 
 const { clamp } = MathUtils;
 const { waterLevel } = CONFIG.world;
-const R = CONFIG.river;
 /** 釣り人の立つ所から竿先まで */
 const ROD = CONFIG.angling.rodReach;
 
@@ -30,18 +32,23 @@ function pondShores(x: number, z: number, between: Between): Shore[] {
   });
 }
 
-/** 川幅は糸の長さに足りないので、上流か下流へ離れた岸に立つ */
-function riverShores(z: number, between: Between): Shore[] {
+/** 川幅は糸の長さに足りないので、上流か下流へ離れた岸に立つ。滝の向こうには立たない */
+function riverShores(x: number, z: number, between: Between): Shore[] {
+  const here = spotOf(x, z);
+  if (!here) return [];
   const shores: Shore[] = [];
+  const [top, bottom] = poolAround(here[0]);
   for (const side of [-1, 1]) {
     for (const way of [-1, 1]) {
-      const at = clamp(z + way * between(26, 36), -R.length * 0.42, R.length * 0.42);
-      const center = riverCenter(at);
+      const at = clamp(here[0] + way * between(26, 36), top + 3, Math.min(LENGTH, bottom) - 3);
+      const surface = levelAt(at);
       // 真ん中から外へ歩き、水から上がった所に立つ
-      for (let out = R.half * 0.4; out < R.half * 1.05; out += 0.5) {
-        const x = center + side * out;
-        if (floorHeight(x, at) < waterLevel + 1) continue;
-        shores.push({ foot: [x, at], tip: [x - side * ROD, at] });
+      for (let out = halfAt(at) * 0.4; out < halfAt(at) * 1.3; out += 0.5) {
+        const foot = pointAt(at, side * out);
+        if (floorHeight(...foot) < surface + 1) continue;
+        // 遠浅の岸では、竿先が水に届かない
+        const tip = pointAt(at, side * (out - ROD));
+        if (floorHeight(...tip) < surface - 0.5) shores.push({ foot, tip });
         break;
       }
     }
@@ -50,4 +57,4 @@ function riverShores(z: number, between: Between): Shore[] {
 }
 
 export const shoresNear = (area: Area, x: number, z: number, between: Between): Shore[] =>
-  area.id === 'pond' ? pondShores(x, z, between) : riverShores(z, between);
+  area.id === 'pond' ? pondShores(x, z, between) : riverShores(x, z, between);

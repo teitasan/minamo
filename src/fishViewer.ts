@@ -18,7 +18,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-const scenery = createScenery(renderer, scene, createWorldLayout());
+const scenery = await createScenery(renderer, scene, createWorldLayout());
 const parts = createBassParts(renderer);
 const fish = new BlackBass(parts, scenery.light, 1);
 const CROWD = 24;

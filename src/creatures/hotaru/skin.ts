@@ -1,4 +1,3 @@
-import { CONFIG } from '../../config';
 import { num, rgb } from '../fish/glsl';
 import { limbMotion } from '../kagero/form';
 import type { ShellPlan } from '../shell/plan';
@@ -133,7 +132,7 @@ vec4 coat(vec3 at, vec3 tint, vec4 rig, vec2 plate, float dress) {
     float r = length(plate * 2.0 - 1.0);
     if (r > 1.0 || uGlow > 0.45) return vec4(0.0);
     if (r < tint.x * sqrt(pulse())) return vec4(vec3(0.0), 1.0);
-    return vec4(vec3(0.0), pulse() < 0.01 || vWorld.y > ${num(CONFIG.world.waterLevel)} ? 0.0 : 0.25);
+    return vec4(vec3(0.0), pulse() < 0.01 || vWorld.y > waterAt(vWorld.xz) ? 0.0 : 0.25);
   }
   if (piece(rig, ${num(PIECE.trunk)})) return vec4(trunkColor(at, plate, dress), 1.0);
   if (piece(rig, ${num(PIECE.shield)})) return vec4(shieldColor(at, plate), 1.0);
@@ -203,7 +202,7 @@ vec3 glow(vec3 at, vec4 rig, vec2 plate, float time) {
     float r = length(plate * 2.0 - 1.0), fade = max(0.0, 1.0 - r);
     if (r < vTint.x * sqrt(pulse())) return light * 1.25;
     // 水面で切れて見えないよう、水面へ近づくほど弱める
-    fade *= sqrt(smoothstep(0.0, 0.16, (${num(CONFIG.world.waterLevel)} - vWorld.y) / vGrown));
+    fade *= sqrt(smoothstep(0.0, 0.16, (waterAt(vWorld.xz) - vWorld.y) / vGrown));
     return ${rgb(0x172d45)} + light * fade * fade * (1.9 + 12.0 * vTint.x);
   }
   vec3 q = place(at);

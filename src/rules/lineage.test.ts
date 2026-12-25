@@ -11,10 +11,10 @@ test('子を残せるのは、大人の大きさで、腹が満ちていると�
 });
 
 test('相手の力を一段階受け継ぎ、ほかの力と世代数も引き継ぐ', () => {
-  const second = inherit(FIRST, 'jaw', 47, 'midstream');
-  expect(second).toEqual({ generation: 2, traits: { swim: 0, jaw: 1, belly: 0 }, parentSize: 47, home: 'midstream' });
+  const second = inherit(FIRST, 'jaw', 47, 'midstream3');
+  expect(second).toEqual({ generation: 2, traits: { swim: 0, jaw: 1, belly: 0 }, parentSize: 47, home: 'midstream3' });
   const third = inherit(second, 'swim', 42);
-  expect(third.home).toBe('midstream');
+  expect(third.home).toBe('midstream3');
   expect(third.traits).toEqual({ swim: 1, jaw: 1, belly: 0 });
   expect(boost(third, 'swim')).toBeCloseTo(1 + F.traits.swim);
   expect(boost(third, 'belly')).toBe(1);

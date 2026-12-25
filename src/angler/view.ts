@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import { waterAt } from '../world/terrain';
 import { directionOf } from '../core/angles';
 import type { Pose } from '../player/swimmer';
 import type { Angler } from './angler';
 import { createLureBody } from './bodies';
 import { LURES } from './lures';
 
-const { waterLevel } = CONFIG.world;
 const GLINT_TIME = CONFIG.angling.glintTime;
 const SEGMENTS = 18;
 /** 糸のきらめきが、口元から走る距離と、光の筋の長さ */
@@ -160,6 +160,6 @@ export function createAnglerView(scene: THREE.Scene) {
     line.instanceMatrix.needsUpdate = true;
     lineMaterial.color.copy(!snagged ? white : pulling ? taut : slack).lerp(worn, fight?.reeling ? fight.wear : 0);
     // 空中では霧が薄いので、水面の手前にも描かれるようにする
-    line.renderOrder = camera.position.y > waterLevel ? 1 : 0;
+    line.renderOrder = camera.position.y > waterAt(camera.position.x, camera.position.z) ? 1 : 0;
   };
 }

@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { Layout } from './layout';
 import { createDebris } from './look/debris';
-import { createFloor } from './look/floor';
+import { createPondFloor, createRiverFloor } from './look/floor';
 import { createGroundMaterial } from './look/ground';
 import { createLilies } from './look/lilies';
-import './look/optics';
+import { paintLevels } from './look/level';
+import { waterFog } from './look/optics';
 import { createMover } from './look/part';
 import { createPlants } from './look/plants';
 import { createPlumes } from './look/plumes';
+import { lasting, type Bed } from './look/reach';
 import { createRocks } from './look/rocks';
 import { createShafts } from './look/shafts';
 import { createDome } from './look/sky';
@@ -17,7 +19,11 @@ import { createWaves } from './look/waves';
 import { createWood } from './look/wood';
 import { createMotes } from './motes';
 import type { Sky } from '../rules/day';
+import { batches } from '../ui/loading/progress';
 import { createObstacles } from './obstacles';
+import { shareAt } from './river/course';
+import { riverTiles, spotOf } from './river/map';
+import { nearPond, waterAt } from './terrain';
 import { createWater } from './water';
 
 const { waterLevel, fogColor, fogDensity } = CONFIG.world;
@@ -36,6 +42,9 @@ const SUN_HIGH = new THREE.Color(1.4, 1.25, 0.9);
 const SUN_LOW = new THREE.Color(1.7, 0.75, 0.28);
 const MOON = new THREE.Color(0.42, 0.55, 0.85);
 const AIR_FOG_DENSITY = 0.006;
+/** 水の濁りと色合い。渓流は澄み、下流ほど濁って緑がかる。池と中流を 1 とする */
+const CLEAR = { ravine: 0.86, low: 1.18 } as const;
+const HUE = { ravine: new THREE.Color(0.96, 1.04, 1.1), low: new THREE.Color(1.12, 1, 0.8) } as const;
 
 type Clock = { value: number };
 
@@ -55,14 +64,15 @@ export interface Scenery {
   setCamera(position: THREE.Vector3): void;
 }
 
-export function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.Scene, layout: Layout): Scenery {
+/** part は、重い仕事を一つずつ進める。終わるたびに、画面を動かす間を置く */
+export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.Scene, layout: Layout, part: <T>(work: () => T) => Promise<T> = async (work) => work()): Promise<Scenery> {
   const waterColor = new THREE.Color(fogColor);
   const skyColor = new THREE.Color(TONES.sky[0]);
   const deepColor = new THREE.Color(TONES.deep[0]);
   const direction = new THREE.Vector3(0, 1, 0);
   const beam = SUN_HIGH.clone();
   const glow: Clock = { value: 1 };
-  const fog = new THREE.FogExp2(fogColor, fogDensity);
+  const fog = waterFog(fogColor, fogDensity);
   scene.fog = fog;
   const ambient = new THREE.HemisphereLight(0xd8fff6, 0x4a5a3c, 2.2);
   scene.add(ambient);
@@ -78,6 +88,11 @@ export function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
 
   const time: Clock = { value: 0 };
   let stale = true;
+  const tiles = await part(() => {
+    const found = riverTiles();
+    paintLevels(found);
+    return found;
+  });
   const waves = createWaves(renderer);
   const water = createWater({ direction, color: beam, sky: skyColor, deep: deepColor, glow }, waves);
   const surfaces = paintSurfaces(renderer);
@@ -87,16 +102,24 @@ export function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   const obstacles = createObstacles(layout);
   const mover = createMover();
   const lilies = createLilies({ ...light, mover, eye }, CONFIG.world.width);
-  const beds = [...createPlants(layout, { ...light, mover, eye }), lilies, ...createDebris({ ...light, eye }, obstacles)];
-  for (const { meshes } of beds) scene.add(...meshes);
-  scene.add(...createFloor(createGroundMaterial(surfaces, light), obstacles));
-  scene.add(...createRocks(layout.rocks, surfaces, light), ...createWood(layout.limbs, surfaces, light));
+  const ground = createGroundMaterial(surfaces, light);
+  const beds: Bed[] = [lilies, createPlumes(time, glow), lasting([water.pond, ...createPondFloor(ground, obstacles)])];
+  for (const share of batches(tiles, Math.ceil(tiles.length / CONFIG.loading.river))) {
+    beds.push(await part(() => lasting(share.flatMap((tile) => [createRiverFloor(tile, ground, obstacles), water.river(tile)]).filter((mesh) => mesh !== null))));
+  }
+  beds.push(await part(() => lasting([...createRocks(layout.rocks, surfaces, light), ...createWood(layout.limbs, surfaces, light)])));
+  beds.push(...(await part(() => createPlants(layout, { ...light, mover, eye }))));
+  beds.push(...(await part(() => createDebris({ ...light, eye }, obstacles))));
+  for (const { meshes } of beds) {
+    for (const mesh of meshes) mesh.matrixAutoUpdate = false;
+    scene.add(...meshes);
+  }
   const dome = createDome({ uTime: time, uSky: { value: skyColor }, uSunDirection: { value: direction }, uSunColor: { value: beam }, uGlow: glow });
   const inWater = new THREE.Vector3(0, 1, 0);
   const shafts = createShafts({
     toward: { value: inWater }, color: { value: beam }, time, web: light.web, canopy: { value: lilies.canopy }, span: CONFIG.world.width,
   });
-  scene.add(dome, water.mesh, shafts, motes.points, createPlumes(time, glow));
+  scene.add(dome, shafts, motes.points);
 
   const mixed = new THREE.Color();
   /** 昼・朝夕・夜の3色を、明るさに合わせて混ぜる */
@@ -104,16 +127,17 @@ export function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
     out.set(night).lerp(mixed.set(day), light).lerp(mixed.set(dusk), twilight * 0.85);
 
   /** 影の絵の横と縦の向き */
+  const hue = new THREE.Color();
   const [across, along, middle] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   /** 太陽の光は、水面で折れて、真上に近い向きから差す。影の絵の升目に合わせて動かし、影の縁がちらつかないようにする */
-  const shine = (at: THREE.Vector3) => {
+  const shine = (at: THREE.Vector3, surface: number) => {
     inWater.set(direction.x / 1.33, 0, direction.z / 1.33);
     inWater.y = Math.sqrt(Math.max(0.05, 1 - inWater.lengthSq()));
     const grid = (SHADE_REACH * 2) / SHADE_SIZE * 8;
     across.crossVectors(THREE.Object3D.DEFAULT_UP, inWater).normalize();
     along.crossVectors(inWater, across);
     const { position } = sun.target;
-    middle.set(at.x, waterLevel / 2, at.z);
+    middle.set(at.x, surface - waterLevel / 2, at.z);
     position.set(0, 0, 0);
     for (const axis of [across, along, inWater]) position.addScaledVector(axis, Math.round(middle.dot(axis) / grid) * grid);
     sun.position.copy(inWater).multiplyScalar(65).add(sun.target.position);
@@ -155,13 +179,21 @@ export function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
       // 描く直前に一度だけ、波を進めて描き直す
       if (stale) waves.render(time.value);
       stale = false;
-      shine(position);
+      const { x, z } = position;
+      const surface = waterAt(x, z);
+      const above = position.y > surface;
+      shine(position, surface);
       eye.value.copy(position);
-      for (const bed of beds) bed.hide(position);
-      const above = position.y > waterLevel;
+      for (const bed of beds) bed.hide(position, above);
       (dome.material as THREE.ShaderMaterial).uniforms.uAbove!.value = above ? 1 : 0;
       fog.color.copy(above ? skyColor : waterColor);
-      fog.density = above ? AIR_FOG_DENSITY : fogDensity;
+      fog.near = above ? AIR_FOG_DENSITY : fogDensity;
+      fog.far = surface;
+      const spot = above || nearPond(x, z) ? null : spotOf(x, z);
+      if (!spot) return;
+      const [ravine, , low] = shareAt(spot[0]);
+      fog.near *= 1 + (CLEAR.ravine - 1) * ravine + (CLEAR.low - 1) * low;
+      fog.color.multiply(hue.setScalar(1).lerp(HUE.ravine, ravine).lerp(HUE.low, low));
     },
   };
 }

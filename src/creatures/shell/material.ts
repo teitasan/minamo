@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { NOISE } from '../fish/glsl';
 import { LIT, patch, PLACE, REFLECT_ONLY, shadeFor, thinFilm, type WaterLight } from '../fish/light';
+import { LEVELS } from '../../world/look/level';
 import type { ShellPlan } from './plan';
 
 const ATTRIBUTES = /* glsl */ `
@@ -48,7 +49,7 @@ export function createShellMaterial({ key, motion, surface, glow, wet = [0.27, 0
   const material = new THREE.MeshPhysicalMaterial({ envMap: surroundings, roughness: 1, metalness: 0, clearcoat: wet[0], clearcoatRoughness: wet[1], side: THREE.DoubleSide });
   thinFilm(material, false);
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime: light.time, uGlow: light.glow, uWeb: light.web });
+    Object.assign(shader.uniforms, { uTime: light.time, uGlow: light.glow, uWeb: light.web, uLevels: LEVELS });
     shader.vertexShader = `${head}\n${patch(shader.vertexShader, [
       ['#include <beginnormal_vertex>', MOVE],
       ['#include <begin_vertex>', PLACE],

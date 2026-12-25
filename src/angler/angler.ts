@@ -6,15 +6,14 @@ import { createCreature, type Creature } from '../ecosystem/creature';
 import type { Swimmer, SwimIntent } from '../player/swimmer';
 import { biteReach } from '../rules/bite';
 import { noShake, shake, wearRate, type Shake } from '../rules/line';
-import { areaAt, type Area } from '../world/areas';
+import { areaAt, settled, type Area } from '../world/areas';
 import type { Obstacles } from '../world/obstacles';
-import { floorHeight } from '../world/terrain';
+import { floorHeight, waterAt } from '../world/terrain';
 import { chooseLure, type Lure } from './lures';
 import { shoresNear } from './shores';
 
 const { damp, clamp } = MathUtils;
 const A = CONFIG.angling;
-const { waterLevel } = CONFIG.world;
 /** 体の中心から口まで（体長に対する割合） */
 const MOUTH = 0.46;
 
@@ -123,7 +122,7 @@ export class Angler {
     const { fight, offset, tip } = this;
     if (!fight) return;
     // 竿先へまっすぐ引くと水から吊り上がるので、竿先の真下の水面へ引く
-    offset.set(tip.x, waterLevel - 1, tip.z).sub(player.pose.position).normalize();
+    offset.set(tip.x, waterAt(tip.x, tip.z) - 1, tip.z).sub(player.pose.position).normalize();
     const growth = player.scale ** A.pullGrowth;
     const speed = fight.reeling ? A.reelSpeed : -A.slipSpeed * growth;
     const force = (fight.reeling ? A.reelPull : A.holdPull) * growth * (player.airborne ? 0.25 : 1);
@@ -146,28 +145,29 @@ export class Angler {
 
   /** near の近くへ投げ込む。よい場所がなければ false */
   cast(near: Vector3, playerSize: number): boolean {
-    const area = areaAt(near.x);
+    const area = areaAt(near.x, near.z);
     // 水路の途中には立てる岸がない
-    if (!area.holds(near.x)) return false;
+    if (!area.holds(near.x, near.z)) return false;
     for (let i = 0; i < 24; i++) {
       const angle = this.random() * Math.PI * 2;
       const r = this.between(...A.castDistance);
       const x = near.x + Math.sin(angle) * r;
       const z = near.z + Math.cos(angle) * r;
-      if (!area.holds(x) || Math.abs(z - area.z) > area.depth / 2 - 16 || floorHeight(x, z) > waterLevel - 9) continue;
-      if (this.obstacles.solidDistance(x, waterLevel - 3, z) < 2) continue;
+      const surface = waterAt(x, z);
+      if (!area.holds(x, z) || Math.abs(area.share(x, z)[1]) > 0.5 - 16 / area.depth || floorHeight(x, z) > surface - 9 * area.shoaling) continue;
+      if (!settled(x, z) || this.obstacles.solidDistance(x, surface - 3, z) < 2) continue;
       if (!this.standNear(area, x, z)) continue;
       this.kind = chooseLure(playerSize, this.random);
       const species = speciesOf(this.kind.id);
       // どの体長で食いついても、一口で飲み込める大きさにする
       const largest = playerSize / (CONFIG.size.swallowRatio + 0.05);
-      const lure = createCreature(species, Math.min(this.between(...this.kind.size), largest), -1, new Vector3(x, waterLevel, z), this.random);
+      const lure = createCreature(species, Math.min(this.between(...this.kind.size), largest), -1, new Vector3(x, surface, z), this.random);
       lure.yaw = lure.previousYaw = Math.atan2(this.tip.x - x, this.tip.z - z);
       this.lure = lure;
       this.lureTime = 0;
       this.leaving = this.close = false;
       const bed = floorHeight(x, z);
-      this.depth = species.motion === 'bottom' ? bed : clamp(near.y + this.between(-3, 3), bed + 3, waterLevel - 3);
+      this.depth = species.motion === 'bottom' ? bed : clamp(near.y + this.between(-3, 3), Math.min(bed + 3, surface - 1.5), surface - 1.5 - 1.5 * area.shoaling);
       this.events.ripple?.(x, z, 0.7);
       return true;
     }
@@ -181,7 +181,7 @@ export class Angler {
       const d = Math.hypot(tip[0] - x, tip[1] - z);
       if (d < A.minLine || d >= nearest) continue;
       nearest = d;
-      this.tip.set(tip[0], waterLevel + A.tipHeight, tip[1]);
+      this.tip.set(tip[0], waterAt(...tip) + A.tipHeight, tip[1]);
       this.foot.set(foot[0], floorHeight(...foot), foot[1]);
     }
     return nearest < Infinity;
@@ -232,7 +232,7 @@ export class Angler {
     if (floating && tugged) {
       this.events.ripple?.(position.x, position.z, 0.3);
     }
-    if (this.leaving && position.y >= waterLevel + (floating ? 1 : 0)) {
+    if (this.leaving && position.y >= waterAt(position.x, position.z) + (floating ? 1 : 0)) {
       this.events.ripple?.(position.x, position.z, 0.3);
       this.dropLure();
       this.wait = this.between(...A.wait);

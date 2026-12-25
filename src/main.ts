@@ -57,7 +57,7 @@ const scene = new THREE.Scene();
 const layout = createWorldLayout();
 const obstacles = createObstacles(layout);
 const cover = createCover(layout);
-const scenery = createScenery(renderer, scene, layout);
+const scenery = await createScenery(renderer, scene, layout, (work) => voyage.step('river', work));
 const bass = await voyage.step('body', () => createBassParts(renderer));
 /** 水底の種から順に用意する。ローディング画面が浮かび上がるのに合わせるため */
 const cast = byDepth(SPECIES);
@@ -135,7 +135,7 @@ const events: GameEvents = {
     hud.say(`糸が切れた　${name}を奪った`, 'good');
   },
   crowned: () => hud.announce('この水場でいちばん大きな魚になった'),
-  grown: () => hud.announce(`大人になった　${game.area.id === 'pond' ? '川' : '池'}で、同じ種の相手を探そう`),
+  grown: ({ name }) => hud.announce(`大人になった　${name}で、同じ種の相手を探そう`),
   leapt(kin) {
     hud.say('どこかで仲間が跳ねた');
     hud.sense(bearingTo(kin.position));
@@ -257,9 +257,10 @@ const loop = createFixedLoop((dt) => {
   scenery.update(dt, game.player.carried);
   const intent = readIntent();
   game.step(dt, intent);
-  if (game.area !== area && game.area.holds(game.player.pose.position.x)) {
+  const { x, z } = game.player.pose.position;
+  if (game.area !== area && game.area.holds(x, z)) {
+    if (game.area.zone !== area.zone) hud.announce(game.area.name);
     area = game.area;
-    hud.announce(area.name);
   }
   crumbs.update(dt);
 

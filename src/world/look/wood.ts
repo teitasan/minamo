@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { patch } from '../../creatures/fish/light';
 import type { Limb } from '../layout';
 import { noise } from '../noise';
-import { floorHeight } from '../terrain';
-import { SCENE_LOOK, sceneUniforms, type Glow } from './ground';
+import { floorHeight, nearPond } from '../terrain';
+import { LEVEL_HEAD, SCENE_LOOK, sceneUniforms, type Glow } from './ground';
 import { LAYER, type Surfaces } from './surfaces';
 
 /** 幹や枝の表面。節の間をなめらかにつなぎ、こぶとうねりを付ける。折れ口は、ささくれて終わる */
@@ -77,8 +77,8 @@ function createWoodMaterial(surfaces: Surfaces, light: Glow): THREE.MeshStandard
   const material = new THREE.MeshStandardMaterial({ roughness: 1 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sceneUniforms(surfaces, light));
-    shader.vertexShader = `attribute vec4 aBark;\nvarying vec4 vBark;\nvarying vec3 vAt;\nvarying vec3 vUp;\n${patch(shader.vertexShader, [
-      ['#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vUp = normal; vBark = aBark;'],
+    shader.vertexShader = `attribute vec4 aBark;\nvarying vec4 vBark;\nvarying vec3 vAt;\nvarying vec3 vUp;\n${LEVEL_HEAD}\n${patch(shader.vertexShader, [
+      ['#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vUp = normal; vBark = aBark; vLevel = waterAt(vAt.xz);'],
     ])}`;
     shader.fragmentShader = patch(shader.fragmentShader, [
       ['#include <common>', `#include <common>\nvarying vec4 vBark;\n${SCENE_LOOK}`],
@@ -89,7 +89,7 @@ function createWoodMaterial(surfaces: Surfaces, light: Glow): THREE.MeshStandard
         float patchy = cloud(vAt.xz * 0.7 + vAt.y * 0.5), tiny = noise(vAt.xz * 3.3 + vAt.y * 2.1);
         vec3 coat = skin.color * mix(0.72, 1.2, patchy) * mix(1.0, 0.72, vBark.w);
         // 水に浸かって久しい木は、藻の毛と降り積もった泥に覆われる
-        float wet = smoothstep(${(30.4).toFixed(1)}, ${(29.4).toFixed(1)}, vAt.y);
+        float wet = smoothstep(0.4, -0.6, vAt.y - vLevel);
         float top = smoothstep(0.25, 0.85, up.y + (patchy - 0.5) * 0.9 + (0.5 - skin.high) * 0.4) * wet;
         float moss = smoothstep(0.38, 0.68, patchy * 0.9 + up.y * 0.28) * smoothstep(-0.5, 0.3, up.y) * wet;
         coat = mix(coat, mix(vec3(0.14, 0.12, 0.075), vec3(0.21, 0.18, 0.115), tiny), top * 0.62);
@@ -118,12 +118,21 @@ function createWoodMaterial(surfaces: Surfaces, light: Glow): THREE.MeshStandard
   return material;
 }
 
-/** 倒木、枝、根。池と川でひとまとめずつにする */
+/** 遠くの木を描かずに済むよう、区画ごとにまとめる */
+const PLOT = 60;
+
+/** 倒木、枝、根 */
 export function createWood(limbs: readonly Limb[], surfaces: Surfaces, light: Glow): THREE.Mesh[] {
   const material = createWoodMaterial(surfaces, light);
-  const sides = [limbs.filter((l) => l.points[0]![0] < 70), limbs.filter((l) => l.points[0]![0] >= 70)];
-  return sides.filter((side) => side.length > 0).map((side) => {
-    const parts = side.map((l, i) => limbGeometry(l, i));
+  const plots = new Map<string, Limb[]>();
+  for (const limb of limbs) {
+    const [x, , z] = limb.points[0]!;
+    // 池の倒木は、ひとまとめにする
+    const key = nearPond(x, z) ? 'pond' : `${Math.floor(x / PLOT)} ${Math.floor(z / PLOT)}`;
+    plots.set(key, [...(plots.get(key) ?? []), limb]);
+  }
+  return [...plots.values()].map((plot) => {
+    const parts = plot.map((l, i) => limbGeometry(l, i));
     const mesh = new THREE.Mesh(mergeGeometries(parts), material);
     for (const part of parts) part.dispose();
     mesh.castShadow = mesh.receiveShadow = true;

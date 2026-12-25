@@ -9,10 +9,10 @@ import { eat, feed, hurt, isDead, spend, tick } from '../rules/energy';
 import { roamingPace, worth } from '../rules/forage';
 import { grow } from '../rules/growth';
 import { relationTo } from '../rules/size';
-import { POND, stockOf, type Area } from '../world/areas';
+import { POND, settled, stockOf, type Area } from '../world/areas';
 import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
-import { floorHeight } from '../world/terrain';
+import { floorHeight, waterAt } from '../world/terrain';
 import { createCreature, footing, isExposed, resize, type Creature, type Quarry } from './creature';
 import { besideStone, closeOn, findStone, openFor, scrapeEnds, scrapeRest, sideOf, stepBite } from './feeding';
 import { Pasture, type Carcass } from './food';
@@ -24,8 +24,8 @@ const L = CONFIG.life;
 const F = L.forage;
 const { damp, clamp, lerp } = MathUtils;
 
-/** 流れてきた虫が消える、水域の端からの距離 */
-const WASHED = 24;
+/** 水面からこれだけ離れるまでは、浮いているものは水面についていく */
+const AFLOAT = 0.35;
 /** 水面で息をする秒数と、頭を上げる角度 */
 const AIR_TIME = 1.8;
 const AIR_TILT = 0.5;
@@ -43,8 +43,8 @@ const falls = ({ motion }: Species) => motion === 'surface' || motion === 'sink'
 const browses = ({ motion, hugs }: Species) => motion === 'bottom' || hugs === true;
 
 /** 体の真ん中が上がれる、いちばん高い所。息をする種は、鼻先を水面に出せる */
-const ceiling = ({ species: { breath, rests }, scale }: Pick<Creature, 'species' | 'scale'>) =>
-  waterLevel - (breath || rests?.at === 'surface' ? 0.05 : 0.16) * scale;
+const ceiling = ({ species: { breath, rests }, scale, position: { x, z } }: Creature) =>
+  waterAt(x, z) - (breath || rests?.at === 'surface' ? 0.05 : 0.16) * scale;
 
 /** 魚を食べる種か。薄暗い時間を狙うのは、この種だけ */
 const huntsFish = (species: Species) => species.damage > 0;
@@ -69,6 +69,8 @@ export interface EcosystemEvents {
   buried?(c: Creature): void;
   /** 石の藻を削った */
   scraped?(c: Creature, at: Vector3): void;
+  /** 流れに運ばれて、この水域を出た。隣の水域が引き取ったら true */
+  left?(c: Creature): boolean;
   /** 水面が揺れた。strength は 0〜1 */
   ripple?(x: number, z: number, strength: number): void;
 }
@@ -87,6 +89,8 @@ export class Ecosystem {
   /** 種ごとの一覧。更新のたびに作り直す */
   private readonly groups = new Map<SpeciesId, Creature[]>(SPECIES.map((s) => [s.id, []]));
   private readonly newborn: Creature[] = [];
+  /** この更新で、流れに運ばれて出ていったもの */
+  private readonly leavers: Creature[] = [];
   readonly algae: Pasture;
   readonly plankton: Pasture;
   /** 今の空。暮らし方が変わる */
@@ -125,6 +129,11 @@ export class Ecosystem {
       if (species.hours && !isHour(this.sky, species.hours)) continue;
       for (let i = 0; i < stock.population; i++) this.settle(species, visitor);
     }
+  }
+
+  /** 隣の水域から流れてきたものを引き取る */
+  adopt(c: Creature): void {
+    this.creatures.push(c);
   }
 
   private *members(ids: readonly SpeciesId[]): Generator<Creature> {
@@ -466,7 +475,7 @@ export class Ecosystem {
       c.restTime = this.between(...C.restTime);
     }
     const cruise = species.cruise * speed;
-    const rise = (at === 'bed' ? floorHeight(position.x, position.z) + footing(c) : waterLevel - depth * scale) - position.y;
+    const rise = (at === 'bed' ? floorHeight(position.x, position.z) + footing(c) : waterAt(position.x, position.z) - depth * scale) - position.y;
     desired.set(0, clamp(rise * 2, -cruise, cruise), 0);
     // 着くまでは、前へ進みながら近づく。倒木などに載って下がれなくなったら、そこで休む
     if (Math.abs(rise) > 0.1 + 0.2 * scale && c.velocity.length() > 0.2) {
@@ -568,9 +577,10 @@ export class Ecosystem {
   /** いくつかの場所を見比べ、餌が多くて近い所を選ぶ */
   private findFood(species: Species, scale: number, from: Vector3, food: (at: Vector3) => number, out: Vector3): void {
     const spot = new Vector3();
+    const range = this.area.within(from.x, from.z);
     let best = -Infinity;
     for (let i = 0; i < F.candidates; i++) {
-      if (!this.findSpot(species, scale, null, 0, spot)) continue;
+      if (!this.findSpot(species, scale, null, 0, spot, range) || !this.area.linked(from.x, from.z, spot.x, spot.z)) continue;
       const score = worth(food(spot), spot.distanceTo(from));
       if (score <= best) continue;
       best = score;
@@ -622,28 +632,25 @@ export class Ecosystem {
     }
   }
 
-  /** 水域を囲む箱から出さない */
-  private fence(position: Vector3): void {
-    const { x, z, width, depth } = this.area;
-    position.x = clamp(position.x, x - width / 2 + 1.5, x + width / 2 - 1.5);
-    position.z = clamp(position.z, z - depth / 2 + 1.5, z + depth / 2 - 1.5);
+  /** 流れに運ばれて水域の端まで来たら、出ていく */
+  private depart(c: Creature): void {
+    if (c.flow.lengthSq() > 0 && this.area.washed(c.position.x, c.position.z)) this.leavers.push(c);
   }
 
-  /** 流れに運ばれて、水域の端まで来たか */
-  private washedOut(position: Vector3): boolean {
-    const { x, z, width, depth } = this.area;
-    return Math.abs(position.z - z) > depth / 2 - WASHED || Math.abs(position.x - x) > width / 2 - 2;
+  /** 種の暮らす高さを、その場所の水面と、水域の深さに合わせて測り直す */
+  private levelled(height: number, x: number, z: number): number {
+    return waterAt(x, z) - (waterLevel - height) * this.area.shoaling;
   }
 
-  /** 岸から、水域の真ん中へ向かう水平な向き */
+  /** 岸から、水の深い方へ向かう水平な向き */
   private inward({ x, z }: Vector3, out: Vector3): Vector3 {
-    const [cx, cz] = this.area.middle(z);
+    const [cx, cz] = this.area.middle(x, z);
     return out.set(cx - x, 0, cz - z);
   }
 
   private contain(c: Creature): void {
     const { position, velocity } = c;
-    this.fence(position);
+    this.area.fence(position);
     const radius = (c.species.stance ?? 0.17) * c.scale;
     const gap = this.obstacles.distance(position.x, position.y, position.z) - radius;
     if (gap < 0) {
@@ -657,11 +664,17 @@ export class Ecosystem {
       position.y = top;
       velocity.y = Math.min(0, velocity.y);
     }
+    // 岩と岸と水面に挟まれて押し出しきれなければ、動く前に戻す
+    if (gap < 0 && this.obstacles.distance(position.x, position.y, position.z) < 0) {
+      position.copy(c.previousPosition);
+      velocity.multiplyScalar(-0.3);
+    }
   }
 
   /** 水底の生き物が、暮らす範囲の上の端まで来ているか */
   private offShore(c: Creature): boolean {
-    return floorHeight(c.position.x, c.position.z) > c.species.height[1] - 1;
+    const { x, z } = c.position;
+    return floorHeight(x, z) > this.levelled(c.species.height[1], x, z) - 1;
   }
 
   /** 近くの仲間から水平に離れる向き。近いほど大きく、range より遠ければ 0 */
@@ -749,7 +762,7 @@ export class Ecosystem {
     // 体の長さ1つ分は空ける。逃げている間も効かせる
     position.addScaledVector(this.crowding(c, c.scale * 1.3), Math.min(1, 6 * dt) * c.scale);
     // 水底では面に垂直に押し戻さない。斜面を少しずつ滑り落ち、全員が窪地に溜まってしまう
-    this.fence(position);
+    this.area.fence(position);
     const gap = this.obstacles.solidDistance(position.x, position.y, position.z) - 0.17 * c.scale;
     if (gap < 0) {
       this.obstacles.normal(position, this.normal).setY(0).normalize();
@@ -758,7 +771,7 @@ export class Ecosystem {
     }
     // 岸の斜面は登らない
     const rise = floorHeight(position.x, position.z);
-    if (rise > species.height[1] && rise > floorHeight(fromX, fromZ)) {
+    if (rise > this.levelled(species.height[1], position.x, position.z) && rise > floorHeight(fromX, fromZ)) {
       position.x = fromX;
       position.z = fromZ;
       c.goalTime = 0;
@@ -778,11 +791,12 @@ export class Ecosystem {
 
   /** 空から落ちている間は true。水面に着くと、波紋を立てる */
   private drop({ position, velocity }: Creature, dt: number): boolean {
-    if (position.y <= waterLevel) return false;
+    const surface = waterAt(position.x, position.z);
+    if (position.y <= surface + (velocity.y < 0 ? 0 : AFLOAT)) return false;
     velocity.y -= 14 * dt;
     position.addScaledVector(velocity, dt);
-    if (position.y > waterLevel) return true;
-    position.y = waterLevel;
+    if (position.y > surface) return true;
+    position.y = surface;
     velocity.set(0, 0, 0);
     this.events.ripple?.(position.x, position.z, 0.35);
     return false;
@@ -796,7 +810,7 @@ export class Ecosystem {
     if (!c.leaving) return false;
     velocity.set(Math.sin(c.yaw), 2.5, Math.cos(c.yaw));
     position.addScaledVector(velocity, dt);
-    if (position.y > waterLevel + 8) c.alive = false;
+    if (position.y > waterAt(position.x, position.z) + 8) c.alive = false;
     return true;
   }
 
@@ -817,7 +831,7 @@ export class Ecosystem {
     velocity.y = sunk ? 0 : damp(velocity.y, -species.burst * 0.8, 3, dt);
     position.addScaledVector(velocity, dt).addScaledVector(c.flow, sunk ? 0 : dt);
     this.contain(c);
-    if (c.flow.lengthSq() > 0 && this.washedOut(position)) c.alive = false;
+    this.depart(c);
   }
 
   /** 空から落ちてきて、水面を小刻みに滑る。逃げる種は、天敵から離れる向きへ続けて滑る */
@@ -838,17 +852,31 @@ export class Ecosystem {
       this.events.ripple?.(position.x, position.z, 0.1);
     }
     velocity.multiplyScalar(Math.exp(-1.6 * dt));
+    const { x: fromX, z: fromZ } = position;
     position.addScaledVector(velocity, dt).addScaledVector(c.flow, dt);
-    // 流れ着いた先で消え、また別の所に落ちてくる
-    if (c.flow.lengthSq() > 0 && this.washedOut(position)) c.alive = false;
+    // 岸や中州には乗り上げない
+    const rise = floorHeight(position.x, position.z);
+    if (rise > waterAt(position.x, position.z) - 0.2 && rise > floorHeight(fromX, fromZ)) {
+      position.x = fromX;
+      position.z = fromZ;
+    }
+    // 水面に沿って下る。滝では、流れに置いていかれて落ちる。沈んでいれば、浮かび上がる
+    const surface = waterAt(position.x, position.z);
+    if (Math.abs(position.y - surface) <= AFLOAT) position.y = surface;
+    else if (position.y < surface) position.y += 2 * dt;
+    this.depart(c);
     // 水面から突き出た倒木や岩は、よけて滑る
     const gap = this.obstacles.solidDistance(position.x, position.y, position.z) - 0.17 * c.scale;
     if (gap < 0) {
       this.obstacles.normal(position, this.normal).setY(0).normalize();
       position.addScaledVector(this.normal, -gap);
+      if (this.obstacles.solidDistance(position.x, position.y, position.z) < 0) {
+        position.x = fromX;
+        position.z = fromZ;
+      }
     }
-    // 岸に乗り上げそうなら、中央へ向き直る
-    if (floorHeight(position.x, position.z) > waterLevel - 2.5) {
+    // 岸に乗り上げそうなら、深い方へ向き直る
+    if (floorHeight(position.x, position.z) > surface - 2.5 * this.area.shoaling) {
       this.inward(position, this.offset);
       c.yaw = Math.atan2(this.offset.x, this.offset.z);
       velocity.set(Math.sin(c.yaw) * species.burst, 0, Math.cos(c.yaw) * species.burst);
@@ -991,7 +1019,7 @@ export class Ecosystem {
       const at = new Vector3(this.between(-0.6, 0.6), 0, this.between(-0.6, 0.6)).add(c.position);
       // 歩みの遅い水底の子は、親元に溜まらないよう、仲間のいない砂の中から出てこさせる
       const { birth } = child.life!;
-      const settles = child.motion === 'bottom' && this.findHome(child, birth / 10, null, 0, at);
+      const settles = child.motion === 'bottom' && this.findHome(child, birth / 10, null, 0, at, this.area.within(c.position.x, c.position.z));
       const baby = createCreature(child, birth, this.smallestSchool(child), at, this.random, child === c.species ? null : c.species);
       if (settles) baby.buryTime = this.between(1, 3);
       baby.age = 0;
@@ -1024,6 +1052,11 @@ export class Ecosystem {
 
   /** 死んだものを片付け、生まれたものを加える。空から落ちてくる種のほかは、産んで増えるだけで、よそからは来ない */
   private renew(dt: number, visitor: Visitor): void {
+    for (const c of this.leavers.splice(0)) {
+      const at = this.creatures.indexOf(c);
+      if (c.alive && at >= 0 && this.events.left?.(c)) this.creatures.splice(at, 1);
+      else c.alive = false;
+    }
     for (let i = this.creatures.length - 1; i >= 0; i--) if (!this.creatures[i]!.alive) this.creatures.splice(i, 1);
     this.creatures.push(...this.newborn.splice(0));
     this.insectWait -= dt;
@@ -1041,11 +1074,15 @@ export class Ecosystem {
     const size = this.between(...species.size);
     const position = new Vector3();
     const falling = falls(species);
-    if (!this.findHome(species, size / 10, visitor.position, falling ? 0 : C.startMinDistance, position)) return;
-    if (falling) position.y = waterLevel + this.between(5, 9);
+    // 群れる種は、群れの目指す所のそばから始める
+    const index = this.smallestSchool(species);
+    const school = this.schools.get(species.id)?.[index];
+    const range = school && this.area.within(school.goal.x, school.goal.z, C.schoolSpan);
+    if (!this.findHome(species, size / 10, visitor.position, falling ? 0 : C.startMinDistance, position, range)) return;
+    if (falling) position.y += this.between(5, 9);
     const parents = SPECIES.filter((s) => s.life?.larva === species.id && stockOf(this.area, s).population > 0);
     const becomes = parents.length > 0 ? parents[Math.floor(this.random() * parents.length)]! : null;
-    const c = createCreature(species, size, this.smallestSchool(species), position, this.random, becomes);
+    const c = createCreature(species, size, index, position, this.random, becomes);
     // 全員が一斉に狩りや子育てを始めないよう、ずらしておく
     c.hungerTime = this.random() * 3;
     c.breedTime = this.random() * (species.life?.rest ?? 0);
@@ -1078,11 +1115,11 @@ export class Ecosystem {
   }
 
   /** 群れない種は、いくつかの候補から仲間と一番離れた場所を選び、水域全体に散らばらせる */
-  private findHome(species: Species, scale: number, from: Vector3 | null, minDistance: number, out: Vector3): boolean {
+  private findHome(species: Species, scale: number, from: Vector3 | null, minDistance: number, out: Vector3, range?: readonly [number, number]): boolean {
     const spot = new Vector3();
     let widest = -1;
     for (let i = 0; i < (species.schools > 0 ? 1 : 6); i++) {
-      if (!this.findSpot(species, scale, from, minDistance, spot)) continue;
+      if (!this.findSpot(species, scale, from, minDistance, spot, range)) continue;
       let gap = Infinity;
       for (const c of this.creatures) {
         if (c.alive && c.species === species) gap = Math.min(gap, c.position.distanceToSquared(spot));
@@ -1095,26 +1132,32 @@ export class Ecosystem {
   }
 
   /** その種がいられる場所を探す。見つからなければ false */
-  private findSpot(species: Species, scale: number, from: Vector3 | null, minDistance: number, out: Vector3): boolean {
+  private findSpot(
+    species: Species, scale: number, from: Vector3 | null, minDistance: number, out: Vector3, [near, far]: readonly [number, number] = [-0.475, 0.475],
+  ): boolean {
     const clear = 1 + scale * 0.4;
     for (let i = 0; i < 40; i++) {
-      const x = this.area.x + this.between(-0.5, 0.5) * (this.area.width - 6);
-      const z = this.area.z + this.between(-0.5, 0.5) * (this.area.depth - 6);
-      const floor = floorHeight(x, z);
-      if (floor > waterLevel - 3 - clear || floor < (species.shallows ?? -Infinity)) continue;
+      const [x, z] = this.area.place(this.between(-0.475, 0.475), this.between(near, far));
+      const [floor, surface] = [floorHeight(x, z), waterAt(x, z)];
+      if (floor > surface - 3 * this.area.shoaling - clear || !settled(x, z)) continue;
+      if (species.shallows && floor < this.levelled(species.shallows, x, z)) continue;
       if (from && Math.hypot(from.x - x, from.z - z) < minDistance) continue;
-      if (falls(species) || species.rests?.at === 'surface') return out.set(x, waterLevel, z), true;
+      if (falls(species) || species.rests?.at === 'surface') {
+        // 水面から突き出た岩や倒木の上には落とさない
+        if ([0, 2.5, 5].some((up) => this.obstacles.solidDistance(x, surface + up, z) < 0.6)) continue;
+        return out.set(x, surface, z), true;
+      }
       if (species.motion === 'bottom' || species.hugs) {
-        if (floor > species.height[1] - 1) continue;
+        if (floor > this.levelled(species.height[1], x, z) - 1) continue;
         const y = floor + footing({ species, scale });
         if (this.obstacles.solidDistance(x, y, z) < 0.5) continue;
         return out.set(x, y, z), true;
       }
       // プランクトンを追う群れは、昼は深く、夜は水面近くにいる
       const [bottom, top] = species.schools > 0 ? grazingDepth(this.sky, species.height) : species.height;
-      const low = Math.max(bottom, floor + clear);
-      const y = this.between(low, Math.max(low, top));
-      if (y > waterLevel - clear * 0.5 || this.obstacles.distance(x, y, z) < clear) continue;
+      const low = Math.max(this.levelled(bottom, x, z), floor + clear);
+      const y = this.between(low, Math.max(low, this.levelled(top, x, z)));
+      if (y > surface - clear * 0.5 || this.obstacles.distance(x, y, z) < clear) continue;
       return out.set(x, y, z), true;
     }
     return false;

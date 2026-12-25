@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from '../config';
 import { WAVE_TILE } from './caustics';
 import { seeded } from './layout';
 import type { Glow } from './look/ground';
+import { LEVELS, WATER_AT } from './look/level';
 
 const COUNT = 1300;
 const BOX = 26;
@@ -18,7 +18,7 @@ export function createMotes({ glow, web }: Glow): { points: THREE.Points; update
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   /** 流れに運ばれた分 */
   const carried = new THREE.Vector3();
-  const uniforms = { uTime: { value: 0 }, uCarried: { value: carried }, uPixels: { value: 1 }, uGlow: glow, uWeb: web };
+  const uniforms = { uTime: { value: 0 }, uCarried: { value: carried }, uPixels: { value: 1 }, uGlow: glow, uWeb: web, uLevels: LEVELS };
   const material = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -28,6 +28,7 @@ export function createMotes({ glow, web }: Glow): { points: THREE.Points; update
       uniform float uPixels;
       uniform vec3 uCarried;
       uniform sampler2D uWeb;
+      ${WATER_AT}
       varying float vAlpha;
       varying float vLit;
       void main() {
@@ -37,7 +38,7 @@ export function createMotes({ glow, web }: Glow): { points: THREE.Points; update
         vec3 world = cameraPosition + offset;
         vec4 view = viewMatrix * vec4(world, 1.0);
         float d = length(offset);
-        vAlpha = smoothstep(${BOX / 2}.0, 4.0, d) * smoothstep(0.4, 1.5, d) * step(world.y, ${CONFIG.world.waterLevel}.0 - 0.1);
+        vAlpha = smoothstep(${BOX / 2}.0, 4.0, d) * smoothstep(0.4, 1.5, d) * step(world.y, waterAt(world.xz) - 0.1);
         // ほとんどは塵のように小さく、たまに綿くずのような粒が混じる
         float pick = fract(position.x * 7.13 + position.z * 3.7);
         float size = mix(0.016, 0.07, pick * pick * pick);

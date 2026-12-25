@@ -48,7 +48,7 @@ test('虫は決まった時間帯にだけ落ちてきて、過ぎると飛び�
   expect(s.eco.count('firefly')).toBe(speciesOf('firefly').population);
   // 時間帯のない種は、いつでもいる
   expect(s.eco.count('strider')).toBe(speciesOf('strider').population);
-}, 30_000);
+});
 
 test('ミミズは沈んで水底に着き、そこに留まる', () => {
   const s = setup();
@@ -109,7 +109,7 @@ test('カメは水底で休み、時々水面まで上がって息をする', ()
   expect(high / (200 * 60)).toBeLessThan(0.15);
   // 水底で休む時間。残りは中層を泳いでいる
   expect(low / (200 * 60)).toBeGreaterThan(0.12);
-}, 20_000);
+});
 
 test('カエルは岸ぎわの水面に浮いて休み、天敵が来ると潜って逃げる', () => {
   const s = setup();
@@ -128,7 +128,7 @@ test('カエルは岸ぎわの水面に浮いて休み、天敵が来ると潜�
   const visitor = { position: from.clone().add(new Vector3(2, 0.3, 0)), velocity: new Vector3(-9, 0, 0), size: 20, alive: true };
   s.run(0.8, visitor);
   expect(frog.position.distanceTo(visitor.position)).toBeGreaterThan(3.5);
-}, 20_000);
+});
 
 test('サンショウウオは、水底の起伏に沿って動く', () => {
   const s = setup();
@@ -137,7 +137,7 @@ test('サンショウウオは、水底の起伏に沿って動く', () => {
   let highest = 0;
   s.run(60, nobody, () => { highest = Math.max(highest, it.position.y - floorHeight(it.position.x, it.position.z)); });
   expect(highest).toBeLessThan(1);
-}, 20_000);
+});
 
 test('カエルの子はオタマジャクシで生まれ、育つと親と同じ種になる。混み合っていれば待つ', () => {
   const s = setup();
@@ -159,4 +159,4 @@ test('カエルの子はオタマジャクシで生まれ、育つと親と同�
   s.run(DT);
   expect(s.eco.count('treefrog')).toBe(crowd);
   expect(tadpoles[1]!.alive).toBe(true);
-}, 20_000);
+});

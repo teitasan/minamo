@@ -2,11 +2,11 @@ import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { directionOf } from '../core/angles';
 import { biteEnds, habitOf, leadOf, shutAt } from '../creatures/bite';
+import { waterAt } from '../world/terrain';
 import type { Creature } from './creature';
 
 const B = CONFIG.feeding;
 const S = B.scrape;
-const { waterLevel } = CONFIG.world;
 
 /** 獲物に噛みつく動きの進み具合。時刻は、構え始めてからの秒数 */
 export interface Bite {
@@ -91,7 +91,7 @@ export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
       probe.addScaledVector(surfaces.normal(probe, away), -gap);
     }
     // 張り出しの下や、水面に近すぎる所では削れない
-    if (gap > 0.1 || away.y < 0.3 || probe.y > waterLevel - c.scale) continue;
+    if (gap > 0.1 || away.y < 0.3 || probe.y > waterAt(probe.x, probe.z) - c.scale) continue;
     const isRock = surfaces.solidDistance(probe.x, probe.y, probe.z) < 0.1;
     const cost = probe.distanceTo(c.position) + (isRock ? 0 : S.preferRock);
     if (cost < S.range && (!best || cost < best.cost)) best = { spot: probe.clone(), normal: away.clone(), cost };

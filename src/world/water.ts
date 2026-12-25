@@ -4,20 +4,26 @@ import { WAVE_TILE } from './caustics';
 import { surfaceFlow } from './current';
 import { SKY_LOOK } from './look/sky';
 import type { Waves } from './look/waves';
-import { BOUNDS } from './terrain';
+import { foamAt } from './river/course';
+import { CELL as GRID, shown, SIDE, TILE, type Tile } from './river/map';
+import { floorHeight, nearPond, waterAt } from './terrain';
 
 const { waterLevel } = CONFIG.world;
 const MAX_RIPPLES = 24;
-/** 水面の網目の細かさ */
+/** 池の水面の網目の細かさと、池の側が終わる所 */
 const CELL = 5;
+const [POND_EDGE, SEAM] = [62.5, 80];
 
 const vertexShader = /* glsl */ `
-  attribute vec2 aFlow;
+  attribute vec4 aFlow; // 流れの速さ（x, z）と、水面の傾き（x, z）
+  attribute vec3 aLine; // 流れを横切る向きと、沿う向きの位置、白さ
   varying vec3 vWorld;
-  varying vec2 vFlow;
+  varying vec4 vFlow;
+  varying vec3 vLine;
   #include <fog_pars_vertex>
   void main() {
     vFlow = aFlow;
+    vLine = aLine;
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
     vec4 mvPosition = viewMatrix * world;
@@ -33,7 +39,8 @@ const fragmentShader = /* glsl */ `
   uniform sampler2D uSlope;
   uniform sampler2D uWeb;
   varying vec3 vWorld;
-  varying vec2 vFlow;
+  varying vec4 vFlow;
+  varying vec3 vLine;
   #include <common>
   #include <fog_pars_fragment>
   ${SKY_LOOK}
@@ -56,20 +63,21 @@ const fragmentShader = /* glsl */ `
     return mix(mix(hashAt(i), hashAt(i + vec2(1, 0)), f.x), mix(hashAt(i + vec2(0, 1)), hashAt(i + 1.0), f.x), f.y);
   }
 
-  /** 瀬の白い泡。流れの向き（z）に長く伸びる */
-  float foam(vec2 p) {
-    return smoothstep(0.6, 0.85, noise(p * vec2(1.3, 0.3)) * 0.6 + noise(p * vec2(3.1, 0.8) + 9.0) * 0.4);
+  /** 瀬の白い泡。流れの向き（y）に長く伸びる。white が大きいほど、すき間なく白い */
+  float foam(vec2 p, float white) {
+    return smoothstep(0.6 - white * 0.42, 0.85 - white * 0.3, noise(p * vec2(1.3, 0.3)) * 0.6 + noise(p * vec2(3.1, 0.8) + 9.0) * 0.4);
   }
 
   void main() {
     // 模様を流れに乗せて動かす。伸びきる前に、半周期ずらしたもう一枚へ移り替わる
     float phase = fract(uTime * 0.7);
-    vec2 early = vWorld.xz - vFlow * (phase / 0.7);
-    vec2 late = vWorld.xz - vFlow * (fract(phase + 0.5) / 0.7);
+    float speed = length(vFlow.xy), before = phase / 0.7, after = fract(phase + 0.5) / 0.7;
+    vec2 early = vWorld.xz - vFlow.xy * before;
+    vec2 late = vWorld.xz - vFlow.xy * after;
     float swap = abs(phase * 2.0 - 1.0);
-    float rapid = smoothstep(3.0, 8.0, length(vFlow));
+    float rapid = max(smoothstep(3.0, 8.0, speed), min(1.0, vLine.z * 1.6));
     vec2 slope = mix(waves(early), waves(late), swap) * (0.9 + rapid * 2.4);
-    float froth = rapid > 0.0 ? mix(foam(early), foam(late), swap) * rapid : 0.0;
+    float froth = rapid > 0.0 ? mix(foam(vLine.xy - vec2(0.0, speed * before), vLine.z), foam(vLine.xy - vec2(0.0, speed * after), vLine.z), swap) * rapid : 0.0;
     float crest = 0.0;
     for (int i = 0; i < ${MAX_RIPPLES}; i++) {
       vec4 r = uRipples[i];
@@ -84,10 +92,12 @@ const fragmentShader = /* glsl */ `
     }
 
     vec3 toFragment = normalize(vWorld - cameraPosition);
+    slope += vFlow.zw;
     vec3 up = normalize(vec3(-slope.x, 1.0, -slope.y));
     vec3 color;
     float alpha;
-    bool under = cameraPosition.y < vWorld.y;
+    // 滝の面は立っているので、面の向きに沿って裏表を見分ける
+    bool under = dot(cameraPosition - vWorld, vec3(-vFlow.z, 1.0, -vFlow.w)) < 0.0;
     if (under) {
       // 水中から見上げると、真上の円い範囲だけ外が透け、その外側は水の中を鏡のように映す
       float cosine = dot(toFragment, up);
@@ -120,7 +130,10 @@ const fragmentShader = /* glsl */ `
 `;
 
 export interface Water {
-  readonly mesh: THREE.Mesh;
+  /** 池と水路の水面 */
+  readonly pond: THREE.Mesh;
+  /** 川の1区画の水面。水がなければ null */
+  river(tile: Tile): THREE.Mesh | null;
   /** 水面に輪を広げる。虫の落下、ジャンプ、フェーズ2のルアーの着水で共通に使う。strength は 0〜1 */
   ripple(x: number, z: number, strength: number): void;
   update(dt: number): void;
@@ -153,24 +166,67 @@ export function createWater(light: WaterLight, waves: Waves): Water {
     uniforms, vertexShader, fragmentShader,
     fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
-  // 霧は頂点ごとの奥行きを補間して使うため、細かく分けておく
-  const { minX, maxX, minZ, maxZ } = BOUNDS;
-  const geometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, Math.round((maxX - minX) / CELL), Math.round((maxZ - minZ) / CELL))
-    .rotateX(-Math.PI / 2)
-    .translate((minX + maxX) / 2, waterLevel, (minZ + maxZ) / 2);
-  const position = geometry.getAttribute('position');
   const flow = new THREE.Vector3();
-  const flows = new Float32Array(position.count * 2);
-  for (let i = 0; i < position.count; i++) {
-    surfaceFlow(position.getX(i), position.getZ(i), flow);
-    flows.set([flow.x, flow.z], i * 2);
-  }
-  geometry.setAttribute('aFlow', new THREE.BufferAttribute(flows, 2));
-  const mesh = new THREE.Mesh(geometry, material);
+  /** 升目を並べた水面。heightAt は、升目の角の水面の高さ。wet は、水のある升目か */
+  const sheet = (minX: number, minZ: number, nx: number, nz: number, cell: number, heightAt: (i: number, j: number) => number, lineAt: (i: number, j: number) => readonly [number, number, number], wet: (i: number, j: number) => boolean) => {
+    const count = (nx + 1) * (nz + 1);
+    const [position, flows, line] = [new Float32Array(count * 3), new Float32Array(count * 4), new Float32Array(count * 3)];
+    const cells: number[] = [];
+    for (let j = 0, at = 0; j <= nz; j++) {
+      for (let i = 0; i <= nx; i++, at++) {
+        const [x, z, y] = [minX + i * cell, minZ + j * cell, heightAt(i, j)];
+        position.set([x, y, z], at * 3);
+        surfaceFlow(x, z, flow);
+        const e = 0.6;
+        flows.set([flow.x, flow.z, (waterAt(x + e, z) - waterAt(x - e, z)) / (2 * e), (waterAt(x, z + e) - waterAt(x, z - e)) / (2 * e)], at * 4);
+        line.set(lineAt(i, j), at * 3);
+        if (i < nx && j < nz && wet(i, j)) cells.push(at, at + nx + 1, at + 1, at + nx + 1, at + nx + 2, at + 1);
+      }
+    }
+    if (cells.length === 0) return null;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute('aFlow', new THREE.BufferAttribute(flows, 4));
+    geometry.setAttribute('aLine', new THREE.BufferAttribute(line, 3));
+    geometry.setIndex(cells);
+    return new THREE.Mesh(geometry, material);
+  };
 
   let next = 0;
   return {
-    mesh,
+    pond: sheet(-POND_EDGE, -POND_EDGE, Math.round((SEAM + POND_EDGE) / CELL * 2), Math.round((POND_EDGE * 4) / CELL), CELL / 2, () => waterLevel,
+      (i, j) => [-POND_EDGE + (j * CELL) / 2, -POND_EDGE + (i * CELL) / 2, 0], () => true)!,
+    river(tile) {
+      const { level, floor } = tile;
+      // 段のある区画だけ、網目を細かくする
+      const [low, high] = level.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)] as [number, number], [Infinity, -Infinity] as [number, number]);
+      const skip = high - low > 1.2 ? 1 : 2;
+      const count = (SIDE - 1) / skip;
+      const index = (i: number, j: number) => (j * SIDE + i) * skip;
+      const near = nearPond(tile.x + 1, tile.z + 1) || nearPond(tile.x + 1, tile.z + TILE - 1);
+      const heightAt = (i: number, j: number) => {
+        if (near) return waterAt(tile.x + i * skip * GRID, tile.z + j * skip * GRID);
+        // 網目の粗い隣の区画と、縁の高さを揃える
+        if (skip === 1 && (i === 0 || i === count) && j % 2 === 1) return (level[index(i, j - 1)]! + level[index(i, j + 1)]!) / 2;
+        if (skip === 1 && (j === 0 || j === count) && i % 2 === 1) return (level[index(i - 1, j)]! + level[index(i + 1, j)]!) / 2;
+        return level[index(i, j)]!;
+      };
+      return sheet(tile.x, tile.z, count, count, GRID * skip, heightAt, (i, j) => {
+        const [s, n] = [tile.s[index(i, j)]!, tile.n[index(i, j)]!];
+        return [n, s, foamAt(s, n)];
+      }, (i, j) => {
+        const [x, z] = [tile.x + i * skip * GRID, tile.z + j * skip * GRID];
+        if (x < SEAM && z >= -POND_EDGE && z < POND_EDGE) return false;
+        // 角のどれかで、底が水面より低い
+        for (let v = 0; v <= skip; v++) {
+          for (let u = 0; u <= skip; u++) {
+            const at = (j * skip + v) * SIDE + i * skip + u;
+            if ((near ? floorHeight(x + u * GRID, z + v * GRID) : floor[at]!) < level[at]! + 0.05 && shown(tile, at)) return true;
+          }
+        }
+        return false;
+      });
+    },
     ripple(x, z, strength) {
       ripples[next]!.set(x, z, uniforms.uTime.value, strength);
       next = (next + 1) % MAX_RIPPLES;

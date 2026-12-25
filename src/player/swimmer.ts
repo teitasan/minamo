@@ -3,12 +3,11 @@ import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
 import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
-import { BOUNDS } from '../world/terrain';
+import { confine, waterAt } from '../world/terrain';
 
 const { damp, clamp } = MathUtils;
 const B = CONFIG.bite;
 const C = CONFIG.swim;
-const { waterLevel } = CONFIG.world;
 
 export interface SwimIntent {
   /** カメラの向き。推進中はこちらへ向き直る */
@@ -102,12 +101,13 @@ export class Swimmer {
    */
   private get exposed(): number {
     const y = this.pose.position.y - Math.max(0, Math.sin(this.pose.pitch)) * TAIL_OFFSET * this.scale;
-    return clamp((y - waterLevel) / (BODY_HALF_HEIGHT * 2 * this.scale) + 0.5, 0, 1);
+    return clamp((y - waterAt(this.pose.position.x, this.pose.position.z)) / (BODY_HALF_HEIGHT * 2 * this.scale) + 0.5, 0, 1);
   }
 
   /** 水面からの深さ。空中では負になる */
   get depth(): number {
-    return waterLevel - this.pose.position.y;
+    const { x, y, z } = this.pose.position;
+    return waterAt(x, z) - y;
   }
 
   place(x: number, y: number, z: number, yaw = 0): void {
@@ -306,8 +306,7 @@ export class Swimmer {
 
   private collide(): void {
     const { pose, velocity, obstacles, point, normal } = this;
-    pose.position.x = clamp(pose.position.x, BOUNDS.minX + 1.5, BOUNDS.maxX - 1.5);
-    pose.position.z = clamp(pose.position.z, BOUNDS.minZ + 1.5, BOUNDS.maxZ - 1.5);
+    confine(pose.position);
 
     const forward = directionOf(pose.yaw, pose.pitch, this.forward);
     const radius = BODY_RADIUS * this.scale;

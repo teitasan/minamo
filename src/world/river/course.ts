@@ -1,0 +1,311 @@
+import { CONFIG } from '../../config';
+import { clamp01, fbm, mix, noise, smooth, smoothMin } from '../noise';
+import { BOULDERS, BULGES, ISLES, LENGTH, LOGS, LOW, MID, MID_END, MOUTH, RAVINE_END, STEPS, TURNS } from './plan';
+
+/**
+ * 設計図（plan.ts）から、川の形を導く。
+ * 線を引く → 段と瀬で水面を下げる → 渓流は落ち込みが、中流から下は曲がりが底を掘る → 流れる水の量は同じなので、浅い所ほど速い
+ */
+
+const { waterLevel } = CONFIG.world;
+const { center, fallFlow, runFlow, stillest } = CONFIG.river;
+/** 道のりに沿った表の刻み */
+const DS = 0.5;
+const COUNT = LENGTH / DS + 1;
+type Table = Float32Array;
+
+const table = (at: (s: number) => number): Table => Float32Array.from({ length: COUNT }, (_, i) => at(i * DS));
+/** 表の値を、間もなめらかに読む */
+function read(values: Table, s: number): number {
+  const at = Math.min(COUNT - 1.001, Math.max(0, s / DS));
+  const i = Math.floor(at);
+  return values[i]! + (values[i + 1]! - values[i]!) * (at - i);
+}
+
+/** その場所の、渓流、中流、下流らしさ。足すと 1 */
+export function shareAt(s: number): readonly [ravine: number, mid: number, low: number] {
+  const [out, down] = [smooth(...RAVINE_END, s), smooth(...MID_END, s)];
+  return [1 - out, out * (1 - down), down];
+}
+
+const turnBefore = (s: number): number => {
+  let i = 0;
+  while (i < TURNS.length - 2 && s >= TURNS[i + 1]!.at) i++;
+  return i;
+};
+
+// ---- 線 ----
+
+/** 流れの向き。次の切り替わりへ、なめらかに振れていく */
+function course(s: number): number {
+  const i = turnBefore(s);
+  const [a, b] = [TURNS[i]!, TURNS[i + 1]!];
+  const t = clamp01((s - a.at) / (b.at - a.at));
+  const winding = mix(a.heading, b.heading, (1 - Math.cos(Math.PI * t)) / 2);
+  const rugged = 0.5 * Math.sin((s / 260) * 2 * Math.PI + 0.6) + 0.17 * Math.sin((s / 97) * 2 * Math.PI + 1);
+  return mix(rugged, winding, smooth(600, 760, s));
+}
+const facing = course(MOUTH);
+/** 線の上の位置と向き。水路の注ぐ所で、ちょうど +Z へ流れるように置く */
+const line = (() => {
+  const [xs, zs, ways] = [new Float64Array(COUNT), new Float64Array(COUNT), new Float64Array(COUNT)];
+  let [x, z] = [0, 0];
+  for (let i = 0; i < COUNT; i++) {
+    const way = course(i * DS) - facing;
+    [xs[i], zs[i], ways[i]] = [x, z, way];
+    x += Math.sin(way) * DS;
+    z += Math.cos(way) * DS;
+  }
+  const m = MOUTH / DS;
+  const [dx, dz] = [center[0] - xs[m]!, center[1] - zs[m]!];
+  return { x: xs.map((v) => v + dx), z: zs.map((v) => v + dz), way: ways };
+})();
+export const LINE = { ...line, step: DS, count: COUNT } as const;
+
+const along = (values: Float64Array, s: number): number => {
+  const at = Math.min(COUNT - 1.001, Math.max(0, s / DS));
+  const i = Math.floor(at);
+  return values[i]! + (values[i + 1]! - values[i]!) * (at - i);
+};
+/** 流れの向き。0 が +Z、増えるほど +X へ向く */
+export const headingAt = (s: number): number => along(line.way, s);
+/** 川の線に沿った場所の、世界での位置 */
+export function pointAt(s: number, n = 0): readonly [x: number, z: number] {
+  const way = headingAt(s);
+  return [along(line.x, s) + Math.cos(way) * n, along(line.z, s) - Math.sin(way) * n];
+}
+
+// ---- 曲がりと幅 ----
+
+/** 曲がりの強さ（-1〜1）。符号は、えぐれる側（左が正）。一番深い所は、曲がりの頂点より少し下流になる */
+export function bendAt(s: number): number {
+  const at = Math.max(TURNS[0]!.at, s - 32);
+  const i = turnBefore(at);
+  const [a, b] = [TURNS[i]!, TURNS[i + 1]!];
+  return Math.sin(Math.PI * clamp01((at - a.at) / (b.at - a.at))) * (b.heading > a.heading ? -1 : 1);
+}
+
+/** 渓流の段が、川を横切る傾き。段と段の間は、なめらかに移る */
+const skews = table((s) => {
+  const next = STEPS.findIndex((p) => p.at > s);
+  if (next === 0) return STEPS[0]!.skew;
+  if (next < 0) return 0;
+  const [a, b] = [STEPS[next - 1]!, STEPS[next]!];
+  return mix(a.skew, b.skew, smooth(a.at + 4, b.at - 4, s));
+});
+/** 段の傾きと、縁の岩のでこぼこに沿って測り直した道のり */
+export const slanted = (s: number, n: number): number =>
+  s < RAVINE_END[1] ? s - read(skews, s) * n + 2.2 * noise(n * 0.17, s * 0.02, 704) + 0.7 * noise(n * 0.6, s * 0.03, 705) : s;
+
+const halves = table((s) => {
+  const [r, m, l] = shareAt(s);
+  const ravine = BULGES.reduce((w, [at, reach, more]) => w + more * Math.exp(-(((s - at) / reach) ** 2)), 15) + 2.4 * noise(s * 0.045, 3.5, 700);
+  const isle = ISLES.reduce((w, [at, , long]) => w + 0.42 * Math.exp(-(((s - at) / (long * 1.25)) ** 2)), 1);
+  const wide = (m * MID.width + l * LOW.width) * 0.5 * mix(1.08, 1, Math.abs(bendAt(s))) * (1 + 0.12 * noise(s * 0.008, 7.5, 701));
+  return r * ravine + wide * isle;
+});
+/** 川幅の半分 */
+export const halfAt = (s: number): number => read(halves, s);
+
+// ---- 水面 ----
+
+/** 滝の水が、落ちながら前へ進む長さ。これより急だと、底の斜面より水面が下になる */
+const lengthOf = (drop: number, run: number): number => run || drop / 2.25;
+const fallen = (t: number): number => mix(clamp01(t), smooth(0, 1, t), 0.4);
+const total = STEPS.reduce((sum, p) => sum + p.drop, 0) + TURNS.filter((t) => t.at < MOUTH).reduce((sum, t) => sum + t.drop, 0);
+const levels = table((s) => {
+  let level = waterLevel + total;
+  for (const { at, drop, run } of STEPS) level -= drop * (run ? smooth(0, 1, (s - at) / run) : fallen((s - at) / lengthOf(drop, run)));
+  for (const { at, drop } of TURNS) level -= drop * smooth(at - 25, at + 60, s);
+  return level;
+});
+export const levelAt = (s: number, n = 0): number => read(levels, slanted(s, n));
+
+/** 滝の中にいる割合（0〜1）と、早瀬の中にいる割合 */
+const share = (falls: boolean) => table((s) => STEPS.reduce((most, { at, drop, run }) => {
+  if ((run === 0) !== falls) return most;
+  const end = at + lengthOf(drop, run);
+  const ease = falls ? 1.5 : 7;
+  return Math.max(most, smooth(at - ease, at + ease * 0.3, s) * smooth(end + ease, end - ease * 0.3, s));
+}, 0));
+const [fallShare, runShare] = [share(true), share(false)];
+export const fallAt = (s: number, n: number): number => (s < RAVINE_END[1] ? read(fallShare, slanted(s, n)) : 0);
+
+/** 水の白さ（0〜1）。滝と早瀬で泡立ち、落ち込んだ先へしばらく残る */
+export function foamAt(s: number, n: number): number {
+  if (s > RAVINE_END[1]) return 0;
+  const t = slanted(s, n);
+  let foam = 0;
+  for (const { at, drop, run } of STEPS) {
+    const end = at + lengthOf(drop, run);
+    if (t < at - 2 || t > end + 30) continue;
+    const power = Math.min(1, 0.35 + drop / (run ? 14 : 9));
+    foam = Math.max(foam, t < end ? (run ? power * 0.75 * smooth(at - 2, at + 5, t) : smooth(at - 1, at + 1, t)) : power * Math.exp((end - t) / (run ? 5 : 3 + drop * 0.6)));
+  }
+  return foam;
+}
+
+/** 跳ばないと越えられない滝の、縁と落ち口の道のり、落差 */
+export const FALLS = STEPS.filter((p) => !p.run).map(({ at, drop }) => ({ from: at, to: at + lengthOf(drop, 0), drop }));
+
+/** 跳ばないと越えられない段に挟まれた、行き来できる範囲 */
+export function poolAround(s: number): readonly [from: number, to: number] {
+  let [from, to] = [0, LENGTH];
+  for (const { at, drop, run } of STEPS) {
+    if (run) continue;
+    if (at + lengthOf(drop, run) / 2 <= s) from = at + lengthOf(drop, run);
+    else return [from, at];
+  }
+  return [from, to];
+}
+
+/** 段のでこぼこをならした水面。岸の高さの基準 */
+const valley = table((s) => {
+  let sum = 0;
+  for (let k = -8; k <= 8; k++) sum += read(levels, s + k * 5);
+  return sum / 17;
+});
+
+// ---- 深さ ----
+
+/** 渓流の、一番深い筋の深さ。滝は落ちた所を掘り、次の段へ向かって浅くなる */
+const ravineDepth = table((s) => {
+  let i = STEPS.length - 1;
+  while (i >= 0 && STEPS[i]!.at > s) i--;
+  const [from, to] = [STEPS[i], STEPS[i + 1]?.at ?? RAVINE_END[1] + 60];
+  const [LIP, RUN] = [3, 4.6];
+  if (!from) return mix(10, LIP, smooth(to - 34, to, s));
+  const { at, drop, run } = from;
+  const end = at + lengthOf(drop, run);
+  if (s < end) return run ? mix(LIP, RUN + 0.8 * Math.sin(s * 0.4), smooth(at, at + 14, s)) : mix(LIP, 2.4, (s - at) / (end - at));
+  const room = to - end;
+  const dug = run ? Math.min(11, 5 + room * 0.12) : Math.min(8 + drop * 1.1, 3 + room * 0.42);
+  const start = run ? RUN : 2.4;
+  const down = smooth(end, end + (dug - start) / (run ? 0.6 : 1.35), s);
+  const up = smooth(end + room * 0.42, to, s);
+  return mix(mix(start, dug, down), LIP, up ** 0.85);
+});
+
+/** 曲がりの頂点ごとの、淵の深さ */
+const poolDepth = table((s) => {
+  let depth = 0;
+  for (let i = 0; i < TURNS.length - 1; i++) {
+    const [a, b] = [TURNS[i]!, TURNS[i + 1]!];
+    const half = (b.at - a.at) / 2;
+    depth += b.pool * smooth(half * 1.12, half * 0.88, Math.abs(s - a.at - half));
+  }
+  return depth;
+});
+
+/** 一番深い筋の深さ */
+function deepest(s: number, bend: number): number {
+  const [r, m, l] = shareAt(s);
+  const pool = read(poolDepth, s);
+  const dug = smooth(0.1, 0.92, Math.abs(bend));
+  return r * read(ravineDepth, s) + m * mix(MID.riffle, pool, dug) + l * mix(LOW.riffle, pool, dug);
+}
+
+/** 水の中の、岸の一番急な傾き */
+const STEEPEST = 2.4;
+
+/** 深さ。水の中だけで使う。左右の岸の作りも、曲がりから決まる */
+function depthOf(s0: number, n: number, half: number): number {
+  const [r] = shareAt(s0);
+  // 瀬は、流れを斜めに横切る。渓流では、段の傾きに沿う
+  const s = Math.min(LENGTH, Math.max(0, r === 1 ? slanted(s0, n) : mix(s0 + 0.5 * n * Math.max(-1, Math.min(1, (headingAt(s0) + facing) / 0.6)), slanted(s0, n), r)));
+  const bend = bendAt(s) * (1 - r);
+  const lopsided = smooth(0.08, 0.85, Math.abs(bend));
+  /** 岸から岸まで -1〜1。正が、えぐれる側 */
+  const m = (n * (bend >= 0 ? 1 : -1)) / half;
+  const deep = 0.6 * lopsided;
+  const lowest = deepest(s, bend);
+  let shape: number;
+  // えぐれる側は切り立つ。ただし、崩れずに立っていられる傾きまで
+  if (m > deep) shape = 1 - ((m - deep) / (1 - deep)) ** Math.max(1.3, Math.min(mix(mix(2.4, 3.4, r), 4, lopsided), (STEEPEST * half * (1 - deep)) / lowest));
+  else {
+    const u = (deep - m) / (1 + deep);
+    shape = mix(1 - u ** mix(2.4, 3.4, r), (1 - u) ** 1.5 * (1 + 1.5 * u), lopsided);
+  }
+  let depth = lowest * shape;
+  depth += fbm(s0 * 0.05, n * 0.06, 3, 702) * (mix(1, 2.6, lopsided) + r * 0.6) * shape * (1 - 0.8 * fallAt(s0, n));
+  for (const [at, side, R] of BOULDERS) {
+    const [ds, dn] = [s0 - at, n - side];
+    if (Math.abs(ds) > R * 6 || Math.abs(dn) > R * 5) continue;
+    const gap = Math.hypot(ds, dn) / R;
+    depth += R * 0.42 * Math.exp(-(((gap - 1.15) / 0.55) ** 2)) * (ds > 0 ? 0.7 : 1);
+    if (ds > 0) depth -= R * 0.3 * Math.exp(-((dn / (R * 0.8)) ** 2) - ((ds - R * 2.6) / (R * 1.3)) ** 2);
+  }
+  for (const [at, side, long, way] of LOGS) {
+    if (Math.abs(s0 - at) > 80) continue;
+    const [es, en] = [Math.cos(way), Math.sin(way)];
+    const u = Math.min(long, Math.max(long * 0.25, (s0 - at) * es + (n - side) * en));
+    depth += 4 * Math.exp(-((Math.hypot(s0 - at - es * u, n - side - en * u) / 6) ** 2));
+  }
+  // 川の両端では、底が上がって行き止まりになる
+  depth = Math.max(0.15, depth * smooth(0, 16, s0) * smooth(LENGTH, LENGTH - 40, s0));
+  for (const [at, side, long, wide] of ISLES) if (Math.abs(s0 - at) < long * 2) depth -= 8.5 * Math.exp(-((((s0 - at) / long) ** 2 + ((n - side) / wide) ** 2) ** 1.6));
+  return depth;
+}
+
+/** 水ぎわから out だけ離れた陸の、水面からの高さ。跳んで乗り上げても、滑り落ちて水に戻れるよう、奥は必ず登りにする */
+function bankOf(s: number, n: number, out: number): number {
+  const [r, m, l] = shareAt(s);
+  const bend = bendAt(s);
+  const rough = fbm(s * 0.03 + 9, n * 0.05, 3, 703);
+  const cliff = Math.min(60, 1.5 + out * 1.5 + rough * Math.min(7, out * 0.6));
+  const cut = 9 * (1 - Math.exp(-out / 3)) + 0.9 * Math.max(0, out - 5 + rough * 4);
+  const levee = 6 * (1 - Math.exp(-out / 4)) + 0.8 * Math.max(0, out - 9 + rough * 6);
+  /** 土手の上。跳んでも届かない高さで、なだらかな平地になる */
+  const plain = 25 + rough * 3 + out * 0.06;
+  const steep = smoothMin(m * cut + l * levee, (m + l) * plain, 5);
+  // 曲がりの内側は、砂州がゆるく続く
+  const wide = 36 + rough * 12;
+  const bar = smoothMin(0.3 + out * 0.075 + 0.9 * Math.max(0, out - wide), plain, 5);
+  const inner = n * bend < 0 ? smooth(0.08, 0.5, Math.abs(bend)) : 0;
+  return r * cliff + (1 - r) * mix(steep / Math.max(1e-3, m + l), bar, inner);
+}
+
+/** 内側の砂州らしさ（0〜1）。水ぎわから out だけ離れた陸で使う */
+export const barAt = (s: number, n: number, out: number): number =>
+  n * bendAt(s) < 0 ? (1 - shareAt(s)[0]) * smooth(0.2, 0.55, Math.abs(bendAt(s))) * smooth(46, 34, out) : 0;
+
+/** 水底と岸の高さ。beyond は、川の端より先へはみ出した長さ */
+export function floorOf(s: number, n: number, beyond = 0): number {
+  const half = halfAt(s);
+  const out = Math.abs(n) - half;
+  const level = levelAt(s, n);
+  const floor = out <= 0 ? level - depthOf(s, n, half) : mix(level, read(valley, s), smooth(2, 16, out)) + bankOf(s, n, out);
+  return beyond > 0 ? Math.max(floor, level + 1 + beyond * 1.6) : floor;
+}
+
+// ---- 流れ ----
+
+/** 断面の平均の深さ */
+const means = table((s) => {
+  const half = halfAt(s);
+  let sum = 0;
+  if ((s / DS) % 4 !== 0) return 0;
+  for (let k = 0; k < 24; k++) sum += Math.max(0, depthOf(s, ((k + 0.5) / 12 - 1) * half, half));
+  return Math.max(0.5, sum / 24);
+});
+for (let i = 0; i < COUNT; i++) {
+  const k = i - (i % 4);
+  if (i !== k) means[i] = mix(means[k]!, means[Math.min(COUNT - 1, k + 4)]!, (i - k) / 4);
+}
+export const meanDepthAt = (s: number): number => read(means, s);
+
+/** 水面の、平均の速さ。渓流の淵は、滝や早瀬のほかは緩い */
+const speeds = table((s) => {
+  const [r, m, l] = shareAt(s);
+  const area = 2 * halfAt(s) * read(means, s);
+  const calm = r * Math.min(4.2, 420 / area) + (m * MID.water + l * LOW.water) / area;
+  const fast = Math.max(read(runShare, s) * runFlow, read(fallShare, s) * fallFlow);
+  return Math.max(stillest, mix(calm, Math.max(calm, fast), Math.min(1, fast / runFlow))) * smooth(4, 40, s) * smooth(LENGTH - 6, LENGTH - 60, s);
+});
+/** その場所の深さでの、水面の流れの速さ */
+export function speedAt(s: number, n: number, depth: number): number {
+  if (depth <= 0) return 0;
+  const fall = fallAt(s, n);
+  const v = read(speeds, slanted(s, n));
+  return v * Math.min(1.5, (depth / meanDepthAt(s)) ** 0.67) * mix(1, 1 / Math.min(1.5, (depth / meanDepthAt(s)) ** 0.67), fall);
+}

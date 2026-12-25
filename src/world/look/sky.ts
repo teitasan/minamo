@@ -50,6 +50,7 @@ export function createDome(uniforms: Record<string, THREE.IUniform>): THREE.Mesh
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 fogColor;
+      uniform float fogFar;
       uniform float uAbove;
       uniform float uTime;
       varying vec3 vRay;
@@ -60,7 +61,7 @@ export function createDome(uniforms: Record<string, THREE.IUniform>): THREE.Mesh
         if (uAbove > 0.5) {
           gl_FragColor = vec4(skyAt(ray, uTime), 1.0);
           #include <colorspace_fragment>
-        } else gl_FragColor = vec4(waterTint(fogColor, ray, cameraPosition.y), 1.0);
+        } else gl_FragColor = vec4(waterTint(fogColor, ray, fogFar - cameraPosition.y), 1.0);
       }`,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 24), material);

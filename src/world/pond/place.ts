@@ -1,5 +1,6 @@
 import { CONFIG } from '../../config';
 import type { Limb, Rock, WeedPatch } from '../layout';
+import { bow as limb } from '../limb';
 import { shoreAt } from './shape';
 
 const { waterLevel } = CONFIG.world;
@@ -56,16 +57,6 @@ export function pondRocks(floor: Floor, between: Between): Rock[] {
   // 南の棚の先
   for (const [x, z, r] of [[-14, 37.5, 1.7], [-24, 41, 1.3], [-1.5, 39.5, 1.2], [33, 32.5, 1.6]] as const) put(x, z, r, { sunk: 0.42 });
   return rocks;
-}
-
-/** 幹や枝。先へ向かって細くなり、少し曲がる */
-function limb(from: Point, to: Point, [thick, thin]: readonly [number, number], bow: Point, count: number, kind: Limb['kind']): Limb {
-  const points = Array.from({ length: count + 1 }, (_, i): Point => {
-    const t = i / count;
-    const lift = 4 * t * (1 - t);
-    return [0, 1, 2].map((k) => from[k]! + (to[k]! - from[k]!) * t + bow[k]! * lift) as unknown as Point;
-  });
-  return { points, radii: points.map((_, i) => thick + (thin - thick) * (i / count) ** 0.8), kind };
 }
 
 /** 池の倒木と流木 */

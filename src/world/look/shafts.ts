@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from '../../config';
 import { num } from '../../creatures/fish/glsl';
 import { WAVE_TILE } from '../caustics';
+import { LEVELS, WATER_AT } from './level';
 
-const { waterLevel } = CONFIG.world;
 const COUNT = 170;
 /** 光の筋を並べる範囲。カメラのまわりで繰り返す */
 const BOX = 64;
@@ -28,13 +27,14 @@ export function createShafts(light: ShaftLight): THREE.Mesh {
   const seeds = Float32Array.from({ length: COUNT * 4 }, (_, i) => (Math.sin(i * 127.1 + 3.7) * 43758.5453) % 1).map(Math.abs);
   geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uToward: light.toward, uColor: light.color, uTime: light.time, uWeb: light.web, uCanopy: light.canopy },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uToward: light.toward, uColor: light.color, uTime: light.time, uWeb: light.web, uCanopy: light.canopy, uLevels: LEVELS },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: true,
     vertexShader: /* glsl */ `
       uniform vec3 uToward;
       uniform float uTime;
       uniform sampler2D uWeb;
       uniform sampler2D uCanopy;
+      ${WATER_AT}
       attribute vec4 aSeed;
       varying vec3 vEdge; // 幅の中の位置、下りた割合、明るさ
       varying float vFar;
@@ -44,7 +44,7 @@ export function createShafts(light: ShaftLight): THREE.Mesh {
         root = root + ${BOX}.0 * floor((cameraPosition.xz - root) / ${BOX}.0 + 0.5);
         root += vec2(sin(uTime * 0.11 + aSeed.z * 6.3), cos(uTime * 0.09 + aSeed.w * 6.3)) * 1.6;
         float reach = mix(16.0, 32.0, aSeed.w);
-        vec3 top = vec3(root.x, ${num(waterLevel - 0.05)}, root.y);
+        vec3 top = vec3(root.x, waterAt(root) - 0.05, root.y);
         vec3 at = top - uToward * reach * position.y;
         vec3 aside = normalize(cross(uToward, at - cameraPosition));
         float wide = mix(0.3, 2.6, aSeed.z * aSeed.z) * mix(0.8, 1.8, position.y);
@@ -61,20 +61,20 @@ export function createShafts(light: ShaftLight): THREE.Mesh {
         float rim = smoothstep(${num(BOX / 2)}, ${num(BOX / 2 - 9)}, max(abs(root.x - cameraPosition.x), abs(root.y - cameraPosition.z)));
         // 筋の全体に効く明るさ。ほぼ 0 なら、見えない帯を塗らずに済むよう、点につぶす
         float bright = slow * smoothstep(0.55, 1.35, pulse) * open * rim;
-        vEdge = vec3(position.x, position.y, bright * smoothstep(0.9, 0.6, along) * smoothstep(1.5, 7.0, d) * smoothstep(${num(waterLevel)}, ${num(waterLevel - 1)}, cameraPosition.y));
+        vEdge = vec3(position.x, position.y, bright * smoothstep(0.9, 0.6, along) * smoothstep(1.5, 7.0, d) * smoothstep(0.0, 1.0, waterAt(cameraPosition.xz) - cameraPosition.y));
         vFar = far;
         gl_Position = bright < 0.01 ? vec4(0.0, 0.0, 0.0, 1.0) : projectionMatrix * viewMatrix * vec4(at, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
       uniform vec3 fogColor;
-      uniform float fogDensity;
+      uniform float fogNear;
       varying vec3 vEdge;
       varying float vFar;
       void main() {
         float across = exp(-vEdge.x * vEdge.x * 4.5) - 0.011;
         float down = pow(1.0 - vEdge.y, 1.5) * smoothstep(0.0, 0.14, vEdge.y);
-        float thin = exp(-pow(fogDensity * vFar * 0.9, 1.3));
+        float thin = exp(-pow(fogNear * vFar * 0.9, 1.3));
         gl_FragColor = vec4(uColor * (fogColor + 0.12) * across * down * vEdge.z * thin * 0.3, 1.0);
       }`,
   });

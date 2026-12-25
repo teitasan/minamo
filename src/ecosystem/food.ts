@@ -20,8 +20,9 @@ export class Pasture {
 
   private cellOf(x: number, z: number): number {
     const { area, columns, rows } = this;
-    const column = Math.min(columns - 1, Math.max(0, Math.floor((x - area.x + area.width / 2) / P.cell)));
-    const row = Math.min(rows - 1, Math.max(0, Math.floor((z - area.z + area.depth / 2) / P.cell)));
+    const [u, v] = area.share(x, z);
+    const column = Math.min(columns - 1, Math.max(0, Math.floor(((u + 0.5) * area.width) / P.cell)));
+    const row = Math.min(rows - 1, Math.max(0, Math.floor(((v + 0.5) * area.depth) / P.cell)));
     return row * columns + column;
   }
 

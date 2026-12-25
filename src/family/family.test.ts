@@ -41,7 +41,7 @@ test('大人になると、違う力を持つ相手がよその水域に現れ�
     for (const m of game.mates) {
       const { x, z } = m.position;
       expect(Math.hypot(x - game.player.pose.position.x, z - game.player.pose.position.z)).toBeGreaterThan(F.mateDistance - 1);
-      expect(areaAt(x).id).toBe('midstream');
+      expect(areaAt(x, z).zone).toBe('midstream');
     }
     let deepest = Infinity;
     const travelled = game.mates.map((m) => ({ m, from: m.position.clone(), far: 0 }));
@@ -57,7 +57,7 @@ test('大人になると、違う力を持つ相手がよその水域に現れ�
     expect(deepest).toBeGreaterThan(0);
     for (const t of travelled) expect(t.far).toBeGreaterThan(8);
   }
-}, 20000);
+});
 
 test('腹が満ちた大人が寄り添い続けると、相手の力を受け継いだ次の世代に替わる', () => {
   const { game, run } = setup();
@@ -82,9 +82,10 @@ test('子は、親たちが出会った水域で生まれ、その水域の生�
   const { x, y, z } = mate.position;
   game.player.place(x, y, z);
   run(F.courtTime * 1.5);
-  expect(game.next!.home).toBe('midstream');
+  expect(game.next!.home).toBe(areaAt(x, z).id);
+  expect(areaAt(x, z).zone).toBe('midstream');
   const child = setup({ obstacles: world, lineage: game.next! }).game;
-  expect(child.area.id).toBe('midstream');
+  expect(child.area.id).toBe(game.next!.home);
   expect(child.guarded).toBe(true);
   child.populate();
   expect(child.ecosystem.creatures.some((c) => c.species.id === 'sweetfish')).toBe(true);

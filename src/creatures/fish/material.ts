@@ -3,6 +3,7 @@ import type { Shape } from './form';
 import { num } from './glsl';
 import { gapeMove, headMove } from './jaw';
 import { FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, shadeFor, SHINE_THROUGH, skinNormal, spine, type WaterLight } from './light';
+import { LEVELS } from '../../world/look/level';
 import { PART } from './mold';
 
 /** 肌の絵。体の片側を開いた形で、左右でも、すべての個体でも使い回す */
@@ -128,7 +129,7 @@ export function createSkinMaterial(key: string, skin: FishSkin, finish: Finish, 
   });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
-      uPlain: { value: skin.plain }, uDress: { value: skin.dress }, uRelief: { value: skin.relief }, uTime: light.time, uGlow: light.glow, uWeb: light.web,
+      uPlain: { value: skin.plain }, uDress: { value: skin.dress }, uRelief: { value: skin.relief }, uTime: light.time, uGlow: light.glow, uWeb: light.web, uLevels: LEVELS,
     });
     shader.vertexShader = `${head}\n${patch(shader.vertexShader, [
       ['#include <beginnormal_vertex>', BODY_MOVE],
@@ -185,7 +186,7 @@ export function createFinMaterial(key: string, skin: FishSkin, finish: Finish, b
   const head = `${moves(build, shape)}\nvarying vec4 vFin;`;
   const material = new THREE.MeshStandardMaterial({ envMap: surroundings, roughness: 0.42, alphaToCoverage: true, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uPlain: { value: skin.plain }, uDress: { value: skin.dress }, uTime: light.time, uGlow: light.glow, uWeb: light.web });
+    Object.assign(shader.uniforms, { uPlain: { value: skin.plain }, uDress: { value: skin.dress }, uTime: light.time, uGlow: light.glow, uWeb: light.web, uLevels: LEVELS });
     shader.vertexShader = `${head}\n${patch(shader.vertexShader, [
       ['#include <beginnormal_vertex>', FIN_MOVE],
       ['#include <begin_vertex>', PLACE],

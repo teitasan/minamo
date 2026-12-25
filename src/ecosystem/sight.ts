@@ -3,6 +3,8 @@ import { CONFIG } from '../config';
 
 /** 体長に対する、体のどこも出ない球の半径。脚やひげ、しなった体の分を見込む */
 const GIRTH = 1.5;
+/** 一番深い淵の底の高さ。影は、ここまで伸びるとみなす */
+const LOWEST = -18;
 
 /** いまの画面に、何が映るか */
 export interface Sight {
@@ -19,7 +21,7 @@ export function createSight(camera: Camera, sunward: Vector3): Sight {
   const [frustum, toScreen, foot] = [new Frustum(), new Matrix4(), new Vector3()];
   /** 体か、体から水底へ伸びる影が、画面に入るか。入らなければ、描かなくても見た目は変わらない */
   const onScreen = (at: Vector3, radius: number): boolean => {
-    foot.copy(at).addScaledVector(sunward, -Math.max(0, at.y) / sunward.y);
+    foot.copy(at).addScaledVector(sunward, -Math.max(0, at.y - LOWEST) / sunward.y);
     return frustum.planes.every((plane) => Math.max(plane.distanceToPoint(at), plane.distanceToPoint(foot)) > -radius);
   };
   return {

@@ -1,29 +1,33 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
-import { CONFIG } from '../config';
 import { Swimmer } from '../player/swimmer';
 import { createCurrent } from '../world/current';
 import { createLayout, createWorldLayout, seeded } from '../world/layout';
 import { createObstacles, type Obstacles } from '../world/obstacles';
-import { channelCenter, floorHeight, riverCenter } from '../world/terrain';
+import { floorOf, levelAt, pointAt } from '../world/river/course';
+import { channelCenter, floorHeight, waterAt } from '../world/terrain';
 import { FollowCamera } from './followCamera';
 
 const DT = 1 / 60;
-const { waterLevel } = CONFIG.world;
 
 interface Place {
   readonly name: string;
   readonly obstacles: Obstacles;
+  /** 背びれが出るほどの浅瀬では、カメラが魚に寄る。それが許される割合 */
+  readonly close: number;
   /** 泳ぎ始める場所。何回目かで変える */
   start(run: number): readonly [x: number, y: number, z: number];
 }
 
-const pond: Place = { name: '池', obstacles: createObstacles(createLayout(7)), start: () => [0, 18, 0] };
-/** 狭い水路と、浅い瀬から始める */
+const pond: Place = { name: '池', obstacles: createObstacles(createLayout(7)), close: 0.02, start: () => [0, 18, 0] };
+/** 川の線の上の、水面と水底の真ん中 */
+const midwater = (s: number): readonly [number, number, number] => [pointAt(s)[0], (levelAt(s) + floorOf(s, 0)) / 2, pointAt(s)[1]];
+/** 狭い水路と、中流の瀬、渓流の淵から始める */
 export const river: Place = {
   name: '水路と川',
   obstacles: createObstacles(createWorldLayout()),
-  start: (run) => (run % 2 ? [75, 24, channelCenter(75)] : [riverCenter(53), 26, 53]),
+  close: 0.04,
+  start: (run) => ([[75, 24, channelCenter(75)], midwater(1390), midwater(105), midwater(500)] as const)[run % 4]!,
 };
 
 /** 無作為に見回しながら、ダッシュや急停止も混ぜて泳ぎ続ける */
@@ -68,10 +72,10 @@ function wander({ obstacles, start }: Place, scale: number, seed: number, second
     result.bodyDepth = Math.min(result.bodyDepth, obstacles.distance(p.x, p.y, p.z));
     result.cameraGap = Math.min(result.cameraGap, obstacles.solidDistance(c.x, c.y, c.z));
     result.cameraFloor = Math.min(result.cameraFloor, c.y - floorHeight(c.x, c.z));
-    result.surfaceGap = Math.min(result.surfaceGap, Math.abs(c.y - waterLevel));
+    result.surfaceGap = Math.min(result.surfaceGap, Math.abs(c.y - waterAt(c.x, c.z)));
     if (swimmer.airborne && !wasAirborne) result.jumps++;
     wasAirborne = swimmer.airborne;
-    if (swimmer.depth > 2 * scale) result.underwaterCeiling = Math.max(result.underwaterCeiling, c.y);
+    if (swimmer.depth > 2 * scale) result.underwaterCeiling = Math.max(result.underwaterCeiling, c.y - waterAt(c.x, c.z));
     if (follow.clearance < 0.5) result.close++;
     else {
       view.copy(p).project(camera);
@@ -100,7 +104,7 @@ export function describeRoam(size: number, place = pond): void {
 
     test('潜っている間は水面を越えず、またぐときも水面すれすれに留まらない', () => {
       for (const r of runs) {
-        expect(r.underwaterCeiling).toBeLessThan(waterLevel);
+        expect(r.underwaterCeiling).toBeLessThan(0);
         expect(r.surfaceGap).toBeGreaterThan(0.19);
       }
       expect(total('jumps')).toBeGreaterThan(0);
@@ -108,7 +112,7 @@ export function describeRoam(size: number, place = pond): void {
 
     test('魚が画面から外れず、カメラが乱れない', () => {
       expect(total('offScreen') / total('frames')).toBeLessThan(0.002);
-      expect(total('close') / total('frames')).toBeLessThan(0.02);
+      expect(total('close') / total('frames')).toBeLessThan(place.close);
       expect(total('pops') / total('frames')).toBeLessThan(0.002);
     });
   });

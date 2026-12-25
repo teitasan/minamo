@@ -2,11 +2,10 @@ import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
 import type { Obstacles } from '../world/obstacles';
-import { floorHeight } from '../world/terrain';
+import { floorHeight, waterAt } from '../world/terrain';
 
 const { damp, clamp } = MathUtils;
 const C = CONFIG.camera;
-const { waterLevel } = CONFIG.world;
 
 export interface CameraTarget {
   readonly position: Vector3;
@@ -46,7 +45,8 @@ export class FollowCamera {
   private lift = 0;
   /** 斜面を避けて上へ回っている角度 */
   private climb = 0;
-  private ceiling = waterLevel - C.surfaceGap;
+  /** 上がれる高さ。その場所の水面から測る */
+  private ceiling: number = -C.surfaceGap;
 
   constructor(
     readonly camera: PerspectiveCamera,
@@ -82,7 +82,7 @@ export class FollowCamera {
     this.arm = C.distance * this.scale;
     this.lift = 0;
     this.climb = 0;
-    this.ceiling = waterLevel - C.surfaceGap;
+    this.ceiling = -C.surfaceGap;
     this.update(1 / 60, target);
   }
 
@@ -100,10 +100,10 @@ export class FollowCamera {
     focus.z = damp(focus.z, target.position.z, 14, dt);
 
     // 水面の上限は、跳んだら外し、水に戻ったら滑らかに戻す
-    const limit = waterLevel - C.surfaceGap;
+    const over = camera.position.y - waterAt(camera.position.x, camera.position.z);
     this.ceiling = target.airborne
-      ? damp(this.ceiling, waterLevel + distance * 2, 5, dt)
-      : damp(Math.min(this.ceiling, Math.max(limit, camera.position.y)), limit, 9, dt);
+      ? damp(this.ceiling, distance * 2, 5, dt)
+      : damp(Math.min(this.ceiling, Math.max(-C.surfaceGap, over)), -C.surfaceGap, 9, dt);
 
     pivot.copy(focus);
     pivot.y += C.height * this.scale;
@@ -131,9 +131,12 @@ export class FollowCamera {
     let reach = full > 0 ? this.arm / full : 0;
     camera.position.lerpVectors(target.position, goal, reach);
     for (let i = 0; i < 20 && !this.clearOf(camera.position, 0.6); i++) camera.position.lerpVectors(target.position, goal, (reach *= 0.9));
-    const above = camera.position.y - waterLevel;
+    const surface = waterAt(camera.position.x, camera.position.z);
+    const above = camera.position.y - surface;
     if (Math.abs(above) < C.surfaceSkip) {
-      camera.position.y = waterLevel + (above > 0 ? C.surfaceSkip : -C.surfaceSkip);
+      // 波打ち際のように、水面の下に収まる深さがなければ、水の上から見る
+      const shallow = surface - floorHeight(camera.position.x, camera.position.z) < C.surfaceSkip * 2;
+      camera.position.y = surface + (above > 0 || shallow ? C.surfaceSkip : -C.surfaceSkip);
       // 水面から突き出た倒木や岩に、ずらした先でめり込まないようにする
       const { x, y, z } = camera.position;
       const gap = this.obstacles.solidDistance(x, y, z) - C.radius;
@@ -186,7 +189,10 @@ export class FollowCamera {
   /** elevation だけ見下ろす位置を goal に入れ、地面に遮られずに置けるかを返す */
   private reachGoal(distance: number, elevation: number): boolean {
     const { pivot, goal } = this;
-    const y = Math.min(this.ceiling, pivot.y + Math.sin(elevation) * distance);
+    const rise = Math.sin(elevation) * distance;
+    const far = Math.sqrt(distance * distance - Math.min(rise * rise, distance * distance));
+    const surface = waterAt(pivot.x - Math.sin(this.yaw) * far, pivot.z - Math.cos(this.yaw) * far);
+    const y = Math.min(surface + this.ceiling, pivot.y + rise);
     const drop = clamp(y - pivot.y, -distance, distance);
     const back = Math.sqrt(distance * distance - drop * drop);
     goal.set(pivot.x - Math.sin(this.yaw) * back, y, pivot.z - Math.cos(this.yaw) * back);

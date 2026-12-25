@@ -107,4 +107,4 @@ test('狩りをする魚は、腹が減ると獲物の多い所へ向かい、�
   expect(full.speed).toBeLessThan(peckish.speed * 0.75);
   // 獲物の側へ移っていた割合
   expect(peckish.near).toBeGreaterThan(full.near + 0.4);
-}, 30_000);
+});

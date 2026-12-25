@@ -4,16 +4,36 @@ import { num } from '../../creatures/fish/glsl';
 import { INLET, SPRINGS } from '../pond/shape';
 import { floorHeight } from '../terrain';
 import { seeded } from '../layout';
+import { FALLS, halfAt, levelAt, pointAt, slanted } from '../river/course';
+import { wayOf } from '../river/map';
+import { STEPS } from '../river/plan';
+import type { Bed } from './reach';
 
 const { waterLevel } = CONFIG.world;
 /** 湧き水1か所の砂粒と、流れ込みの泡の数 */
 const GRAINS = 1500;
 const BUBBLES = 620;
 
-/** 湧き水が吹き上げる砂と、流れ込みが水に巻き込む泡。どちらも、決まった道すじを時計だけで動かす */
-export function createPlumes(time: { value: number }, glow: { value: number }): THREE.Points {
+/** 滝つぼと早瀬の泡の、幅1あたりの数 */
+const FALL_BUBBLES = 42;
+const RUN_BUBBLES = 14;
+/** 滝つぼに白く立ちこめる、泡の雲の数（幅1あたり） */
+const FALL_MIST = 8;
+/** これより遠い粒は、薄れて見えない */
+const SIGHT = 48;
+
+/** 段は川を斜めに横切る。段に沿って測った道のりが t になる、線の上の道のり */
+function straight(t: number, n: number): number {
+  let s = t;
+  for (let k = 0; k < 4; k++) s += t - slanted(s, n);
+  return s;
+}
+
+/** 湧き水が吹き上げる砂と、流れ込みや滝が水に巻き込む泡。どれも、決まった道すじを時計だけで動かす */
+export function createPlumes(time: { value: number }, glow: { value: number }): Bed {
   const random = seeded(91);
-  const [from, seed]: [number[], number[]] = [[], []];
+  const material = createGrains(time, glow);
+  const [from, seed, way]: [number[], number[], number[]] = [[], [], []];
   for (const [x, z, r] of SPRINGS) {
     for (let i = 0; i < GRAINS * (r / 3); i++) {
       const angle = random() * Math.PI * 2;
@@ -22,6 +42,7 @@ export function createPlumes(time: { value: number }, glow: { value: number }): 
       from.push(px, floorHeight(px, pz), pz, 0);
       // 真ん中ほど高く吹き上がる
       seed.push(random(), random(), angle, (1 - out / (r * 0.6)) * r);
+      way.push(0, 0, 0);
     }
   }
   for (let i = 0; i < BUBBLES; i++) {
@@ -29,20 +50,67 @@ export function createPlumes(time: { value: number }, glow: { value: number }): 
     const along = 1 + random() * 3.5;
     from.push(INLET.x + INLET.dx * along - INLET.dz * across, waterLevel - 0.1, INLET.z + INLET.dz * along + INLET.dx * across, 1);
     seed.push(random(), random(), random() * Math.PI * 2, random());
+    way.push(INLET.dx, INLET.dz, 4.2);
   }
+  const clouds = [grains(from, seed, way, material)];
+
+  // 滝は、落ち口の幅いっぱいに、高いほど深くまで泡を引き込む
+  const white = (line: number, drop: number, density: number, long: number, mist: number) => {
+    const [from, seed, way]: [number[], number[], number[]] = [[], [], []];
+    const half = halfAt(line);
+    for (let i = 0; i < half * 2 * density; i++) {
+      const n = (random() * 2 - 1) * half * 0.92;
+      const s = straight(line - 0.8 + random() * long, n);
+      const [x, z] = pointAt(s, n);
+      from.push(x, levelAt(s, n) - 0.1, z, 1);
+      seed.push(random(), random(), random() * Math.PI * 2, random());
+      way.push(...wayOf(s), 2 + drop * 0.75);
+    }
+    // 細かな泡が集まって白く煙る所は、大きくやわらかな粒で表す
+    for (let i = 0; i < half * 2 * mist; i++) {
+      const n = (random() * 2 - 1) * half * 0.85;
+      const s = straight(line + random() * long, n);
+      const [x, z] = pointAt(s, n);
+      from.push(x, levelAt(s, n) - 0.8, z, 2);
+      seed.push(random(), random(), random() * Math.PI * 2, random());
+      way.push(...wayOf(line), 1.5 + drop * 0.7);
+    }
+    clouds.push(grains(from, seed, way, material));
+  };
+  for (const { to, drop } of FALLS) white(to, drop, FALL_BUBBLES, 3.5, FALL_MIST);
+  for (const { at, drop, run } of STEPS) if (run) for (let s = at + 4; s < at + run; s += 7) white(s, drop * 0.3, RUN_BUBBLES, 6, 0.8);
+  return {
+    meshes: clouds as unknown as readonly THREE.Mesh[],
+    hide(at, above) {
+      for (const c of clouds) c.visible = !above && c.geometry.boundingSphere!.distanceToPoint(at) < SIGHT;
+    },
+  };
+}
+
+function grains(from: number[], seed: number[], way: number[], material: THREE.Material): THREE.Points {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(from.filter((_, i) => i % 4 !== 3), 3));
   geometry.setAttribute('aKind', new THREE.Float32BufferAttribute(from.filter((_, i) => i % 4 === 3), 1));
   geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 4));
-  const uPixels = { value: 1 };
-  const material = new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: time, uGlow: glow, uPixels },
+  geometry.setAttribute('aWay', new THREE.Float32BufferAttribute(way, 3));
+  geometry.computeBoundingSphere();
+  // 沈んだり流されたりする分
+  geometry.boundingSphere!.radius += 12;
+  const points = new THREE.Points(geometry, material);
+  points.onBeforeRender = (renderer) => void ((material as THREE.ShaderMaterial).uniforms.uPixels!.value = renderer.domElement.height * 1.1);
+  return points;
+}
+
+function createGrains(time: { value: number }, glow: { value: number }): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: time, uGlow: glow, uPixels: { value: 1 } },
     transparent: true, depthWrite: false, fog: true,
     vertexShader: /* glsl */ `
       uniform float uTime;
       uniform float uPixels;
       attribute float aKind;
       attribute vec4 aSeed;
+      attribute vec3 aWay; // 流される向きと、引き込まれる深さ
       varying float vKind;
       varying float vAlpha;
       varying float vTint;
@@ -59,18 +127,26 @@ export function createPlumes(time: { value: number }, glow: { value: number }): 
           at.xz += vec2(cos(aSeed.z), sin(aSeed.z)) * t * t * (0.6 + aSeed.y * 1.3) + vec2(sin(uTime * 2.1 + aSeed.x * 40.0), cos(uTime * 1.8 + aSeed.y * 40.0)) * 0.06;
           size = mix(0.022, 0.06, aSeed.y * aSeed.y);
           vAlpha = smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.75, t);
+        } else if (aKind > 1.5) {
+          // 白い雲。引き込まれながら広がり、薄れる
+          at.y -= aWay.z * sin(3.14159 * pow(t, 0.7)) * (0.35 + 0.65 * aSeed.w);
+          at.xz += aWay.xy * t * mix(3.0, 9.0, aSeed.y) + vec2(sin(uTime * 1.1 + aSeed.z), cos(uTime * 0.9 + aSeed.z)) * 0.4;
+          size = mix(1.2, 3.4, aSeed.x) * mix(0.6, 1.5, t);
+          vAlpha = smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.3, t) * 0.34;
         } else {
           // 落ち込みで深く引き込まれ、流れに運ばれながら浮いて消える
-          float sink = mix(0.8, 4.2, aSeed.w * aSeed.w);
+          float sink = mix(0.8, aWay.z, aSeed.w * aSeed.w);
           at.y -= sink * sin(3.14159 * pow(t, 0.55)) ;
-          at.xz += vec2(${num(INLET.dx)}, ${num(INLET.dz)}) * t * mix(5.0, 11.0, aSeed.y) + vec2(sin(uTime * 3.0 + aSeed.z), cos(uTime * 2.6 + aSeed.z)) * 0.14;
+          at.xz += aWay.xy * t * mix(5.0, 11.0, aSeed.y) + vec2(sin(uTime * 3.0 + aSeed.z), cos(uTime * 2.6 + aSeed.z)) * 0.14;
           size = mix(0.025, 0.15, aSeed.x * aSeed.x * aSeed.x);
           vAlpha = smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.85, t) * 0.8;
         }
         vKind = aKind; vTint = aSeed.x;
         vec4 mvPosition = viewMatrix * vec4(at, 1.0);
-        vAlpha *= smoothstep(48.0, 30.0, length(mvPosition.xyz));
-        gl_PointSize = clamp(uPixels * size / max(-mvPosition.z, 0.1), 1.0, 40.0);
+        vAlpha *= smoothstep(${num(SIGHT)}, 30.0, length(mvPosition.xyz));
+        // 目の前に来た雲は、画面を白く覆う前に薄める
+        if (aKind > 1.5) vAlpha *= smoothstep(1.5, 6.0, -mvPosition.z);
+        gl_PointSize = clamp(uPixels * size / max(-mvPosition.z, 0.1), 1.0, aKind > 1.5 ? 420.0 : 40.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
@@ -90,6 +166,9 @@ export function createPlumes(time: { value: number }, glow: { value: number }): 
         if (vKind < 0.5) {
           color = mix(vec3(0.34, 0.30, 0.21), vec3(0.72, 0.66, 0.50), vTint) * (0.8 - p.y * 0.3);
           alpha *= smoothstep(1.0, 0.5, r);
+        } else if (vKind > 1.5) {
+          color = vec3(0.72, 0.88, 0.88);
+          alpha *= (1.0 - r) * (1.0 - r);
         } else {
           // 泡の縁は空を映して明るく、上に照り返しが乗る
           float rim = r * r;
@@ -101,8 +180,4 @@ export function createPlumes(time: { value: number }, glow: { value: number }): 
         #include <fog_fragment>
       }`,
   });
-  const points = new THREE.Points(geometry, material);
-  points.frustumCulled = false;
-  points.onBeforeRender = (renderer) => void (uPixels.value = renderer.domElement.height * 1.1);
-  return points;
 }

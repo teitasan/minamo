@@ -14,6 +14,7 @@ export const voyage = await loading.open({
   tips: gatherTips(load(RECORDS_KEY)),
   legs: {
     code: { label: '水を張っている', weight: 1 },
+    river: { label: '川を流している', weight: 4, steps: CONFIG.loading.river + 4 },
     body: { label: '主人公を起こしている', weight: 1 },
     shapes: { label: '生き物の形をつくっている', weight: 4, steps: SPECIES.length },
     creatures: { label: '生き物が集まってくる', weight: 18, steps: SPECIES.length, counted: true, halting: true },

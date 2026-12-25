@@ -21,7 +21,8 @@ const FADE_TIME = 3;
 
 /** 同時に描く最大の数。産んで増える分と、死骸、ルアーの分を見込む */
 function capacityOf(species: Species): number {
-  const most = AREAS.map((area) => stockOf(area, species)).reduce((n, s) => n + Math.max(s.population, s.crowd), 0);
+  // 一度に動くのは、隣り合う三つの水域まで
+  const most = AREAS.map((area) => stockOf(area, species)).map((s) => Math.max(s.population, s.crowd)).sort((a, b) => b - a).slice(0, 3).reduce((n, m) => n + m, 0);
   return Math.ceil(most * 1.5) + 8;
 }
 

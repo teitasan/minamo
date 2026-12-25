@@ -2,12 +2,16 @@ import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
 import { Swimmer } from '../player/swimmer';
-import { AREAS, MIDSTREAM, POND } from './areas';
+import { areaAt, AREAS, DOWNSTREAM, MIDSTREAM, POND, RAVINE } from './areas';
 import { createCover } from './cover';
 import { createCurrent } from './current';
 import { createWorldLayout } from './layout';
 import { createObstacles } from './obstacles';
-import { channelCenter, floorHeight, riffle, riverCenter } from './terrain';
+import { fallAt, FALLS, halfAt, headingAt, levelAt, pointAt } from './river/course';
+import { spotOf, wayOf } from './river/map';
+import { oxbowSpot } from './river/oxbow';
+import { LENGTH, MOUTH, OXBOW, STEPS } from './river/plan';
+import { channelCenter, floorHeight, nearPond, waterAt } from './terrain';
 
 const DT = 1 / 60;
 const { waterLevel } = CONFIG.world;
@@ -16,8 +20,8 @@ const layout = createWorldLayout();
 const obstacles = createObstacles(layout);
 const current = createCurrent(obstacles, createCover(layout));
 const flowAt = (x: number, y: number, z: number) => current(x, y, z, new Vector3());
-/** 一番浅い瀬の z */
-const RIFFLE = CONFIG.river.reach / 2;
+/** 中流の、浅くて速い瀬の道のり */
+const RIFFLE = 1930;
 
 test('池から川まで、大きな魚でも通れる水路でつながっている', () => {
   for (let x = from; x <= to; x += 0.5) {
@@ -27,14 +31,25 @@ test('池から川まで、大きな魚でも通れる水路でつながって�
   }
 });
 
-test('水のある所では、水底に段差がない', () => {
-  for (let z = -156; z < 156; z += 3.1) {
-    for (let x = -58; x < 190; x += 0.5) {
-      const [a, b] = [floorHeight(x, z), floorHeight(x + 0.5, z)];
-      if (Math.min(a, b) < waterLevel) expect(Math.abs(a - b), `x=${x} z=${z}`).toBeLessThan(2);
-    }
-  }
+test('水面は、下流へ行くほど低い。池から来た水路の注ぐ所では、池と同じ高さになる', () => {
+  for (let s = 0; s < LENGTH; s += 1) expect(levelAt(s + 1), `s=${s}`).toBeLessThanOrEqual(levelAt(s) + 1e-4);
+  for (const n of [-40, 0, 30]) expect(waterAt(...pointAt(MOUTH, n))).toBeCloseTo(waterLevel, 3);
 });
+
+test('水のある所では、水底に段差がない。岸は、跳んで乗り上げても水へ滑り落ちる斜面になる', () => {
+  // 曲がりの外側のえぐれた岸は、切り立っている
+  for (let s = 20; s < LENGTH - 45; s += 3.7) {
+    // 水路や三日月湖の口では、岸が途切れる
+    if (Math.abs(s - MOUTH) < 40 || Math.abs(s - OXBOW.mouth) < 40) continue;
+    for (let n = -halfAt(s) - 8; n < halfAt(s) + 8; n += 0.5) {
+      const [a, b] = [pointAt(s, n), pointAt(s, n + 0.5)];
+      const [low, high] = [floorHeight(...a), floorHeight(...b)];
+      if (fallAt(s, n) < 0.01 && Math.max(low - waterAt(...a), high - waterAt(...b)) < 0) expect(Math.abs(low - high), `s=${s} n=${n}`).toBeLessThan(4);
+    }
+    for (const side of [-1, 1]) expect(floorHeight(...pointAt(s, side * (halfAt(s) + 1.5))), `s=${s}`).toBeGreaterThan(waterAt(...pointAt(s, side * (halfAt(s) + 1.5))) - 0.5);
+  }
+  // 川の全体を調べるので、少し時間がかかる
+}, 60_000);
 
 test('生まれた子が泳ぎ始める場所は、岩から離れた水中にある', () => {
   for (const { start, name } of AREAS) expect(obstacles.distance(...start), name).toBeGreaterThan(3);
@@ -53,45 +68,89 @@ test('池の水は、流れ込みから出口へ緩く抜ける。筋から外�
 });
 
 test('川は下流へ流れる。瀬は淵より速く、岸ぎわ、水底、岩のそばは緩い', () => {
-  for (let z = -100; z <= 100; z += 10) expect(flowAt(riverCenter(z), 28, z).z).toBeGreaterThan(0);
-  expect(riffle(RIFFLE)).toBeCloseTo(1);
-  const middle = flowAt(riverCenter(RIFFLE), 28, RIFFLE).length();
-  expect(middle).toBeGreaterThan(flowAt(riverCenter(0), 28, 0).length() * 3);
-  expect(flowAt(riverCenter(RIFFLE) + 15, 28, RIFFLE).length()).toBeLessThan(middle * 0.9);
-  expect(flowAt(riverCenter(RIFFLE), floorHeight(riverCenter(RIFFLE), RIFFLE) + 0.5, RIFFLE).length()).toBeLessThan(middle * 0.5);
-  const rock = createObstacles({ rocks: [{ center: [riverCenter(RIFFLE), 27, RIFFLE], radii: [2, 2, 2], yaw: 0 }], logs: [], weeds: [] });
-  expect(createCurrent(rock, () => false)(riverCenter(RIFFLE), 27, RIFFLE + 2.5, new Vector3()).length()).toBeLessThan(middle * 0.5);
+  const along = (s: number, n = 0, deep = 2) => {
+    const [x, z] = pointAt(s, n);
+    const [wx, wz] = wayOf(s);
+    const flow = flowAt(x, waterAt(x, z) - deep, z);
+    return flow.x * wx + flow.z * wz;
+  };
+  for (let s = 760; s < LENGTH - 60; s += 40) if (Math.abs(s - 1405) > 80) expect(along(s), `s=${s}`).toBeGreaterThan(0.1);
+  const middle = along(RIFFLE);
+  expect(middle).toBeGreaterThan(along(1600) * 2.5);
+  expect(along(RIFFLE, halfAt(RIFFLE) * 0.93)).toBeLessThan(middle * 0.9);
+  expect(along(RIFFLE, 0, waterAt(...pointAt(RIFFLE)) - floorHeight(...pointAt(RIFFLE)) - 0.5)).toBeLessThan(middle * 0.5);
+  const [x, z] = pointAt(RIFFLE);
+  const [wx, wz] = wayOf(RIFFLE);
+  const y = waterAt(x, z) - 3;
+  const rock = createObstacles({ rocks: [{ center: [x, y, z], radii: [2, 2, 2], yaw: 0 }], logs: [], weeds: [] });
+  expect(createCurrent(rock, () => false)(x + wx * 2.5, y, z + wz * 2.5, new Vector3()).length()).toBeLessThan(middle * 0.5);
 });
 
-/** 瀬の真ん中で、上流へ向かって泳いだときに、1秒の助走の後の1秒で進む距離 */
-function climb(size: number, { dash = false, thrust = true, lift = 6 } = {}): number {
-  const open = createObstacles({ rocks: [], logs: [], weeds: [] });
-  const s = new Swimmer(open);
-  s.current = createCurrent(open, () => false);
+/** 道のり from から to まで、水底の少し上を伝って上流へ泳ぐ。25秒で着かなければ false */
+function climbs(size: number, from: number, to: number, dash: boolean): boolean {
+  const s = new Swimmer(obstacles);
+  s.current = current;
   s.scale = size / 10;
-  const x = riverCenter(RIFFLE);
-  s.place(x, floorHeight(x, RIFFLE) + lift, RIFFLE, Math.PI);
-  const swim = () => {
-    for (let i = 0; i < 60; i++) s.step(DT, { lookYaw: Math.PI, lookPitch: 0, thrust, dash, brake: false, steer: 0 });
-    return s.pose.position.z;
-  };
-  return swim() - swim();
+  const [x, z] = pointAt(from);
+  s.place(x, floorHeight(x, z) + 0.8 * s.scale + 0.3, z, headingAt(from) + Math.PI);
+  for (let i = 0; i < 60 * 25; i++) {
+    const { x, y, z } = s.pose.position;
+    const [at, n] = spotOf(x, z)!;
+    if (at < to) return true;
+    const [ax, az] = pointAt(at - 6, n * 0.7);
+    const low = floorHeight(ax, az) + 0.6 + 0.5 * s.scale;
+    s.step(DT, { lookYaw: Math.atan2(ax - x, az - z), lookPitch: Math.atan2(low - y, 6), thrust: true, dash, brake: false, steer: 0 });
+  }
+  return false;
 }
 
-test('瀬では、何もしないと流される。小さいうちは、ダッシュするか水底を伝わないとさかのぼれない', () => {
-  expect(climb(10, { thrust: false })).toBeLessThan(-6);
-  expect(climb(10)).toBeLessThan(0);
-  expect(climb(10, { dash: true })).toBeGreaterThan(3);
-  expect(climb(10, { lift: 0.6 })).toBeGreaterThan(1.5);
-  expect(climb(40)).toBeGreaterThan(1.5);
+test('早瀬は、小さいうちはダッシュしないとさかのぼれず、大きくなれば泳いで上れる', () => {
+  for (const { at, run } of STEPS) {
+    if (!run) continue;
+    expect(climbs(10, at + run + 6, at - 6, false), `s=${at}`).toBe(false);
+    expect(climbs(10, at + run + 6, at - 6, true), `s=${at}`).toBe(true);
+    expect(climbs(40, at + run + 6, at - 6, false), `s=${at}`).toBe(true);
+  }
+});
+
+/** 滝の下から助走して跳び、上の水面に入れるか。助走の長さと角度を変えて試す */
+function leaps(size: number, { from, to }: (typeof FALLS)[number]): boolean {
+  for (const back of [6, 10, 15, 20]) {
+    for (const pitch of [0.7, 0.9, 1.1, 1.25]) {
+      for (const n of [-0.4, 0, 0.4]) {
+        const s = new Swimmer(obstacles);
+        s.current = current;
+        s.scale = size / 10;
+        const start = to + back * (0.6 + 0.4 * s.scale);
+        const across = n * halfAt(start);
+        const [x, z] = pointAt(start, across);
+        s.place(x, Math.max(floorHeight(x, z) + 0.3 * s.scale + 0.3, waterAt(x, z) - 9), z, headingAt(start) + Math.PI);
+        for (let i = 0; i < 60 * 5; i++) {
+          const { x, z } = s.pose.position;
+          const at = spotOf(x, z)![0];
+          if (at < from - 1.5 && !s.airborne) return true;
+          const [ax, az] = pointAt(at - 6, across);
+          s.step(DT, { lookYaw: Math.atan2(ax - x, az - z), lookPitch: s.airborne ? 0.2 : pitch, thrust: true, dash: true, brake: false, steer: 0 });
+        }
+      }
+    }
+  }
+  return false;
+}
+
+test('低い滝は小さな魚でも跳び越えられ、一番上の高い滝だけは、大人にならないと越えられない', () => {
+  const [key, ...rest] = FALLS;
+  for (const fall of rest) expect(leaps(15, fall), `s=${fall.from}`).toBe(true);
+  expect(leaps(10, key!)).toBe(false);
+  expect(leaps(CONFIG.family.adultSize, key!)).toBe(true);
 });
 
 test('流れの中で跳んでも、運ばれていた勢いは急に消えない', () => {
   const s = new Swimmer(obstacles);
   s.current = current;
-  const x = riverCenter(RIFFLE);
-  s.place(x, waterLevel - 2, RIFFLE);
-  const wish = { lookYaw: Math.PI / 2, lookPitch: 1.2, thrust: true, dash: true, brake: false, steer: 0 };
+  const [x, z] = pointAt(RIFFLE);
+  s.place(x, waterAt(x, z) - 2, z);
+  const wish = { lookYaw: headingAt(RIFFLE) + Math.PI / 2, lookPitch: 1.2, thrust: true, dash: true, brake: false, steer: 0 };
   let before = 0;
   for (let i = 0; i < 240 && !s.airborne; i++) {
     before = s.carried.length();
@@ -104,7 +163,34 @@ test('流れの中で跳んでも、運ばれていた勢いは急に消えな�
 });
 
 test('水路の途中は、池と中流のどちらの生き物にも狙われない', () => {
-  expect(POND.holds(30)).toBe(true);
-  expect(MIDSTREAM.holds(130)).toBe(true);
-  for (const { holds } of AREAS) expect(holds(75)).toBe(false);
+  expect(POND.holds(30, 0)).toBe(true);
+  expect(areaAt(130, 0).zone).toBe('midstream');
+  expect(areaAt(130, 0).holds(130, 0)).toBe(true);
+  for (const { holds } of AREAS) expect(holds(75, channelCenter(75))).toBe(false);
+});
+
+test('川のどこにいても、ちょうどその水域が見つかる。place と share は、互いに逆になる', () => {
+  for (const area of [...RAVINE, ...MIDSTREAM, ...DOWNSTREAM]) {
+    for (const v of [-0.45, -0.2, 0.05, 0.3, 0.45]) {
+      const [x, z] = area.place(-0.2, v);
+      if (nearPond(x, z)) continue;
+      expect(areaAt(x, z), `${area.id} ${v}`).toBe(area);
+      expect(area.gap(x, z)).toBe(0);
+      expect(area.share(x, z)[1]).toBeCloseTo(v, 1);
+    }
+  }
+});
+
+test('三日月湖は、下流側の口だけで川とつながる、流れのない水', () => {
+  const [x, z] = oxbowSpot(0.5, 0.5);
+  expect(waterAt(x, z) - floorHeight(x, z)).toBeGreaterThan(8);
+  expect(flowAt(x, waterAt(x, z) - 2, z).length()).toBe(0);
+  // 川の線から離れた奥でも、水域の生き物は動いている
+  expect(areaAt(x, z).zone).toBe('downstream');
+  expect(areaAt(x, z).gap(x, z)).toBe(0);
+  // 口から奥へ、岸に乗り上げずに泳いで行ける
+  for (let p = 0.12; p < 0.9; p += 0.02) {
+    const at = oxbowSpot(p, 0.5);
+    expect(waterAt(...at) - floorHeight(...at), `p=${p}`).toBeGreaterThan(4);
+  }
 });

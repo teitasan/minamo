@@ -78,7 +78,8 @@ test('小魚の群れは、夜になるとほどけて水面側へ上がる', ()
   const night = observe(NIGHT);
   expect(night.height).toBeGreaterThan(day.height + 2);
   expect(night.near).toBeLessThan(day.near * 0.75);
-}, 30_000);
+  // 速さは見ていない。ほかの作業と重なっても時間切れにならないよう、長めに待つ
+}, 120_000);
 
 test('エビは、昼より夜によく歩く', () => {
   const walking = (time: number) => {

@@ -6,7 +6,9 @@ import { inshore } from '../pond/shape';
 import { floorHeight } from '../terrain';
 import { glowUniforms, NEAR_FADE, SCENE_LOOK } from './ground';
 import { PART_HEAD } from './part';
-import type { Bed, PlantUniforms } from './plants';
+import { LAND_SIGHT, WATER_SIGHT } from './optics';
+import type { PlantUniforms } from './plants';
+import type { Bed } from './reach';
 
 const { waterLevel } = CONFIG.world;
 
@@ -91,14 +93,14 @@ function padMaterial(uniforms: PlantUniforms, lift: Lift): THREE.MeshStandardMat
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.4 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, glowUniforms(uniforms), { uLift: lift });
-    shader.vertexShader = `uniform float uTime;\nattribute vec2 aPad;\nvarying vec2 vPad;\nvarying vec2 vLook;\nvarying vec3 vAt;\nvarying vec3 vUp;\n${BOB}\n${patch(shader.vertexShader, [
+    shader.vertexShader = `uniform float uTime;\nattribute vec2 aPad;\nvarying vec2 vPad;\nvarying vec2 vLook;\nvarying vec3 vAt;\nvarying vec3 vUp;\nvarying float vLevel;\n${BOB}\n${patch(shader.vertexShader, [
       ['#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
         vPad = position.xz; vLook = aPad;
         vec3 centre = instanceMatrix[3].xyz, lift = bob(centre, uTime);
         // 波に合わせて傾く
         lift.y += dot(vec2(cos(uTime * 0.9 + centre.x * 0.8), sin(uTime * 0.7 + centre.z * 0.7)) * 0.022, position.xz);
         transformed += transpose(mat3(instanceMatrix)) * lift / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
-        vAt = (instanceMatrix * vec4(position, 1.0)).xyz + lift; vUp = vec3(0.0, 1.0, 0.0);`],
+        vAt = (instanceMatrix * vec4(position, 1.0)).xyz + lift; vUp = vec3(0.0, 1.0, 0.0); vLevel = ${waterLevel.toFixed(1)};`],
     ])}`;
     shader.fragmentShader = patch(shader.fragmentShader, [
       ['#include <common>', `#include <common>\nvarying vec2 vPad;\nvarying vec2 vLook;\n${SCENE_LOOK}`],
@@ -163,7 +165,7 @@ function stalkMaterials(uniforms: PlantUniforms, lift: Lift): readonly [THREE.Me
   const look = new THREE.MeshStandardMaterial({ roughness: 0.55 });
   look.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared);
-    shader.vertexShader = `${head}varying vec3 vUp;\nvarying float vRise;\n${patch(shader.vertexShader, [['#include <begin_vertex>', `${STALK_PLACE}\nvUp = normal; vRise = position.y;`]])}`;
+    shader.vertexShader = `${head}varying vec3 vUp;\nvarying float vLevel;\nvarying float vRise;\n${patch(shader.vertexShader, [['#include <begin_vertex>', `${STALK_PLACE}\nvUp = normal; vRise = position.y; vLevel = ${waterLevel.toFixed(1)};`]])}`;
     shader.fragmentShader = patch(shader.fragmentShader, [
       ['#include <common>', `#include <common>\nvarying float vRise;\n${SCENE_LOOK}`],
       ['#include <map_fragment>', /* glsl */ `
@@ -277,10 +279,12 @@ export function createLilies(uniforms: PlantUniforms, span: number): Bed & { rea
   return {
     meshes: [leaves, stalks, flowers],
     canopy: drawCanopy(pads, span),
-    hide(at) {
-      stalks.visible = leaves.boundingSphere!.distanceToPoint(at) < 120;
+    hide(at, above) {
+      const away = leaves.boundingSphere!.distanceToPoint(at);
+      leaves.visible = flowers.visible = away < (above ? LAND_SIGHT : WATER_SIGHT);
+      stalks.visible = away < 120;
       // 下から見るときは水面のすぐ下、上から見るときはすぐ上に置き、水面に隠れないようにする
-      lift.value = at.y < waterLevel ? -0.12 : 0;
+      lift.value = above ? 0 : -0.12;
     },
   };
 }

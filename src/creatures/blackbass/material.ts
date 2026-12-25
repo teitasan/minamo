@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { num } from '../fish/glsl';
 import { FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, shadeFor, SHINE_THROUGH, skinNormal, spine, type WaterLight } from '../fish/light';
+import { LEVELS } from '../../world/look/level';
 import { FIN, PART } from '../fish/mold';
 import { JAW, LIP, THROAT } from './form';
 import type { Skin } from './skin';
@@ -160,7 +161,7 @@ export function createBodyMaterial(skin: Skin, surroundings: THREE.Texture, ligh
   });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
-      uSkin: { value: skin.color }, uRelief: { value: skin.relief }, uTime: light.time, uGlow: light.glow, uWeb: light.web,
+      uSkin: { value: skin.color }, uRelief: { value: skin.relief }, uTime: light.time, uGlow: light.glow, uWeb: light.web, uLevels: LEVELS,
     });
     shader.vertexShader = `${BODY_HEAD}\n${patch(shader.vertexShader, [
       ['#include <beginnormal_vertex>', BODY_MOVE],
@@ -214,7 +215,7 @@ export function createBodyMaterial(skin: Skin, surroundings: THREE.Texture, ligh
 export function createFinMaterial(surroundings: THREE.Texture, light: WaterLight): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ envMap: surroundings, roughness: 0.42, alphaToCoverage: true });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime: light.time, uGlow: light.glow, uWeb: light.web });
+    Object.assign(shader.uniforms, { uTime: light.time, uGlow: light.glow, uWeb: light.web, uLevels: LEVELS });
     shader.vertexShader = `${FIN_HEAD}\n${patch(shader.vertexShader, [
       ['#include <beginnormal_vertex>', FIN_MOVE],
       ['#include <begin_vertex>', PLACE],

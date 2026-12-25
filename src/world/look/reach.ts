@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../config';
+import { LAND_SIGHT, WATER_SIGHT } from './optics';
 
 /**
  * 遠くの草や小物の減らし方。急に現れたり消えたりして見えないよう、一つずつ決まった距離で、背丈を伸び縮みさせる。
@@ -19,6 +20,16 @@ const vanishAt = ({ whole, far }: Reach, rank: number) => THREE.MathUtils.lerp(f
 /** 見る位置に最も近い所が near のとき、描く必要のある割合。残りはすべて、背丈が 0 になっている */
 export const shareWithin = ({ whole, far }: Reach, near: number): number => THREE.MathUtils.clamp((far - near) / (far - whole), 0, 1);
 
+/** 頂点の中身を共有したまま、一つずつの性質だけを別に持てる形。区画の数だけ同じ形を写さずに済む */
+export function borrow(shape: THREE.BufferGeometry): THREE.BufferGeometry {
+  const own = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(shape.attributes)) own.setAttribute(name, attribute);
+  own.setIndex(shape.index);
+  if (!shape.boundingSphere) shape.computeBoundingSphere();
+  own.boundingSphere = shape.boundingSphere!.clone();
+  return own;
+}
+
 /** 一つずつの消える距離を、形に持たせる */
 export function giveReach(mesh: THREE.InstancedMesh, reach: Reach): void {
   const { count } = mesh.instanceMatrix;
@@ -31,6 +42,29 @@ attribute float aReach;
 uniform vec3 uEye;
 float standing() { return 1.0 - smoothstep(aReach * ${GROWN.toFixed(2)}, aReach, distance(instanceMatrix[3].xyz, uEye)); }
 `;
+
+/** 見える間だけ描くひとまとまり */
+export interface Bed {
+  readonly meshes: readonly THREE.Mesh[];
+  /** カメラから遠いものと、水の上か下かで要らないものを隠す */
+  hide(at: THREE.Vector3, above: boolean): void;
+}
+
+/** 地面や岩のように、霧に溶けきるまで見えているもの */
+export function lasting(meshes: readonly THREE.Mesh[]): Bed {
+  const spheres = meshes.map((m) => {
+    if (m instanceof THREE.InstancedMesh) return m.boundingSphere!;
+    if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+    return m.geometry.boundingSphere!;
+  });
+  return {
+    meshes,
+    hide(at, above) {
+      const sight = above ? LAND_SIGHT : WATER_SIGHT;
+      meshes.forEach((m, i) => void (m.visible = spheres[i]!.distanceToPoint(at) < sight));
+    },
+  };
+}
 
 /** 描く数を、見る位置に合わせる */
 export function thin(meshes: readonly THREE.InstancedMesh[], at: THREE.Vector3, reach: Reach): void {

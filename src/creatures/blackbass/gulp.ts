@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from '../../config';
+import { LEVELS, WATER_AT } from '../../world/look/level';
 import { GILL, JAW } from './form';
 import type { BassMotion } from './motion';
 
@@ -47,7 +47,7 @@ export class Gulp {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('aLook', new THREE.BufferAttribute(this.looks, 2).setUsage(THREE.DynamicDrawUsage));
-    const uniforms = { uPixels: { value: 1 }, uGlow: glow };
+    const uniforms = { uPixels: { value: 1 }, uGlow: glow, uLevels: LEVELS };
     const material = new THREE.ShaderMaterial({
       uniforms,
       transparent: true,
@@ -55,10 +55,11 @@ export class Gulp {
       vertexShader: /* glsl */ `
         attribute vec2 aLook;
         uniform float uPixels;
+        ${WATER_AT}
         varying float vShade;
         void main() {
           vec4 view = modelViewMatrix * vec4(position, 1.0);
-          vShade = aLook.y * exp(-pow(length(view.xyz) * 0.04, 2.0)) * step(position.y, ${CONFIG.world.waterLevel.toFixed(1)});
+          vShade = aLook.y * exp(-pow(length(view.xyz) * 0.04, 2.0)) * step(position.y, waterAt(position.xz));
           gl_PointSize = clamp(uPixels * aLook.x * projectionMatrix[1][1] * 0.5 / max(-view.z, 0.1), 1.0, 64.0);
           gl_Position = projectionMatrix * view;
         }`,

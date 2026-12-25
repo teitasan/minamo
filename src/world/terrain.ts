@@ -1,17 +1,19 @@
 import { CONFIG } from '../config';
 import { pondFloor } from './pond/shape';
+import { sample, tileAt } from './river/map';
 
-const { width, waterLevel, landHeight } = CONFIG.world;
-const R = CONFIG.river;
+const { width, depth, waterLevel, landHeight } = CONFIG.world;
 const C = CONFIG.channel;
 
-/** 泳げる範囲を囲む箱。池、水路、川をすべて含む */
-export const BOUNDS = {
-  minX: -width / 2,
-  maxX: R.x + R.bend + R.half + 6,
-  minZ: -R.length / 2,
-  maxZ: R.length / 2,
-} as const;
+/** 池と、その周りの陸。川は、ここには入ってこない */
+export const nearPond = (x: number, z: number): boolean => x < 84 && Math.abs(z) < 100;
+
+/** 池の四方の岸より外へ出さない。川の岸は、登りきれない高さになっている */
+export function confine(position: { x: number; z: number }): void {
+  if (!nearPond(position.x, position.z) || position.x > width / 2) return;
+  position.x = Math.max(position.x, -width / 2 + 1.5);
+  position.z = Math.min(depth / 2 - 1.5, Math.max(1.5 - depth / 2, position.z));
+}
 
 /** 縁で height に達する斜面。q は斜面の始まりが 0、縁が 1。縁の外は同じ傾きで登り続け、跳び越えられない */
 function slope(q: number, height: number): number {
@@ -75,29 +77,6 @@ function settle(h: Float32Array): void {
   }
 }
 
-// ---- 川 ----
-
-/** 川の真ん中の x。蛇行している */
-export const riverCenter = (z: number): number => R.x + R.bend * Math.sin(z * R.wave);
-
-/** 瀬の浅さ（0〜1）。0 が淵、1 が瀬の一番浅い所 */
-export const riffle = (z: number): number => (0.5 - 0.5 * Math.cos((z * Math.PI * 2) / R.reach)) ** 1.5;
-
-/** 川の真ん中から岸までのどこにいるか。0 が真ん中、1 が岸の縁 */
-export const riverEdge = (x: number, z: number): number => Math.abs(x - riverCenter(z)) / R.half;
-
-function riverBed(x: number, z: number): number {
-  const shallow = riffle(z);
-  const gravel = Math.sin(x * 0.7 + z * 0.4) * Math.cos(z * 0.6 - x * 0.2) * 0.5 * shallow;
-  return R.pool + (R.riffle - R.pool) * shallow + Math.sin(x * 0.13 + z * 0.08) * 0.9 + gravel;
-}
-
-function riverBank(x: number, z: number): number {
-  const side = slope((riverEdge(x, z) - 0.3) / 0.7, waterLevel);
-  const end = slope((Math.abs(z) - (R.length / 2 - 30)) / 30, waterLevel);
-  return Math.max(side, end);
-}
-
 // ---- 池と川をつなぐ水路 ----
 
 export const channelCenter = (x: number): number => C.z + C.bend * Math.sin((x - C.from) * 0.08);
@@ -110,14 +89,29 @@ const channelBank = (x: number, z: number) => slope((channelEdge(x, z) - 0.3) / 
 
 // ---- 合わせた地形 ----
 
+/** 川から遠く離れた陸の、水面からの高さ。跳んでも届かない */
+const BEYOND = 70;
+
+function riverFloor(x: number, z: number): number {
+  const tile = tileAt(x, z);
+  return tile ? sample(tile, tile.floor, x, z) : waterLevel + BEYOND;
+}
+
 /** 水底の高さ。いくつかの水域が重なる所では、一番深い水域の形になる */
 export function floorHeight(x: number, z: number): number {
-  if (x < C.from) return pond.at(x, z);
-  let floor: number = landHeight;
-  if (x < 74) floor = Math.min(floor, pond.at(x, z));
-  if (x < C.to) floor = Math.min(floor, channelBed(x, z) + channelBank(x, z));
-  if (x > 84) floor = Math.min(floor, riverBed(x, z) + riverBank(x, z));
+  const pondSide = nearPond(x, z);
+  if (pondSide && x < C.from) return pond.at(x, z);
+  let floor: number = pondSide && x < 70 ? landHeight : riverFloor(x, z);
+  if (pondSide && x < 74) floor = Math.min(floor, pond.at(x, z));
+  if (x > C.from && x < C.to && Math.abs(z - C.z) < C.half * 4) floor = Math.min(floor, channelBed(x, z) + channelBank(x, z));
   return floor;
+}
+
+/** その場所の、水面の高さ。川は下流ほど低く、滝と早瀬で大きく下がる */
+export function waterAt(x: number, z: number): number {
+  if (nearPond(x, z)) return waterLevel;
+  const tile = tileAt(x, z);
+  return tile ? sample(tile, tile.level, x, z) : waterLevel;
 }
 
 /**

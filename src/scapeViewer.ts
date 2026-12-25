@@ -2,7 +2,17 @@ import * as THREE from 'three';
 import { CONFIG } from './config';
 import { skyAt } from './rules/day';
 import { createWorldLayout } from './world/layout';
+import { floorOf, levelAt, pointAt } from './world/river/course';
+import { oxbowSpot } from './world/river/oxbow';
 import { createScenery } from './world/scenery';
+
+type Point = readonly [number, number, number];
+/** 川の、道のり s、線からの隔たり n、水面から水底までのどのあたりか（0 が水面、1 が水底）の場所 */
+const river = (s: number, n: number, deep: number): Point => {
+  const [x, z] = pointAt(s, n);
+  return [x, levelAt(s, n) + (floorOf(s, n) - levelAt(s, n)) * deep, z];
+};
+const lake = (p: number, q: number, y: number): Point => [oxbowSpot(p, q)[0], y, oxbowSpot(p, q)[1]];
 
 /** 景色を決まった視点から見る、開発用のページ。位置、見る先、時刻 */
 const VIEWS: Readonly<Record<string, readonly [from: readonly [number, number, number], to: readonly [number, number, number], hour?: number]>> = {
@@ -20,7 +30,26 @@ const VIEWS: Readonly<Record<string, readonly [from: readonly [number, number, n
   切り株: [[18, 8, -10], [27, 5, -18]],
   見上げる: [[4, 8, 4], [10, 30, 0]],
   水の上: [[0, 36, 20], [-30, 32, -30]],
-  川: [[140, 22, 40], [140, 20, 10]],
+  注ぎ口: [[140, 22, 40], [140, 20, 10]],
+  鍵の滝: [river(98, 3, 0.25), river(77, 0, 0.1)],
+  滝の上: [river(104, 4, -0.5), river(74, 0, -0.5)],
+  滝つぼ: [river(338, 4, 0.5), river(321, -2, 0.2)],
+  小さな段: [river(478, 0, 0.4), river(456, 2, 0.1)],
+  渓流の淵: [river(208, -4, 0.35), river(240, 4, 0.7)],
+  早瀬: [river(262, 3, 0.4), river(232, 0, 0.2)],
+  渓流の上: [river(300, 2, -0.6), river(262, 0, 0)],
+  瀬: [river(1395, -26, 0.4), river(1430, -24, 0.6)],
+  中州: [river(1330, 8, 0.4), river(1375, 6, 0.6)],
+  淵: [river(1215, 0, 0.3), river(1262, 14, 0.7)],
+  大岩: [river(2118, 18, 0.35), river(2150, 33, 0.7)],
+  内側の浅瀬: [river(1010, 2, 0.35), river(1050, 26, 0.7)],
+  下流: [river(3400, 0, 0.35), river(3440, 14, 0.7)],
+  下流の岸: [river(3080, 24, 0.4), river(3120, 40, 0.5)],
+  三日月湖: [lake(0.5, 0.5, 18), lake(0.6, 0.4, 14)],
+  川の上: [river(1395, -20, -4), river(1470, -10, 0)],
+  淵の上: [river(1560, 0, -0.35), river(1640, 8, 0)],
+  下流の上: [river(3080, 0, -0.35), river(3160, 10, 0)],
+  水路の口: [river(1640, 10, 0.3), river(1680, -40, 0.3)],
 };
 
 const note = document.querySelector('pre')!;
@@ -34,7 +63,7 @@ renderer.debug.onShaderError = (gl, _program, vertex, fragment) => {
 document.body.append(renderer.domElement);
 const scene = new THREE.Scene();
 const start = performance.now();
-const scenery = createScenery(renderer, scene, createWorldLayout());
+const scenery = await createScenery(renderer, scene, createWorldLayout());
 const built = performance.now() - start;
 const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 250);
 const still = new THREE.Vector3();

@@ -2,12 +2,11 @@ import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { Swimmer } from '../player/swimmer';
 import type { Trait } from '../rules/lineage';
-import type { Area } from '../world/areas';
+import { settled, type Area } from '../world/areas';
 import type { Obstacles } from '../world/obstacles';
-import { floorHeight } from '../world/terrain';
+import { floorHeight, waterAt } from '../world/terrain';
 
 const F = CONFIG.family;
-const { waterLevel } = CONFIG.world;
 
 export interface KinEvents {
   splash(x: number, z: number, strength: number): void;
@@ -18,14 +17,14 @@ export interface KinEvents {
 /** 水域の中で、生き物がいられる場所を探す。from があれば、そこから minDistance より離す。見つからなければ null */
 export function findWater(
   area: Area, obstacles: Obstacles, random: () => number, clear: number, from?: Vector3, minDistance = 0,
+  range: readonly [number, number] = [-0.375, 0.375],
 ): Vector3 | null {
   for (let i = 0; i < 60; i++) {
-    const x = area.x + (random() - 0.5) * area.width * 0.75;
-    const z = area.z + (random() - 0.5) * area.depth * 0.75;
+    const [x, z] = area.place((random() - 0.5) * 0.75, range[0] + (range[1] - range[0]) * random());
     const low = floorHeight(x, z) + clear;
-    const high = waterLevel - 4;
+    const high = waterAt(x, z) - 4 * area.shoaling;
     const y = low + (high - low) * random();
-    if (low > high || obstacles.distance(x, y, z) < clear) continue;
+    if (low > high || !settled(x, z) || obstacles.distance(x, y, z) < clear) continue;
     if (from && Math.hypot(from.x - x, from.z - z) < minDistance) continue;
     return new Vector3(x, y, z);
   }
@@ -71,8 +70,10 @@ export class Kin {
     this.goalTime -= dt;
     if (this.goalTime <= 0 || this.position.distanceTo(this.goal) < 5) {
       this.goalTime = 14;
-      const next = findWater(this.area, this.obstacles, this.random, this.body.scale * 0.6);
-      if (next) this.goal.copy(next);
+      const { x, z } = this.position;
+      const [low, high] = this.area.within(x, z);
+      const next = findWater(this.area, this.obstacles, this.random, this.body.scale * 0.6, undefined, 0, [Math.max(-0.375, low), Math.min(0.375, high)]);
+      if (next && this.area.linked(x, z, next.x, next.z)) this.goal.copy(next);
     }
     this.leapWait -= dt;
     if (this.leapWait <= 0) {
@@ -114,7 +115,7 @@ export class Kin {
     const facing = body.pose.yaw;
     if (this.obstacles.distance(x + Math.sin(facing) * ahead, y, z + Math.cos(facing) * ahead) < body.scale * 0.35) pitch = 0.9;
     // 水面から飛び出さないようにする
-    if (y > waterLevel - body.scale * 0.6) pitch = Math.min(pitch, -0.2);
+    if (y > waterAt(x, z) - body.scale * 0.6) pitch = Math.min(pitch, -0.2);
     body.power = pace;
     this.drive(dt, yaw, pitch, false);
   }

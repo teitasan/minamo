@@ -3,6 +3,7 @@ import { CONFIG } from '../../config';
 import { num } from '../../creatures/fish/glsl';
 import { patch } from '../../creatures/fish/light';
 import { CAUSTIC_WEB } from '../caustics';
+import { LEVELS, WATER_AT } from './level';
 import { LAYER, MOTTLE, type Surfaces } from './surfaces';
 
 const { waterLevel } = CONFIG.world;
@@ -16,6 +17,9 @@ export interface Glow {
   readonly mottle: { value: THREE.Texture };
 }
 
+/** 景色の材質の頂点の式に共通の宣言。vLevel には、その場所の水面の高さを入れる */
+export const LEVEL_HEAD = `${WATER_AT}\nvarying float vLevel;`;
+
 /** 景色の材質に共通の、質感の絵の読み方と、水面からの光 */
 export const SCENE_LOOK = /* glsl */ `
 precision highp sampler2DArray;
@@ -25,6 +29,7 @@ uniform float uTime;
 uniform float uGlow;
 varying vec3 vAt;
 varying vec3 vUp;
+varying float vLevel;
 ${MOTTLE}
 ${CAUSTIC_WEB}
 struct Skin { vec3 color; float high; vec2 lean; float rough; float hollow; };
@@ -58,8 +63,8 @@ float bite(float share, float mine, float theirs) {
 }
 /** 水面で集まったり散ったりした日の光。直に当たる光に掛けるので、影の中には出ない */
 float sunWeb(vec3 at) {
-  float under = smoothstep(${num(waterLevel)}, ${num(waterLevel - 1.5)}, at.y);
-  return mix(1.0, 0.62 + causticsAt(at.xz, uTime) * mix(0.75, 1.5, at.y / ${num(waterLevel)}), under);
+  float under = vLevel - at.y;
+  return mix(1.0, 0.62 + causticsAt(at.xz, uTime) * mix(1.5, 0.75, min(1.0, under / ${num(waterLevel)})), smoothstep(0.0, 1.5, under));
 }
 `;
 
@@ -71,7 +76,7 @@ export const NEAR_FADE = /* glsl */ `
 }
 `;
 
-export const glowUniforms = ({ time, glow, web, mottle }: Glow) => ({ uTime: time, uGlow: glow, uWeb: web, uMottle: mottle });
+export const glowUniforms = ({ time, glow, web, mottle }: Glow) => ({ uTime: time, uGlow: glow, uWeb: web, uMottle: mottle, uLevels: LEVELS });
 
 export const sceneUniforms = (surfaces: Surfaces, light: Glow) => ({
   uSurface: { value: surfaces.color }, uGrain: { value: surfaces.relief }, ...glowUniforms(light),
@@ -85,8 +90,8 @@ export function createGroundMaterial(surfaces: Surfaces, light: Glow): THREE.Mes
   const material = new THREE.MeshStandardMaterial({ roughness: 1 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sceneUniforms(surfaces, light));
-    shader.vertexShader = `attribute vec4 aGround;\nattribute vec4 aCover;\nvarying vec4 vGround;\nvarying vec4 vCover;\nvarying vec3 vAt;\nvarying vec3 vUp;\n${patch(shader.vertexShader, [
-      ['#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vUp = normal; vGround = aGround; vCover = aCover;'],
+    shader.vertexShader = `attribute vec4 aGround;\nattribute vec4 aCover;\nvarying vec4 vGround;\nvarying vec4 vCover;\nvarying vec3 vAt;\nvarying vec3 vUp;\n${LEVEL_HEAD}\n${patch(shader.vertexShader, [
+      ['#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vUp = normal; vGround = aGround; vCover = aCover * vec4(1.0, 1.0, 1.25, 1.0); vLevel = waterAt(vAt.xz);'],
     ])}`;
     shader.fragmentShader = patch(shader.fragmentShader, [
       ['#include <common>', `#include <common>\nvarying vec4 vGround;\nvarying vec4 vCover;\n${SCENE_LOOK}`],
@@ -137,7 +142,7 @@ export function createGroundMaterial(surfaces: Surfaces, light: Glow): THREE.Mes
         float film = clamp(vCover.y * 1.1 - 0.25 + (patchy - 0.5) * 0.9 + (skin.high - 0.5) * 0.5, 0.0, 1.0);
         coat = mix(coat, vec3(0.105, 0.125, 0.045) * (0.7 + 0.7 * tiny), film * 0.62);
         // 水の上は、湿った土と草
-        float dry = smoothstep(${num(waterLevel - 0.2)}, ${num(waterLevel + 0.9)}, vAt.y + (patchy - 0.5) * 0.8);
+        float dry = smoothstep(-0.2, 0.9, vAt.y - vLevel + (patchy - 0.5) * 0.8);
         vec3 turf = mix(vec3(0.09, 0.13, 0.03), vec3(0.20, 0.25, 0.07), cloud(at * 1.7)) * mix(0.75, 1.15, macro);
         coat = mix(coat, mix(coat * 0.75, turf, smoothstep(0.2, 0.75, vCover.w + (tiny - 0.5) * 0.5) * (1.0 - mixing.w * 0.8)), dry);
         diffuseColor.rgb = coat * mix(0.32, 1.0, vCover.z);`],

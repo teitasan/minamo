@@ -4,7 +4,8 @@ import { num } from '../../creatures/fish/glsl';
 import { patch } from '../../creatures/fish/light';
 import { seeded, type Rock } from '../layout';
 import { floorHeight } from '../terrain';
-import { SCENE_LOOK, sceneUniforms, type Glow } from './ground';
+import { LEVEL_HEAD, SCENE_LOOK, sceneUniforms, type Glow } from './ground';
+import { borrow } from './reach';
 import { LAYER, type Surfaces } from './surfaces';
 
 /** 岩の形の種類。割れて角のある岩と、流れに丸められた岩 */
@@ -12,7 +13,7 @@ const SHAPES = 7;
 const SIZE = 9;
 
 /** 球を平らな面で何度も削ぎ、角を少し丸めた岩。当たり判定の楕円体から大きく外れないようにする */
-function boulder(seed: number, slab = false): THREE.BufferGeometry {
+function boulder(seed: number, slab: boolean, detail: number): THREE.BufferGeometry {
   const random = seeded(seed * 97 + 5);
   const rounded = !slab && seed % 3 === 2;
   const cuts = Array.from({ length: rounded ? 9 : 15 }, () => {
@@ -32,7 +33,7 @@ function boulder(seed: number, slab = false): THREE.BufferGeometry {
     const f = 1.6 * 1.32 ** i;
     return { n: new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize().multiplyScalar(f), shift: random() * 6.28, size: 0.075 / f ** 0.95 };
   });
-  const geometry = mergeVertices(new THREE.IcosahedronGeometry(1, SIZE).deleteAttribute('uv').deleteAttribute('normal'), 1e-4);
+  const geometry = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'), 1e-4);
   const position = geometry.getAttribute('position');
   const v = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
@@ -60,10 +61,11 @@ function createRockMaterial(surfaces: Surfaces, light: Glow): THREE.MeshStandard
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sceneUniforms(surfaces, light));
     // 大きさの違う岩でも肌の細かさが揃うよう、絵は世界の位置から貼る。aRock は（埋もれる高さ, 色の違い, 苔の多さ）
-    shader.vertexShader = `attribute vec3 aRock;\nvarying vec3 vRock;\nvarying vec3 vAt;\nvarying vec3 vUp;\n${patch(shader.vertexShader, [
+    shader.vertexShader = `attribute vec3 aRock;\nvarying vec3 vRock;\nvarying vec3 vAt;\nvarying vec3 vUp;\n${LEVEL_HEAD}\n${patch(shader.vertexShader, [
       ['#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
         vRock = aRock;
         vAt = (instanceMatrix * vec4(position, 1.0)).xyz;
+        vLevel = waterAt(vAt.xz);
         vec3 stretch = vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz));
         vUp = normalize(mat3(instanceMatrix) * (normal / stretch));`],
     ])}`;
@@ -106,20 +108,27 @@ function createRockMaterial(surfaces: Surfaces, light: Glow): THREE.MeshStandard
   return material;
 }
 
+/** 遠くの岩を描かずに済むよう、区画ごとにまとめる。小さな石は、粗い形で足りる */
+const PLOT = 60;
+const SMALL = 1.7;
+
 export function createRocks(rocks: readonly Rock[], surfaces: Surfaces, light: Glow): THREE.InstancedMesh[] {
   const material = createRockMaterial(surfaces, light);
   const random = seeded(31);
   const o = new THREE.Object3D();
-  // 池と川で分け、見えない側を描かずに済ませる
   const groups = new Map<string, { rock: Rock; pick: number }[]>();
   for (const rock of rocks) {
     const pick = random();
-    const key = `${rock.center[0] < 70 ? 0 : rock.center[2] < 0 ? 1 : 2} ${rock.radii[1] < 0.4 * Math.min(rock.radii[0], rock.radii[2] * 1.4) ? SHAPES : Math.floor(random() * SHAPES)}`;
+    const [x, , z] = rock.center;
+    const [rx, ry, rz] = rock.radii;
+    const shape = ry < 0.4 * Math.min(rx, rz * 1.4) ? SHAPES : Math.floor(random() * SHAPES);
+    const key = `${Math.floor(x / PLOT)} ${Math.floor(z / PLOT)} ${shape} ${Math.max(rx, rz) < SMALL ? 1 : 0}`;
     groups.set(key, [...(groups.get(key) ?? []), { rock, pick }]);
   }
-  const shapes = Array.from({ length: SHAPES + 1 }, (_, i) => boulder(i, i === SHAPES));
+  const shapes = [SIZE, 5].map((detail) => Array.from({ length: SHAPES + 1 }, (_, i) => boulder(i, i === SHAPES, detail)));
   return [...groups].map(([key, list]) => {
-    const geometry = shapes[Number(key.split(' ')[1])]!.clone();
+    const [, , shape, small] = key.split(' ').map(Number);
+    const geometry = borrow(shapes[small!]![shape!]!);
     const mesh = new THREE.InstancedMesh(geometry, material, list.length);
     const looks = new Float32Array(list.length * 3);
     list.forEach(({ rock, pick }, i) => {

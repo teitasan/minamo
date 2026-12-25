@@ -1,5 +1,5 @@
 import { CONFIG } from '../config';
-import { BOUNDS, floorHeight } from '../world/terrain';
+import { floorHeight, waterAt } from '../world/terrain';
 import { createDayRing } from './dayRing';
 import { onMap } from './mapView';
 
@@ -30,26 +30,27 @@ function colorAt(depth: number, out: number[]): void {
   for (let k = 0; k < 3; k++) out[k] = DEPTHS[i]![k]! + (DEPTHS[i + 1]![k]! - DEPTHS[i]![k]!) * (at - i);
 }
 
-/** 地図の絵の上での位置。上から見て +Z が上、右が −X になる */
-const pictureX = (x: number) => (BOUNDS.maxX - x) * M.detail;
-const pictureY = (z: number) => (BOUNDS.maxZ - z) * M.detail;
+/** 絵を分けて描く正方形の一辺。縁には、隣とのつなぎ目が見えないよう 1 画素の重なりを付ける */
+const PLOT = 32;
+const RIM = 1;
+const SIDE = PLOT * M.detail + RIM * 2;
 
-/** 水深で塗り分けた、すべての水域の絵。動かないので一度だけ描く */
-function drawPicture(): HTMLCanvasElement {
+/** 水深で塗り分けた、1区画の絵。上から見て +Z が上、右が −X になる。px と pz は区画の番号 */
+function drawPlot(px: number, pz: number): HTMLCanvasElement {
   const picture = document.createElement('canvas');
-  picture.width = Math.ceil((BOUNDS.maxX - BOUNDS.minX) * M.detail);
-  picture.height = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) * M.detail);
+  picture.width = picture.height = SIDE;
   const c = picture.getContext('2d')!;
-  const image = c.createImageData(picture.width, picture.height);
+  const image = c.createImageData(SIDE, SIDE);
   const water = [0, 0, 0];
-  for (let py = 0, i = 0; py < picture.height; py++) {
-    const z = BOUNDS.maxZ - (py + 0.5) / M.detail;
-    for (let px = 0; px < picture.width; px++, i += 4) {
-      const floor = floorHeight(BOUNDS.maxX - (px + 0.5) / M.detail, z);
-      colorAt((waterLevel - floor) / waterLevel, water);
+  for (let j = 0, i = 0; j < SIDE; j++) {
+    const z = (pz + 1) * PLOT - (j - RIM + 0.5) / M.detail;
+    for (let k = 0; k < SIDE; k++, i += 4) {
+      const x = (px + 1) * PLOT - (k - RIM + 0.5) / M.detail;
+      const above = floorHeight(x, z) - waterAt(x, z);
+      colorAt(-above / waterLevel, water);
       // 岸の線がぎざぎざしないよう、水ぎわでなめらかに混ぜる
-      const dry = Math.min(1, Math.max(0, (floor - waterLevel) / 1.6 + 0.5));
-      for (let k = 0; k < 3; k++) image.data[i + k] = water[k]! + (LAND[k]! - water[k]!) * dry;
+      const dry = Math.min(1, Math.max(0, above / 1.6 + 0.5));
+      for (let v = 0; v < 3; v++) image.data[i + v] = water[v]! + (LAND[v]! - water[v]!) * dry;
       image.data[i + 3] = 255;
     }
   }
@@ -57,11 +58,37 @@ function drawPicture(): HTMLCanvasElement {
   return picture;
 }
 
+/** 川は長いので、要る区画だけを、見える前に少しずつ描いておく */
+function createPlots() {
+  const plots = new Map<string, HTMLCanvasElement>();
+  return {
+    /** 地図に映る範囲の区画。range のすぐ外側も、1回に1枚ずつ用意する */
+    *within(x: number, z: number, range: number): Generator<readonly [picture: HTMLCanvasElement, px: number, pz: number]> {
+      let spare = 1;
+      const ahead = range + PLOT;
+      for (let px = Math.floor((x - ahead) / PLOT); px <= Math.floor((x + ahead) / PLOT); px++) {
+        for (let pz = Math.floor((z - ahead) / PLOT); pz <= Math.floor((z + ahead) / PLOT); pz++) {
+          const key = `${px} ${pz}`;
+          const away = Math.hypot(Math.max(0, px * PLOT - x, x - (px + 1) * PLOT), Math.max(0, pz * PLOT - z, z - (pz + 1) * PLOT));
+          let picture = plots.get(key);
+          if (!picture && (away < range || spare-- > 0)) plots.set(key, (picture = drawPlot(px, pz)));
+          if (picture && away < range) yield [picture, px, pz];
+        }
+      }
+      // 遠く離れた区画は忘れる
+      if (plots.size > 160) for (const key of plots.keys()) {
+        const [px, pz] = key.split(' ').map(Number);
+        if (Math.hypot(px! * PLOT - x, pz! * PLOT - z) > 7 * PLOT) plots.delete(key);
+      }
+    },
+  };
+}
+
 /** 右下の円い地図。見ている向きが上になるように回す。まわりの輪は一日の時刻で、回さない */
 export function createMinimap() {
   const canvas = document.querySelector<HTMLCanvasElement>('#map')!;
   const c = canvas.getContext('2d')!;
-  const picture = drawPicture();
+  const plots = createPlots();
   const drawRing = createDayRing(c);
   /** 仲間が跳ねた場所と、消えるまでの秒数 */
   let pings: { x: number; z: number; left: number }[] = [];
@@ -93,7 +120,10 @@ export function createMinimap() {
       c.fillRect(-half, -half, half * 2, half * 2);
       c.rotate(look);
       c.scale(unit / M.detail, unit / M.detail);
-      c.drawImage(picture, -pictureX(x), -pictureY(z));
+      for (const [picture, px, pz] of plots.within(x, z, range)) {
+        const [left, top] = [(x - (px + 1) * PLOT) * M.detail, (z - (pz + 1) * PLOT) * M.detail];
+        c.drawImage(picture, left - RIM, top - RIM);
+      }
       c.restore();
 
       for (const p of pings) {
