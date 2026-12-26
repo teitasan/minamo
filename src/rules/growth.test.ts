@@ -17,8 +17,7 @@ function minutesTo(to: number, energy: number): number {
 
 test('満腹のままなら、決めた時間で頂点に届く', () => {
   expect(minutesTo(G.playerPeak, 100)).toBeCloseTo(G.playerTime / 60, 1);
-  // docs/design.md の表と同じ値
-  expect([15, 25, 40].map((cm) => +minutesTo(cm, 100).toFixed(1))).toEqual([1.8, 4.3, 7.4]);
+  expect([20, 25, 40].map((cm) => +minutesTo(cm, 100).toFixed(1))).toEqual([0, 1.5, 5.6]);
 });
 
 test('育ち方は一直線ではなく、途中で速くなり、上限に近づくほど緩やかになる', () => {
@@ -41,5 +40,6 @@ test('開始時に食べられる種と、逃げるべき種がある', () => {
   const start = CONFIG.size.playerStart;
   expect(relationTo(start, speciesOf('insect').size[1])).toBe('prey');
   expect(relationTo(start, speciesOf('minnow').size[0])).toBe('prey');
-  expect(relationTo(start, speciesOf('hunter').size[0])).toBe('predator');
+  expect(relationTo(start, speciesOf('hunter').size[0])).toBe('prey');
+  expect(relationTo(start, speciesOf('apex').size[0])).toBe('predator');
 });

@@ -17,6 +17,9 @@ type Cover = (x: number, y: number, z: number) => boolean;
 
 function setup({ luck = 0, cover = (() => false) as Cover, obstacles = open, events = {} as GameEvents } = {}) {
   const game = new Game(obstacles, cover, () => luck, events);
+  // 捕食や追跡の距離・体長比を、開始体長の調整から独立させる
+  game.size = 10;
+  game.player.scale = 1;
   game.safeTime = 0;
   /** プレイヤーから見た位置に置く。z が前 */
   const put = (id: SpeciesId, size: number, x: number, z: number) => {
@@ -33,6 +36,12 @@ function setup({ luck = 0, cover = (() => false) as Cover, obstacles = open, eve
   };
   return { game, put, run };
 }
+
+test('主人公は体長20cmで始まり、初期描画の縮尺も一致する', () => {
+  const game = new Game(open, () => false, seeded(5), {});
+  expect(game.size).toBe(20);
+  expect(game.player.scale).toBe(2);
+});
 
 test('正面の小さな獲物に飛びかかって食べると、活力の最大値が戻る', () => {
   const { game, put, run } = setup();

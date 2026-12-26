@@ -26,7 +26,7 @@ export const CONFIG = {
   size: {
     /** 相手よりこの倍率以上大きければ一口で食べられる */
     swallowRatio: 1.25,
-    playerStart: 10,
+    playerStart: 20,
   },
   /** 育ち方。上限に近づくほど緩やかになり、満腹なほど速い */
   growth: {

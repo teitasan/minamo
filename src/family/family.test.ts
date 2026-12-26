@@ -121,7 +121,7 @@ test('稚魚は、親のそばにいる間は襲われず、親が離れると�
   const { game, run } = setup({ lineage: inherit(FIRST, 'swim', 45), events: { parted: () => parted++ } });
   game.safeTime = 0;
   const at = new Vector3(0, 0, 9).add(game.player.pose.position);
-  const hunter = createCreature(speciesOf('hunter'), 18, -1, at, seeded(5));
+  const hunter = createCreature(speciesOf('apex'), 40, -1, at, seeded(5));
   hunter.senseTime = 0;
   const hungry = () => {
     hunter.energy = { max: 40, current: 40, exhausted: false };
