@@ -222,6 +222,7 @@ const input = createInput(renderer.domElement, {
   aim() {
     if (!game.toggleLock(follow.yaw, follow.pitch) && !game.death) hud.say('狙える相手がいない');
   },
+  cruise: () => hud.say('自動で前進（W か S で止まる）'),
   lockChange(locked) {
     playing = locked;
     if (locked && game.death) begin();
@@ -245,7 +246,7 @@ function readIntent(): SwimIntent {
   return {
     lookYaw: follow.yaw,
     lookPitch: follow.pitch,
-    thrust: input.held('KeyW') || dash,
+    thrust: input.held('KeyW') || input.cruising || dash,
     dash,
     brake: input.held('KeyS'),
     steer: readSteer(),
@@ -255,6 +256,8 @@ function readIntent(): SwimIntent {
 const loop = createFixedLoop((dt) => {
   testing ||= debug.on;
   scenery.update(dt, game.player.carried);
+  // 岸では、前進し続けると水から遠ざかる
+  if (game.player.ashore) input.stopCruise();
   const intent = readIntent();
   game.step(dt, intent);
   const { x, z } = game.player.pose.position;

@@ -1,5 +1,10 @@
+import { CONFIG } from '../config';
+
 export interface Input {
   readonly locked: boolean;
+  /** W を2回押して、離しても前進し続けている */
+  readonly cruising: boolean;
+  stopCruise(): void;
   held(...codes: string[]): boolean;
   /** マウスを固定する。ブラウザに断られたら false */
   lock(): Promise<boolean>;
@@ -7,17 +12,39 @@ export interface Input {
 
 export function createInput(
   element: HTMLElement,
-  on: { look(dx: number, dy: number): void; bite(): void; aim(): void; lockChange(locked: boolean): void },
+  on: { look(dx: number, dy: number): void; bite(): void; aim(): void; cruise(): void; lockChange(locked: boolean): void },
 ): Input {
   const keys = new Set<string>();
   const isLocked = () => document.pointerLockElement === element;
-  const release = () => keys.clear();
+  let cruising = false;
+  /** 最後に W を押した時刻（ミリ秒） */
+  let tapped = -Infinity;
+  const stopCruise = () => {
+    cruising = false;
+    tapped = -Infinity;
+  };
+  const release = () => {
+    keys.clear();
+    stopCruise();
+  };
+  /** W の2回押しで前進し続け、もう一度 W か、S で止める */
+  const cruise = ({ code, repeat, timeStamp }: KeyboardEvent) => {
+    if (repeat) return;
+    if (code === 'KeyS' || (code === 'KeyW' && cruising)) {
+      stopCruise();
+    } else if (code === 'KeyW') {
+      cruising = timeStamp - tapped < CONFIG.swim.doubleTap * 1000;
+      tapped = timeStamp;
+      if (cruising) on.cruise();
+    }
+  };
 
   addEventListener('keydown', (e) => {
     if (!isLocked()) return;
     // ブラウザの操作（Ctrl+S など）は奪わない
     if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
     keys.add(e.code);
+    cruise(e);
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', release);
@@ -40,6 +67,10 @@ export function createInput(
     get locked() {
       return isLocked();
     },
+    get cruising() {
+      return cruising;
+    },
+    stopCruise,
     held: (...codes) => codes.some((c) => keys.has(c)),
     async lock() {
       try {
