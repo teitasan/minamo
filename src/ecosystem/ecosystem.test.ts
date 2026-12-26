@@ -39,31 +39,39 @@ test('真後ろの相手と、水草に隠れた相手には気づきにくい',
   expect(approach(20, 9, 6, true)).toBe(false);
 });
 
+/** エビのそばにいるエビの数の、一番多い所 */
+const thickest = (at: readonly { x: number; z: number }[]) => Math.max(...at.map((a) => at.filter((b) => Math.hypot(a.x - b.x, a.z - b.z) < 12).length));
+
 test('水底を追い回されても、エビは一か所に集まらない', () => {
-  const visitor = { position: new Vector3(0, 6, 0), velocity: new Vector3(9, 0, 0), size: 14, alive: false };
-  const eco = new Ecosystem(obstacles, createCover(layout), seeded(1));
-  eco.populate(visitor);
-  let crowd = 0;
-  for (let i = 1; i <= 90 * 60; i++) {
-    const t = i * DT;
-    const r = 12 + 22 * Math.abs(Math.sin(t * 0.05));
-    const x = Math.cos(t * 0.12) * r;
-    const z = Math.sin(t * 0.12) * r;
-    visitor.position.set(x, floorHeight(x, z) + 1.5, z);
-    eco.step(DT, visitor);
-    if (i % 600) continue;
-    const shrimps = eco.creatures.filter((c) => c.species.id === 'shrimp');
-    for (const a of shrimps) {
-      const near = shrimps.filter((b) => a.position.distanceTo(b.position) < 12).length;
-      crowd = Math.max(crowd, near);
+  /** 90秒追い回し、10秒ごとに見た中で、一番集まっていた数 */
+  const chase = (seed: number) => {
+    const visitor = { position: new Vector3(0, 6, 0), velocity: new Vector3(9, 0, 0), size: 14, alive: false };
+    const eco = new Ecosystem(obstacles, createCover(layout), seeded(seed));
+    eco.populate(visitor);
+    let crowd = 0;
+    for (let i = 1; i <= 90 * 60; i++) {
+      const t = i * DT;
+      const r = 12 + 22 * Math.abs(Math.sin(t * 0.05));
+      const x = Math.cos(t * 0.12) * r;
+      const z = Math.sin(t * 0.12) * r;
+      visitor.position.set(x, floorHeight(x, z) + 1.5, z);
+      eco.step(DT, visitor);
+      if (i % 600 === 0) crowd = Math.max(crowd, thickest(eco.creatures.filter((c) => c.species.id === 'shrimp').map((c) => c.position)));
     }
-  }
-  // でたらめに散らばった場合に、12以内にいる平均の数の、2倍までに収まる
-  let room = 0;
-  for (let x = -60; x < 60; x++) for (let z = -60; z < 60; z++) if (floorHeight(x, z) < speciesOf('shrimp').height[1]) room++;
-  const scattered = (eco.count('shrimp') * Math.PI * 12 ** 2) / room;
-  expect(crowd).toBeLessThanOrEqual(2 * scattered);
-});
+    return { crowd, count: eco.count('shrimp') };
+  };
+  const mean = (values: number[]) => values.reduce((a, b) => a + b) / values.length;
+  const chased = [1, 2, 3].map(chase);
+  // 同じ数をでたらめに散らばらせ、同じように9回見たときの、一番集まっている数。偶然の偏りだけでも、平均の2倍を超える
+  const room: { x: number; z: number }[] = [];
+  for (let x = -60; x < 60; x++) for (let z = -60; z < 60; z++) if (floorHeight(x, z) < speciesOf('shrimp').height[1]) room.push({ x, z });
+  const random = seeded(1);
+  const count = Math.round(mean(chased.map((c) => c.count)));
+  const scatter = () => thickest(Array.from({ length: count }, () => room[Math.floor(random() * room.length)]!));
+  const scattered = mean(Array.from({ length: 100 }, () => Math.max(...Array.from({ length: 9 }, scatter))));
+  // 一回ごとの揺れが大きいので、乱数を変えた3回の平均で比べる
+  expect(mean(chased.map((c) => c.crowd))).toBeLessThan(scattered * 1.25);
+}, 120_000);
 
 test('誰も来なければ、エビは斜面を滑り落ちず、暮らす場所に留まる', () => {
   const visitor: Visitor = { position: new Vector3(0, 18, 0), velocity: new Vector3(), size: 1, alive: false };

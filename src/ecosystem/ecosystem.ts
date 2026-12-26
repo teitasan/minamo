@@ -1009,8 +1009,9 @@ export class Ecosystem {
     const group = this.groups.get(c.species.id)!;
     /** 子の種。カエルなら、オタマジャクシ */
     const child = life.larva ? speciesOf(life.larva) : c.species;
-    const full = (species: Species) => this.groups.get(species.id)!.length + this.expecting(species) >= stockOf(this.area, species).crowd;
-    if (full(child) || (child !== c.species && full(c.species))) return;
+    const full = (species: Species, share = 1) => this.groups.get(species.id)!.length + this.expecting(species) >= stockOf(this.area, species).crowd * share;
+    // カエルが混み合っていても、オタマジャクシが少なければ産む。食べられる一方で、いなくなってしまうため
+    if (full(child) || (child !== c.species && full(c.species) && full(child, 0.5))) return;
     const mate = group.find(
       (o) => o !== c && this.canBreed(o, life) && o.position.distanceToSquared(c.position) < (life.call ?? L.breedRange) ** 2,
     );
@@ -1020,6 +1021,8 @@ export class Ecosystem {
       // 歩みの遅い水底の子は、親元に溜まらないよう、仲間のいない砂の中から出てこさせる
       const { birth } = child.life!;
       const settles = child.motion === 'bottom' && this.findHome(child, birth / 10, null, 0, at, this.area.within(c.position.x, c.position.z));
+      // 岩や岸の中には産まない。めり込むなら、親のいる所へ近づける
+      for (let k = 0; k < 4 && this.obstacles.distance(at.x, at.y, at.z) < footing({ species: child, scale: birth / 10 }); k++) at.lerp(c.position, k < 3 ? 0.5 : 1);
       const baby = createCreature(child, birth, this.smallestSchool(child), at, this.random, child === c.species ? null : c.species);
       if (settles) baby.buryTime = this.between(1, 3);
       baby.age = 0;
@@ -1157,7 +1160,10 @@ export class Ecosystem {
       const [bottom, top] = species.schools > 0 ? grazingDepth(this.sky, species.height) : species.height;
       const low = Math.max(this.levelled(bottom, x, z), floor + clear);
       const y = this.between(low, Math.max(low, this.levelled(top, x, z)));
-      if (y > surface - clear * 0.5 || this.obstacles.distance(x, y, z) < clear) continue;
+      // 底から垂直に clear だけ離しても、斜面では面までの隔たりがそれより短い。浅い川では、底近くで暮らす種の居場所が
+      // なくなるので、半分探しても見つからなければ、岩と流木からの隔たりだけを見る
+      const gap = i < 20 ? this.obstacles.distance(x, y, z) : this.obstacles.solidDistance(x, y, z);
+      if (y > surface - clear * 0.5 || gap < clear) continue;
       return out.set(x, y, z), true;
     }
     return false;

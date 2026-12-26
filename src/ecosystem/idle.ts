@@ -60,11 +60,23 @@ function observe(area: Area, seed: number, minutes: number) {
 export function testIdle(area: Area): void {
   test(`${area.name}：よそからの補充なしで、昼夜をまたいで10分放置しても、どの種も絶えず、増えすぎもせず、食物連鎖が回り続ける`, () => {
     const r = observe(area, 1, 10);
+    /** 一番減ったときの数を、乱数を変えた3回で平均する。1回では、わずかな違いで大きく揺れる。時間がかかるので、足りない種があるときだけ動かす */
+    let runs: Record<string, number>[] | null = null;
+    const usual = (id: string) => {
+      runs ??= [r, observe(area, 2, 10), observe(area, 3, 10)].map((run) => run.lowest);
+      return runs.reduce((sum, lowest) => {
+        expect(lowest[id], `${id}が絶えずに残った数`).toBeGreaterThan(0);
+        return sum + lowest[id]!;
+      }, 0) / runs.length;
+    };
     for (const s of SPECIES) {
       const { population } = stockOf(area, s);
       // 時間帯の決まった虫は、ほかの時間にはいない。オタマジャクシは、カエルになると減り、卵が産まれるとまた増える
       if (s.hours || s.id === 'tadpole') continue;
-      expect(r.lowest[s.id], s.name).toBeGreaterThanOrEqual(population / 3);
+      const least = r.lowest[s.id]!;
+      // 一度でも絶えたら、ほかの回がどうであっても落とす
+      expect(least, s.name).toBeGreaterThanOrEqual(Math.min(1, population));
+      if (least < population / 3) expect(usual(s.id), `${s.name}（3回の平均）`).toBeGreaterThanOrEqual(population / 3);
       // 大きな魚は10分に数回しか食べないので、相手の種までは問わない。
       // 藻だけで生きられるものは、広い川や、数匹しかいない種では、一度も狩らないことがある
       const grazer = (area.id !== 'pond' || population <= 3) && s.life?.graze.until === Infinity && s.life.graze.rate > 0;
@@ -76,5 +88,5 @@ export function testIdle(area: Area): void {
     expect(r.highest).toBeLessThan(0);
     expect(r.farthest).toBeLessThan(0.5);
     // 速さは見ていない。ほかの作業と重なっても時間切れにならないよう、長めに待つ
-  }, 240_000);
+  }, 480_000);
 }

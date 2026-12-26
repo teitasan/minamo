@@ -333,7 +333,7 @@ export const SPECIES: readonly Species[] = [
     id: 'dace', kind: 'fish', name: 'カワムツ',
     note: 'えらから尾まで続く、太い紺の帯が目印。オイカワの群れを追う。小さいうちは、こちらが追われる側になる。',
     motion: 'swim', size: [10, 14], population: 22, height: [8, 26],
-    cruise: 3.1, burst: 9.6, sight: 12, alarm: 11, diet: [...FALLEN, 'earthworm', ...SHRIMPS, 'tadpole', 'treefrog', 'minnow', 'ricefish'], hunt: { from: 85, full: 60 }, damage: 25, schools: 0,
+    cruise: 3.1, burst: 9.6, sight: 12, alarm: 11, diet: [...FALLEN, 'earthworm', ...SHRIMPS, 'tadpole', 'minnow', 'ricefish'], hunt: { from: 85, full: 60 }, damage: 25, schools: 0,
     life: { birth: 3.5, mature: 10, matureTime: 100, hunger: 0.25, brood: 3, cost: 45, rest: 130, graze: { rate: 1.6, until: 7 }, crowd: 32 },
   },
   {
