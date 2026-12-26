@@ -11,7 +11,7 @@ export type Habit = Readonly<Record<keyof typeof B.plain, number>>;
 const HABITS: Partial<Record<SpeciesId, Habit>> = B.habits;
 export const habitOf = (id: SpeciesId): Habit => HABITS[id] ?? B.plain;
 
-/** 食べている間の、体の動き。姿勢は、ふだんの姿勢に足す角度と、体長に対する前への移動 */
+/** 食べている間の、体の動き。姿勢は、ふだんの姿勢に足す角度。体の位置は動かさない。見た目だけ前へ出すと、終わりに元の所へ引き戻されて見える */
 export interface BitePose extends Gape {
   /** 尾で蹴る強さ */
   readonly kick: number;
@@ -19,9 +19,8 @@ export interface BitePose extends Gape {
   readonly pitch: number;
   readonly roll: number;
   readonly bend: number;
-  readonly ahead: number;
 }
-export const CALM: BitePose = { ...SHUT, kick: 0, yaw: 0, pitch: 0, roll: 0, bend: 0, ahead: 0 };
+export const CALM: BitePose = { ...SHUT, kick: 0, yaw: 0, pitch: 0, roll: 0, bend: 0 };
 
 /** from から rise 秒で立ち上がり、until から fall 秒で収まる */
 const swell = (t: number, from: number, rise: number, until: number, fall: number): number =>
@@ -62,7 +61,6 @@ export function biteAt(habit: Habit, t: number, shut: number, side: number): Bit
     pitch: 0,
     roll: shake * 0.6 * side * swing,
     bend: clamp(swing * shake * 3.2, -1, 1),
-    ahead: 0,
   };
 }
 
@@ -81,20 +79,33 @@ const scatter = (n: number, salt: number) => {
   return x - Math.floor(x);
 };
 
-/** 漂うプランクトンを、時々ついばむ。clock は見ている時計、quirk は個体ごとの数 */
-export function peckAt(clock: number, quirk: number): BitePose {
+/** 何回目のついばみの、どこまで進んだか（0〜1）。ついばんでいなければ null */
+function peckOf(clock: number, quirk: number): { readonly turn: number; readonly part: number } | null {
   const beat = clock / B.peckEvery + quirk * 17;
   const turn = Math.floor(beat);
-  if (scatter(turn, quirk) < 0.3) return CALM;
-  const t = (beat - turn) * B.peckEvery - scatter(turn, quirk + 3) * (B.peckEvery - B.peckTime);
-  if (t < 0 || t > B.peckTime) return CALM;
-  const part = t / B.peckTime;
+  if (scatter(turn, quirk) < 0.3) return null;
+  const part = ((beat - turn) * B.peckEvery - scatter(turn, quirk + 3) * (B.peckEvery - B.peckTime)) / B.peckTime;
+  return part < 0 || part > 1 ? null : { turn, part };
+}
+
+/** ついばむときに、前へ出る速さ（毎秒、体長に対する割合）。出たあとは、戻らずにそこから泳ぎ続ける */
+export function peckDart(clock: number, quirk: number): number {
+  const { part } = peckOf(clock, quirk) ?? { part: 1 };
+  const rush = 0.6;
+  return part < rush ? (B.peckReach / (rush * 0.5 * B.peckTime)) * Math.sin((part / rush) * Math.PI) ** 2 : 0;
+}
+
+/** 漂うプランクトンを、時々ついばむ。clock は個体の時計、quirk は個体ごとの数 */
+export function peckAt(clock: number, quirk: number): BitePose {
+  const peck = peckOf(clock, quirk);
+  if (!peck) return CALM;
+  const { turn, part } = peck;
   const lunge = Math.sin(part * Math.PI);
   const [up, aside] = [scatter(turn, quirk + 5) - 0.35, scatter(turn, quirk + 9) - 0.5];
   return {
     ...CALM,
     mouth: 0.7 * swell(part, 0.2, 0.2, 0.48, 0.16), throat: 0.6 * swell(part, 0.28, 0.2, 0.55, 0.3), gill: 0.5 * swell(part, 0.55, 0.15, 0.72, 0.28),
-    kick: 0.5 * swell(part, 0, 0.12, 0.3, 0.3), pitch: up * 0.5 * lunge, yaw: aside * 0.7 * lunge, bend: aside * 1.2 * lunge, ahead: 0.09 * lunge,
+    kick: 0.5 * swell(part, 0, 0.12, 0.3, 0.3), pitch: up * 0.5 * lunge, yaw: aside * 0.7 * lunge, bend: aside * 1.2 * lunge,
   };
 }
 
@@ -109,7 +120,7 @@ export function scrapeAt(part: number, side: number): BitePose {
     ...CALM,
     mouth: swell(part, 0.04, 0.28, 0.66, 0.16), throat: 0.35 * swell(part, 0.4, 0.2, 0.7, 0.2), gill: 0.35 * swell(part, 0.7, 0.12, 0.84, 0.15),
     brake: 0.7 * press, kick: 0.6 * swell(part, 0.3, 0.12, 0.6, 0.25),
-    roll: side * 0.95 * press, yaw: side * (0.62 * sweep - 0.16 * press), pitch: -0.2 * press, bend: side * (0.85 * sweep - 0.25 * press), ahead: 0.05 * press,
+    roll: side * 0.95 * press, yaw: side * (0.62 * sweep - 0.16 * press), pitch: -0.2 * press, bend: side * (0.85 * sweep - 0.25 * press),
   };
 }
 

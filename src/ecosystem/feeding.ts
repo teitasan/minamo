@@ -1,12 +1,13 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { directionOf } from '../core/angles';
-import { biteEnds, habitOf, leadOf, shutAt } from '../creatures/bite';
+import { biteEnds, habitOf, leadOf, peckAt, peckDart, shutAt } from '../creatures/bite';
 import { waterAt } from '../world/terrain';
 import type { Creature } from './creature';
 
 const B = CONFIG.feeding;
 const S = B.scrape;
+const [probe, away, onto] = [new Vector3(), new Vector3(), new Vector3()];
 
 /** 獲物に噛みつく動きの進み具合。時刻は、構え始めてからの秒数 */
 export interface Bite {
@@ -47,6 +48,28 @@ export function closeOn(c: Creature, prey: Creature | null): void {
   c.bite = { time, met: time, shut: shutAt(habit, time), prey };
 }
 
+/** 食べたあとは、身を翻した先へ泳ぎ抜ける。狩りの前に目指していた所は、たいてい後ろにある */
+export function carryOn(c: Creature): void {
+  directionOf(c.yaw + habitOf(c.species.id).veer * sideOf(c), 0, probe);
+  c.goal.copy(c.position).addScaledVector(probe, 3 + 5 * c.scale);
+  c.goalTime = B.onward;
+}
+
+/** 泳ぎながら、小さな餌をついばむ種と大きさか。石の藻を削る種は、育つとついばまない */
+export const pecks = ({ species: { life, scrapes, motion }, mode, size, bite, scrape }: Creature): boolean =>
+  motion === 'swim' && mode === 'wander' && !bite && !scrape && life !== null && size <= life.graze.until && !(scrapes && size > life.mature * 0.6);
+
+/** ついばむ勢いで、前へ出る */
+export function stepPeck(c: Creature, dt: number): void {
+  if (!pecks(c)) return;
+  c.peckClock += dt;
+  const dart = peckDart(c.peckClock, c.quirk);
+  // 休んでいる間は、口だけを動かす
+  if (dart === 0 || c.restTime > 0 || c.airTime > 0) return;
+  const { yaw, pitch } = peckAt(c.peckClock, c.quirk);
+  c.position.addScaledVector(directionOf(c.yaw + yaw, c.pitch + pitch, probe), dart * c.scale * dt);
+}
+
 export function stepBite(c: Creature, dt: number): void {
   const { bite, velocity } = c;
   if (!bite) return;
@@ -57,7 +80,8 @@ export function stepBite(c: Creature, dt: number): void {
   if (bite.time > biteEnds(habit, bite.shut)) c.bite = null;
   const since = bite.time - bite.met;
   if (!(since >= 0)) return;
-  if (since < B.brakeTime) velocity.multiplyScalar(Math.exp(-B.brakeDrag * habit.brake * dt));
+  // その場に踏ん張る。水に対して止まるのではなく、流れに押し戻されないように泳ぐ
+  if (since < B.brakeTime) velocity.add(c.flow).multiplyScalar(Math.exp(-B.brakeDrag * habit.brake * dt)).sub(c.flow);
   // くわえたまま身を翻す
   const turning = bite.time - bite.shut;
   if (turning > 0 && turning < B.veerTime && c.mode === 'wander') {
@@ -74,8 +98,6 @@ export interface Surfaces {
   solidDistance(x: number, y: number, z: number): number;
   normal(p: Vector3, out: Vector3): Vector3;
 }
-
-const [probe, away, onto] = [new Vector3(), new Vector3(), new Vector3()];
 
 /** 近くの面のうち、削りやすい所を選ぶ。水底より、岩を好む。なければ null */
 export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
@@ -106,8 +128,8 @@ export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
   return { spot, forward, time: 0, patience: S.patience };
 }
 
-/** 口が石に届くときの、体の真ん中の位置 */
-export const besideStone = ({ spot, forward }: Scrape, scale: number, out: Vector3): Vector3 => out.copy(spot).addScaledVector(forward, -0.46 * scale);
+/** 口を石に押し当てるときの、体の真ん中の位置 */
+export const besideStone = ({ spot, forward }: Scrape, scale: number, out: Vector3): Vector3 => out.copy(spot).addScaledVector(forward, -0.43 * scale);
 
 /** 削り終える時刻。削る回数は、個体ごとに少し違う */
 export const scrapeEnds = ({ quirk }: Creature): number => S.strokeTime * (S.strokes + Math.floor(quirk * 3));

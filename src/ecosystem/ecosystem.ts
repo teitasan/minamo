@@ -14,7 +14,7 @@ import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
 import { floorHeight, waterAt } from '../world/terrain';
 import { createCreature, footing, isExposed, resize, type Creature, type Quarry } from './creature';
-import { besideStone, closeOn, findStone, openFor, scrapeEnds, scrapeRest, sideOf, stepBite } from './feeding';
+import { besideStone, carryOn, closeOn, findStone, openFor, scrapeEnds, scrapeRest, sideOf, stepBite, stepPeck } from './feeding';
 import { Pasture, type Carcass } from './food';
 
 const { waterLevel } = CONFIG.world;
@@ -430,6 +430,7 @@ export class Ecosystem {
     if (change.length() > limit) change.setLength(limit);
     velocity.add(change);
     stepBite(c, dt);
+    stepPeck(c, dt);
     position.addScaledVector(velocity, dt).addScaledVector(c.flow, dt);
     this.contain(c);
 
@@ -896,7 +897,7 @@ export class Ecosystem {
   private attack(c: Creature): void {
     c.mode = 'wander';
     c.target = null;
-    c.goalTime = 0;
+    carryOn(c);
     c.hungerTime = this.between(...D.rest);
     closeOn(c, null);
     this.events.attacked?.(c);
@@ -907,6 +908,7 @@ export class Ecosystem {
   private snap(c: Creature, prey: Creature): void {
     c.mode = 'wander';
     c.target = null;
+    carryOn(c);
     c.hungerTime = restRatio(this.sky) * this.between(...L.mealRest);
     const slipped = this.random() >= biteChance(c.size, prey.size, prey.energy.max) && this.wound(prey, c.position, biteDamage(c.size, prey.size));
     closeOn(c, slipped ? null : prey);

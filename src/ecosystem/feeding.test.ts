@@ -4,7 +4,7 @@ import { CONFIG } from '../config';
 import { biteEnds, habitOf, leadOf } from '../creatures/bite';
 import { speciesOf, type SpeciesId } from '../creatures/species';
 import { createCreature } from './creature';
-import { closeOn, findStone, openFor, stepBite } from './feeding';
+import { closeOn, findStone, openFor, stepBite, stepPeck } from './feeding';
 
 const DT = 1 / 60;
 const make = (id: SpeciesId, size: number, position = new Vector3(0, 10, 0)) => createCreature(speciesOf(id), size, -1, position, () => 0.3);
@@ -45,6 +45,32 @@ test('ブルーギルは止まって食べ、ハスは勢いのまま走り抜�
   expect(after('hunter', 18).speed).toBeLessThan(1);
   expect(after('bass', 30).speed).toBeCloseTo(10);
   expect(after('apex', 45).turned).toBeCloseTo(CONFIG.feeding.habits.apex.veer, 0);
+});
+
+test('ついばむと前へ出て、元の所へは戻らない', () => {
+  const c = make('minnow', 8);
+  c.yaw = 0;
+  let farthest = 0;
+  for (let t = 0; t < 30; t += DT) {
+    stepPeck(c, DT);
+    expect(c.position.z).toBeGreaterThanOrEqual(farthest);
+    farthest = c.position.z;
+  }
+  expect(farthest).toBeGreaterThan(CONFIG.feeding.peckReach * c.scale * 5);
+});
+
+test('川で獲物をくわえて止まっても、流れに押し戻されない', () => {
+  const c = make('hunter', 18);
+  c.velocity.set(0, 0, 10);
+  c.flow.set(0, 0, -3);
+  closeOn(c, null);
+  let [z, farthest] = [0, 0];
+  for (let t = 0; t < CONFIG.feeding.brakeTime; t += DT) {
+    stepBite(c, DT);
+    z += (c.velocity.z + c.flow.z) * DT;
+    farthest = Math.max(farthest, z);
+  }
+  expect(z).toBeCloseTo(farthest);
 });
 
 test('アユは岩を選び、流れに頭を向けて口を下げる', () => {

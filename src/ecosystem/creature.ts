@@ -88,6 +88,8 @@ export interface Creature extends Quarry {
   /** 石の藻を削る動き。していなければ null。scrapeWait は、次に削りに行くまでの時間 */
   scrape: Scrape | null;
   scrapeWait: number;
+  /** プランクトンをついばむ間合いを決める時計 */
+  peckClock: number;
   /** 次に息をしに上がるまでの時間、水面で息をしている時間、足を止めている残り時間 */
   breathTime: number;
   airTime: number;
@@ -140,7 +142,7 @@ export function createCreature(
     fleeTime: 0,
     hungerTime: 0,
     woundTime: 0, limp: 1, bitten: false, angry: false,
-    bite: null, scrape: null, scrapeWait: 0, feast: null,
+    bite: null, scrape: null, scrapeWait: 0, peckClock: 0, feast: null,
     // 全員がそろって上がらないよう、ずらしておく
     breathTime: (species.breath ?? 0) * ((adult * 100) % 1), airTime: 0, restTime: 0, leaving: false,
     swimPhase: random() * 10, swimEffort: 0,

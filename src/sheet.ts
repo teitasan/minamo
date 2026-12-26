@@ -171,7 +171,7 @@ const scatter = (n: number, salt: number) => {
 };
 
 function shoot(shoal: Shoal, shot: Shot & { readonly part?: number }): HTMLCanvasElement {
-  const { kick, yaw, pitch, roll, bend: lean, ahead, ...gape } = shot.pose ?? { ...CALM, ...SHUT };
+  const { kick, yaw, pitch, roll, bend: lean, ...gape } = shot.pose ?? { ...CALM, ...SHUT };
   const { from, span, at = [0.5, 0], dress = Number(params.get('dress') ?? 0), young, hour = 12, level = 'near', effort = Number(params.get('effort') ?? 0.15), bend = 0, crowd = 1, place, phase = 1 } = shot;
   const grown = Number(params.get('cm') ?? 10);
   const size = young ? Number(params.get('young') ?? grown * 0.35) : grown;
@@ -197,7 +197,7 @@ function shoot(shoal: Shoal, shot: Shot & { readonly part?: number }): HTMLCanva
     const position = alone ? centre : centre.clone().add(new THREE.Vector3((a - 0.5) * 4, (b - 0.5) * 2.6, (c - 0.5) * 5).multiplyScalar(scale));
     shoal.add(
       {
-        position: position.clone().add(new THREE.Vector3(0, 0, ahead * scale)), yaw: alone ? yaw : (a - 0.5) * 0.8, pitch, roll,
+        position: position.clone(), yaw: alone ? yaw : (a - 0.5) * 0.8, pitch, roll,
         scale: its / 10, swimPhase: phase + n * 1.7, swimEffort: Math.max(effort, kick),
       },
       { ...(alone ? { dress, tone: 1 } : shoal.look(its, scatter(n, 4))), bend: bend + lean, arch }, gape,

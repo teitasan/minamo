@@ -175,8 +175,7 @@ renderer.setAnimationLoop((now) => {
       const [a, b, c] = [Math.sin(n * 12.9) * 43758.5, Math.sin(n * 78.2) * 43758.5, Math.sin(n * 37.7) * 43758.5].map((x) => x - Math.floor(x)) as [number, number, number];
       const position = centre.clone().add(n === 0 ? still : new THREE.Vector3((a - 0.5) * 5, (b - 0.5) * 3, (c - 0.5) * 6).multiplyScalar(scale));
       const { dress: worn, tone } = shoal.look(size.valueAsNumber, n === 0 ? 0 : c);
-      const { yaw: aside, pitch, roll, bend, kick, ahead, ...gape } = feedingOf(species);
-      position.z += ahead * scale;
+      const { yaw: aside, pitch, roll, bend, kick, ...gape } = feedingOf(species);
       shoal.add(
         { position, yaw: aside + (n === 0 ? 0 : (a - 0.5) * 0.5), pitch, roll, scale, swimPhase: phase + n * 1.7, swimEffort: Math.max(power, kick) },
         { dress: n === 0 ? dress.valueAsNumber : worn, tone: n === 0 ? 1 : tone, bend: species.sideways ? 1 : motion.bend + bend },

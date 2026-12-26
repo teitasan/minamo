@@ -11,7 +11,7 @@ import { AREAS, stockOf } from '../world/areas';
 import { floorHeight, leanOnFloor } from '../world/terrain';
 import { archOf, courseOnFloor, NECK, REACH, spineOf, STIFF, Trail, type Arch, type Supple } from '../creatures/arch';
 import { footing, type Creature } from './creature';
-import { sideOf } from './feeding';
+import { pecks, sideOf } from './feeding';
 import type { Carcass } from './food';
 import type { Sight } from './sight';
 
@@ -52,7 +52,7 @@ export function createEcosystemView(
     const shoal = shoals.get(id)!;
     shoal.add(stance, { ...shoal.look(size, quirk), bend, arch }, gape);
   };
-  /** ついばむ間合いを決める時計 */
+  /** エビやザリガニが、餌をつまむ間合いを決める時計 */
   let clock = 0;
   const [mouthAt, preyAt, facing] = [new Vector3(), new Vector3(), new Vector3()];
   const ease = (from: WeakMap<Creature, number>, c: Creature, goal: number, rate: number, dt: number) => {
@@ -64,7 +64,7 @@ export function createEcosystemView(
   };
   /** 食べる動き。何もしていなければ、ふだんのまま */
   const feedingOf = (c: Creature, dt: number): BitePose => {
-    const { species: { id, motion, life }, bite, scrape } = c;
+    const { species: { id, motion }, bite, scrape } = c;
     const habit = habitOf(id);
     if (motion === 'surface' || motion === 'sink') return CALM;
     if (motion === 'bottom') {
@@ -77,7 +77,7 @@ export function createEcosystemView(
     // プレイヤーを狙って構えている間は、体を溜める
     const coil = ease(coils, c, c.mode === 'chase' && c.windTime > 0 ? MathUtils.lerp(0.3, 1, habit.coil) : 0, 6, dt);
     if (coil > 0) return { ...CALM, coil: coil * sideOf(c), brake: coil * 0.6 };
-    return c.mode === 'wander' && life && c.size <= life.graze.until && !(c.species.scrapes && c.size > life.mature * 0.6) ? peckAt(clock, c.quirk) : CALM;
+    return pecks(c) ? peckAt(c.peckClock, c.quirk) : CALM;
   };
   /** くわえた獲物が、吸い込まれて口の奥へ消えるまで */
   const drawPrey = (c: Creature, at: Vector3, yaw: number, pitch: number) => {
@@ -154,7 +154,7 @@ export function createEcosystemView(
       if (c.species.motion === 'bottom') buried.set(c, sink);
       if (sink > 0.97) continue;
       position.lerpVectors(c.previousPosition, c.position, alpha).setY(position.y - sink * c.scale * 0.35);
-      const { yaw, pitch, roll, bend, ahead, kick, ...gape } = feedingOf(c, dt);
+      const { yaw, pitch, roll, bend, kick, ...gape } = feedingOf(c, dt);
       const turned = MathUtils.lerp(c.previousYaw, c.yaw, alpha) + yaw;
       let [tilted, tipped] = [MathUtils.lerp(c.previousPitch, c.pitch, alpha) + pitch, roll];
       if (c.species.motion === 'bottom') {
@@ -174,7 +174,6 @@ export function createEcosystemView(
         position.sub(base.applyEuler(turn.set(-tilted, turned, 0)).multiplyScalar(c.scale));
       }
       drawPrey(c, position, turned, tilted);
-      if (ahead) position.addScaledVector(directionOf(turned, tilted, facing), ahead * c.scale);
       draw(c.species.id, {
         position, yaw: turned, pitch: tilted, roll: tipped,
         scale: c.scale * share * MathUtils.smoothstep(c.age, -0.2, HATCH_TIME),
