@@ -34,6 +34,7 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform float uTime;
+  uniform int uRippleCount;
   uniform vec4 uRipples[${MAX_RIPPLES}]; // x, z, 始まった時刻, 強さ
   uniform vec3 uDeep;
   uniform sampler2D uSlope;
@@ -79,10 +80,9 @@ const fragmentShader = /* glsl */ `
     vec2 slope = mix(waves(early), waves(late), swap) * (0.9 + rapid * 2.4);
     float froth = rapid > 0.0 ? mix(foam(vLine.xy - vec2(0.0, speed * before), vLine.z), foam(vLine.xy - vec2(0.0, speed * after), vLine.z), swap) * rapid : 0.0;
     float crest = 0.0;
-    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+    for (int i = 0; i < uRippleCount; i++) {
       vec4 r = uRipples[i];
       float age = uTime - r.z;
-      if (r.w <= 0.0 || age > 4.0) continue;
       vec2 away = vWorld.xz - r.xy;
       float d = length(away);
       float front = d - age * (2.2 + r.w * 2.0);
@@ -150,10 +150,13 @@ export interface WaterLight {
 
 export function createWater(light: WaterLight, waves: Waves): Water {
   const ripples = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -100, 0));
+  // 発生順に詰め直すと、上書きが一周したときに加算順が変わる。元のスロット順で渡す。
+  const active = ripples.slice();
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     uTime: { value: 0 },
-    uRipples: { value: ripples },
+    uRipples: { value: active },
+    uRippleCount: { value: 0 },
     uSunDirection: { value: light.direction },
     uSunColor: { value: light.color },
     uSky: { value: light.sky },
@@ -193,6 +196,15 @@ export function createWater(light: WaterLight, waves: Waves): Water {
   };
 
   let next = 0;
+  function collectRipples() {
+    // GLSL の highp と同じ単精度で、発生からちょうど4秒の輪も残す。
+    const now = Math.fround(uniforms.uTime.value);
+    let count = 0;
+    for (const r of ripples) {
+      if (Math.fround(r.w) > 0 && Math.fround(now - Math.fround(r.z)) <= 4) active[count++] = r;
+    }
+    uniforms.uRippleCount.value = count;
+  }
   return {
     pond: sheet(-POND_EDGE, -POND_EDGE, Math.round((SEAM + POND_EDGE) / CELL * 2), Math.round((POND_EDGE * 4) / CELL), CELL / 2, () => waterLevel,
       (i, j) => [-POND_EDGE + (j * CELL) / 2, -POND_EDGE + (i * CELL) / 2, 0], () => true)!,
@@ -230,7 +242,11 @@ export function createWater(light: WaterLight, waves: Waves): Water {
     ripple(x, z, strength) {
       ripples[next]!.set(x, z, uniforms.uTime.value, strength);
       next = (next + 1) % MAX_RIPPLES;
+      collectRipples();
     },
-    update: (dt) => void (uniforms.uTime.value += dt),
+    update(dt) {
+      uniforms.uTime.value += dt;
+      if (uniforms.uRippleCount.value) collectRipples();
+    },
   };
 }

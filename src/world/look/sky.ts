@@ -24,6 +24,8 @@ vec3 skyAt(vec3 dir, float t) {
   float toSun = max(dot(dir, uSunDirection), 0.0);
   color += uSunColor * (pow(toSun, 900.0) * 6.0 + pow(toSun, 40.0) * 0.28 + pow(toSun, 6.0) * 0.08) * (1.0 - cloud * 0.6);
   // 池を囲む林。奥の列ほど低く、かすむ
+  // 木立の上端は最大 0.02 + 0.34 + 0.05 + 0.02。ぼかし幅 0.012 も越えたら空だけ。
+  if (dir.y > 0.45) return color;
   float turn = atan(dir.x, dir.z);
   vec2 ring = vec2(cos(turn), sin(turn));
   float back = 0.15 + 0.10 * skyCloud(ring * 5.0 + 20.0) + 0.035 * skyNoise(ring * 41.0);
