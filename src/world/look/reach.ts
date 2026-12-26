@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { checkBox } from './culling';
 import { CONFIG } from '../../config';
 import { LAND_SIGHT, WATER_SIGHT } from './optics';
 
@@ -46,22 +47,66 @@ float standing() { return 1.0 - smoothstep(aReach * ${GROWN.toFixed(2)}, aReach,
 /** 見える間だけ描くひとまとまり */
 export interface Bed {
   readonly meshes: readonly THREE.Mesh[];
+  readonly group?: THREE.Group;
   /** カメラから遠いものと、水の上か下かで要らないものを隠す */
   hide(at: THREE.Vector3, above: boolean): void;
 }
 
+/** 移動のたびに全水域を走査しない。再検索までに動ける距離を余分に残す。 */
+const STEP = 24;
+function nearby<T extends THREE.Mesh>(meshes: readonly T[], far: number) {
+  const origin = new THREE.Vector3(Infinity, 0, 0);
+  // 初回のシェーダー準備には全区画を含め、その後は近辺だけを Three.js に渡す。
+  const group = new THREE.Group();
+  if (meshes.length) group.add(...meshes);
+  // 親も子も恒等行列で固定。子の行列更新のために毎コマ巡回する必要はない。
+  group.updateMatrixWorld = () => {};
+  const local: T[] = [];
+  const around = (at: THREE.Vector3) => {
+    if (origin.distanceToSquared(at) <= STEP * STEP) return local;
+    origin.copy(at);
+    local.length = 0;
+    for (const mesh of meshes) {
+      const sphere = mesh instanceof THREE.InstancedMesh ? mesh.boundingSphere! : mesh.geometry.boundingSphere!;
+      if (sphere.distanceToPoint(at) <= far + STEP) local.push(mesh);
+      else mesh.visible = false;
+    }
+    group.clear();
+    if (local.length) group.add(...local);
+    return local;
+  };
+  return { group, around };
+}
+
 /** 地面や岩のように、霧に溶けきるまで見えているもの */
 export function lasting(meshes: readonly THREE.Mesh[]): Bed {
-  const spheres = meshes.map((m) => {
-    if (m instanceof THREE.InstancedMesh) return m.boundingSphere!;
+  for (const m of meshes) {
+    if (m instanceof THREE.InstancedMesh) continue;
+    checkBox(m);
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
-    return m.geometry.boundingSphere!;
-  });
+  }
+  const { group, around } = nearby(meshes, Math.max(LAND_SIGHT, WATER_SIGHT));
   return {
-    meshes,
+    meshes, group,
     hide(at, above) {
       const sight = above ? LAND_SIGHT : WATER_SIGHT;
-      meshes.forEach((m, i) => void (m.visible = spheres[i]!.distanceToPoint(at) < sight));
+      for (const m of around(at)) {
+        const sphere = m instanceof THREE.InstancedMesh ? m.boundingSphere! : m.geometry.boundingSphere!;
+        m.visible = sphere.distanceToPoint(at) < sight;
+      }
+    },
+  };
+}
+
+/** 草と小物は、近くの区画だけ数を調整する。 */
+export function thinning(meshes: readonly THREE.InstancedMesh[], reach: Reach, onShore = false): Bed {
+  const { group, around } = nearby(meshes, reach.far);
+  return {
+    meshes, group,
+    hide(at, above) {
+      const local = around(at);
+      if (onShore && !above) for (const m of local) m.visible = false;
+      else thin(local, at, reach);
     },
   };
 }

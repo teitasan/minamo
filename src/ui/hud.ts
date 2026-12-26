@@ -177,11 +177,12 @@ export function createHud() {
   };
 }
 
-export type Screen = 'start' | 'pause' | 'playing' | 'over';
+export type Screen = 'start' | 'pause' | 'map' | 'playing' | 'over';
 
 const START_LABEL: Record<Screen, string> = {
   start: 'クリックして開始',
   pause: 'クリックして続ける',
+  map: '',
   playing: '',
   over: 'もう一度',
 };

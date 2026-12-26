@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { checkInstances } from './culling';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../../config';
 import { patch } from '../../creatures/fish/light';
@@ -12,7 +13,7 @@ import { LENGTH } from '../river/plan';
 import { floorHeight, nearPond, waterAt } from '../terrain';
 import { groundAt } from './floor';
 import { glowUniforms, LEVEL_HEAD, SCENE_LOOK, type Glow } from './ground';
-import { borrow, giveReach, REACH_HEAD, thin, type Bed, type Eye, type Reach } from './reach';
+import { borrow, giveReach, REACH_HEAD, thinning, type Bed, type Eye, type Reach } from './reach';
 
 /** 池に置く数に対する、川に置く数 */
 const RIVER_SHARE = 14;
@@ -212,10 +213,11 @@ export function createDebris({ eye, ...light }: Glow & { readonly eye: Eye }, ob
       });
       mesh.computeBoundingSphere();
       giveReach(mesh, reach);
+      checkInstances(mesh, eye.value);
       mesh.receiveShadow = true;
       return mesh;
     });
-    return { meshes, hide: (at) => thin(meshes, at, reach) };
+    return thinning(meshes, reach);
   };
   const pebbles = (detail: number) => [1, 2, 3].map((seed) => pebble(seed, detail));
   return [

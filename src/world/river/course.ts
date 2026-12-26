@@ -120,6 +120,14 @@ const levels = table((s) => {
   return level;
 });
 export const levelAt = (s: number, n = 0): number => read(levels, slanted(s, n));
+/** 段に沿って測った道のりでの、水面の高さ */
+export const levelAlong = (t: number): number => read(levels, t);
+/** slanted の逆。段に沿って測った道のりが t になる、線の上の道のり */
+export function straight(t: number, n: number): number {
+  let s = t;
+  for (let k = 0; k < 6; k++) s += t - slanted(s, n);
+  return s;
+}
 
 /** 滝の中にいる割合（0〜1）と、早瀬の中にいる割合 */
 const share = (falls: boolean) => table((s) => STEPS.reduce((most, { at, drop, run }) => {
@@ -186,6 +194,9 @@ const ravineDepth = table((s) => {
   return mix(mix(start, dug, down), LIP, up ** 0.85);
 });
 
+/** 岩壁に挟まれた廊下などの、とくに深い所 */
+const deeper = table((s) => BULGES.reduce((d, [at, reach, , more]) => d + more * Math.exp(-(((s - at) / reach) ** 4)), 0));
+
 /** 曲がりの頂点ごとの、淵の深さ */
 const poolDepth = table((s) => {
   let depth = 0;
@@ -202,7 +213,7 @@ function deepest(s: number, bend: number): number {
   const [r, m, l] = shareAt(s);
   const pool = read(poolDepth, s);
   const dug = smooth(0.1, 0.92, Math.abs(bend));
-  return r * read(ravineDepth, s) + m * mix(MID.riffle, pool, dug) + l * mix(LOW.riffle, pool, dug);
+  return r * (read(ravineDepth, s) + read(deeper, s)) + m * mix(MID.riffle, pool, dug) + l * mix(LOW.riffle, pool, dug);
 }
 
 /** 水の中の、岸の一番急な傾き */
@@ -275,7 +286,8 @@ export function floorOf(s: number, n: number, beyond = 0): number {
   const out = Math.abs(n) - half;
   const level = levelAt(s, n);
   const floor = out <= 0 ? level - depthOf(s, n, half) : mix(level, read(valley, s), smooth(2, 16, out)) + bankOf(s, n, out);
-  return beyond > 0 ? Math.max(floor, level + 1 + beyond * 1.6) : floor;
+  // 川の端より先は、なだらかな山になる
+  return beyond > 0 ? Math.max(floor, level + smoothMin(1 + beyond * 1.6, 17 + beyond * 0.35 + 6 * noise(n * 0.05, beyond * 0.05, 706), 8)) : floor;
 }
 
 // ---- 流れ ----

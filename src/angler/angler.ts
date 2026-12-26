@@ -111,6 +111,12 @@ export class Angler {
     this.wait = this.between(...A.wait);
   }
 
+  /** 仕掛けを片付ける。魚が、遠くへ一瞬で移ったときに使う */
+  packUp(): void {
+    this.dropLure();
+    this.quit();
+  }
+
   /** 釣り上げた魚を、竿先の下まで引き上げる */
   haul(dt: number, player: Swimmer): void {
     this.mouth.copy(this.tip).y -= 5 + player.scale;

@@ -4,6 +4,7 @@ import { STIFF, STRAIGHT, type Arch, type Supple } from './arch';
 import { fishParts, type FishPlan } from './fish/plan';
 import { castShade, reflectionAt, type WaterLight } from './fish/light';
 import { shellParts, type ShellPlan } from './shell/plan';
+import { cullSchool } from './visibility';
 
 /** 描画に渡す1匹分の姿勢 */
 export interface Stance {
@@ -97,8 +98,7 @@ export class Shoal {
       const mesh = new THREE.InstancedMesh(geometry(level).setAttribute('aMove', move).setAttribute('aLook', look).setAttribute('aGape', gape), material, this.capacity);
       if (arch) mesh.geometry.setAttribute('aArch', arch);
       mesh.instanceMatrix = matrix;
-      // 群れは広く散らばるので、まとめての画面外判定はしない
-      mesh.frustumCulled = false;
+      cullSchool(mesh);
       // 遠くの小さな影は見えないので、描かない
       if (level !== 'far') castShade(mesh, material);
       this.group.add(mesh);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { checkInstances } from './culling';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { num } from '../../creatures/fish/glsl';
 import { patch } from '../../creatures/fish/light';
@@ -142,6 +143,7 @@ export function createRocks(rocks: readonly Rock[], surfaces: Surfaces, light: G
     });
     geometry.setAttribute('aRock', new THREE.InstancedBufferAttribute(looks, 3));
     mesh.computeBoundingSphere();
+    checkInstances(mesh);
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   });

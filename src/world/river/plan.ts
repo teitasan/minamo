@@ -39,7 +39,8 @@ export const TURNS: readonly Turn[] = [
 
 /**
  * 渓流の段。run が 0 なら、跳ばないと上れない滝。あれば、その長さをかけて下る早瀬で、泳いで上れる。
- * skew は、段が川を斜めに横切る傾き。一番上は、大人（40cm）にならないと越えられない
+ * skew は、段が川を斜めに横切る傾き。
+ * 滝は二つだけ。一番上の大滝は川の果てで、大人（40cm）にならないと越えられない。中ほどの滝は、アマゴとヤマメのすむ所を分ける
  */
 export interface Step {
   readonly at: number;
@@ -48,22 +49,19 @@ export interface Step {
   readonly skew: number;
 }
 export const STEPS: readonly Step[] = [
-  { at: 70, drop: 14, run: 0, skew: 0.1 },
-  { at: 146, drop: 6, run: 0, skew: -0.35 },
-  { at: 164, drop: 3, run: 0, skew: 0.25 },
-  { at: 228, drop: 4.5, run: 46, skew: 0 },
-  { at: 318, drop: 8, run: 0, skew: 0.3 },
-  { at: 374, drop: 3.5, run: 26, skew: -0.2 },
-  { at: 430, drop: 2.5, run: 0, skew: -0.4 },
-  { at: 444, drop: 2.5, run: 0, skew: 0.3 },
-  { at: 457, drop: 2, run: 0, skew: -0.15 },
-  { at: 550, drop: 4, run: 40, skew: 0 },
-  { at: 620, drop: 3.5, run: 0, skew: 0.35 },
+  { at: 78, drop: 14, run: 0, skew: 0.12 },
+  { at: 190, drop: 4, run: 46, skew: 0 },
+  { at: 330, drop: 7, run: 0, skew: -0.26 },
+  { at: 412, drop: 3, run: 40, skew: 0.15 },
+  { at: 474, drop: 3, run: 42, skew: -0.15 },
   { at: 662, drop: 4, run: 34, skew: 0 },
 ];
-/** 渓流の広がる所と狭まる所。位置、及ぶ長さ、川幅の半分の増減 */
-export const BULGES: readonly (readonly [at: number, reach: number, more: number])[] = [
-  [30, 30, 4], [102, 26, 6], [152, 12, -4], [196, 22, 3], [250, 24, -3], [296, 16, 2], [342, 20, 5], [388, 16, -4], [442, 16, 3], [500, 34, 7], [570, 22, -3], [606, 14, 4],
+/**
+ * 渓流の広がる所と狭まる所。位置、及ぶ長さ、川幅の半分の増減、深さの増減。
+ * 上流から、源流の淵、大滝の滝つぼ、岩壁に挟まれた廊下、中ほどの滝の滝つぼ、大岩の早瀬、広く緩いトロ場
+ */
+export const BULGES: readonly (readonly [at: number, reach: number, more: number, deeper: number])[] = [
+  [38, 28, 5, 2], [122, 36, 11, 0], [184, 16, -2, 0], [276, 38, -6.5, 5], [350, 20, 9, 0], [396, 14, -2, 0], [464, 44, 4, 0], [574, 46, 10, 2], [640, 18, -4, 0],
 ];
 
 /** 中州。位置と、長さと幅の半分 */
@@ -71,6 +69,8 @@ export const ISLES: readonly (readonly [s: number, n: number, long: number, wide
 
 /** 名のある大岩。位置と半径。まわりを掘り、下流に砂をためる */
 export const BOULDERS: readonly (readonly [s: number, n: number, r: number])[] = [
+  // 渓流の、大岩の早瀬。岩の裏のよどみをつないで上る
+  [404, -9, 4.2], [424, 7, 5], [437, -6, 3.6], [452, 12, 4], [462, -1, 4.8], [482, -11, 5], [493, 5, 3.8], [507, -3, 4.4], [521, 11, 4.6],
   [2150, 33, 15], [2205, 22, 9], [1180, 26, 9], [1000, -18, 5], [985, 12, 6], [1035, 4, 4], [1950, 14, 6], [1975, -20, 5], [1905, -8, 4],
   [2440, 10, 5], [2465, -16, 4], [860, -24, 8], [3420, 30, 10],
 ];

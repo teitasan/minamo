@@ -21,6 +21,7 @@ import { createStudio, type Portrait } from './creatures/portraits';
 import type { Shoal } from './creatures/shoal';
 import { SPECIES, type SpeciesId } from './creatures/species';
 import type { Creature } from './ecosystem/creature';
+import type { Carcass } from './ecosystem/food';
 import { createSight } from './ecosystem/sight';
 import { createEcosystemView, createShoal } from './ecosystem/view';
 import type { Kin } from './family/kin';
@@ -31,6 +32,7 @@ import { skyAt } from './rules/day';
 import { fullEnergy } from './rules/energy';
 import { FIRST } from './rules/lineage';
 import { addCatch, addLure, parseRecords, reach, reachGeneration, RECORDS_KEY, type Records } from './rules/records';
+import { createAtlas } from './ui/atlas';
 import { createDebug } from './ui/debug';
 import { createDex } from './ui/dex';
 import { createHud, createScreens, type Frame, type KinLabel } from './ui/hud';
@@ -39,6 +41,7 @@ import { byDepth } from './ui/loading/screen';
 import { createMinimap } from './ui/minimap';
 import { createCover } from './world/cover';
 import { createCrumbs } from './world/crumbs';
+import { landingNear } from './world/landing';
 import { createWorldLayout } from './world/layout';
 import { createObstacles } from './world/obstacles';
 import { createScenery } from './world/scenery';
@@ -195,6 +198,14 @@ let deadTime = 0;
 let dawnTime = 0;
 let alpha = 1;
 let playing = false;
+/** 川全体の地図を、泳いでいる途中で開いているか。閉じたら、そのまま続きを泳ぐ */
+let charting = false;
+/** ローディング画面が消えて、遊べるようになったか */
+let ready = false;
+let redraw = true;
+function invalidate() {
+  redraw = true;
+}
 /** 最後に名前を知らせた水域 */
 let area = game.area;
 
@@ -235,9 +246,10 @@ const input = createInput(renderer.domElement, {
   cruise: () => hud.say('自動で前進（W か S で止まる）'),
   lockChange(locked) {
     playing = locked;
+    invalidate();
     sound.setPlaying(locked);
     if (locked && game.death) begin();
-    screens.show(locked ? 'playing' : game.death ? 'over' : 'pause');
+    screens.show(locked ? 'playing' : game.death ? 'over' : charting ? 'map' : 'pause');
   },
 });
 const dex = createDex(portraits, lurePortraits, () => records);
@@ -255,6 +267,33 @@ if (fullscreen.possible) screens.offerFullscreen();
 const debug = createDebug(renderer, (on) => {
   game.sated = on;
   if (on && !game.death) game.energy = fullEnergy();
+});
+
+createAtlas({
+  here: () => ({ x: pose.position.x, z: pose.position.z, heading: pose.yaw }),
+  ready: () => ready && !game.death,
+  opened() {
+    charting = input.locked;
+    if (charting) document.exitPointerLock();
+  },
+  async closed(moved) {
+    const resume = charting || moved;
+    charting = false;
+    if (!resume) return;
+    sound.unlock();
+    // マウスを固定できなければ、一時停止の画面から続ける
+    if (!(await input.lock())) screens.show('pause');
+  },
+  // 地図からの移動は、F3 の表示を出している間だけ
+  landing: (x, z) => (debug.on && !game.death && !game.next ? landingNear(x, z, 0.4 * game.player.scale, obstacles) : undefined),
+  travel(at) {
+    testing = true;
+    game.travel(at, follow.yaw);
+    meal = null;
+    game.player.interpolate(1, pose);
+    follow.snap(target());
+    invalidate();
+  },
 });
 
 const readSteer = () => Number(input.held('KeyD')) - Number(input.held('KeyA'));
@@ -466,8 +505,12 @@ function resize() {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(sharpness.fit(innerWidth * innerHeight, Math.min(devicePixelRatio, 2)));
   renderer.setSize(innerWidth, innerHeight);
+  invalidate();
 }
 addEventListener('resize', resize);
+addEventListener('pageshow', invalidate);
+document.addEventListener('visibilitychange', invalidate);
+renderer.domElement.addEventListener('webglcontextrestored', invalidate);
 resize();
 begin();
 screens.show('start');
@@ -496,6 +539,8 @@ function listen(dt: number) {
   if (depth >= 0) stirs(dt, position, () => ecosystems.flatMap((e) => e.creatures));
 }
 
+const creatures: Creature[] = [];
+const carcasses: Carcass[] = [];
 function draw(now: number) {
   let drawn = 0;
   if (playing) {
@@ -515,8 +560,13 @@ function draw(now: number) {
   drawKin(drawn);
   const { lure } = game.angler;
   const eaten = swallow(drawn);
-  const creatures = [...game.ecosystems.flatMap((e) => e.creatures), ...[lure, eaten].filter((c) => c !== null)];
-  const carcasses = game.ecosystems.flatMap((e) => e.carcasses);
+  creatures.length = carcasses.length = 0;
+  for (const region of game.ecosystems) {
+    for (const c of region.creatures) creatures.push(c);
+    for (const c of region.carcasses) carcasses.push(c);
+  }
+  if (lure) creatures.push(lure);
+  if (eaten) creatures.push(eaten);
   drawEcosystem(creatures, carcasses, alpha, drawn);
   drawAngler(game.angler, pose, game.player.scale, camera, alpha, drawn);
   scenery.setSky(game.time, skyAt(game.time));
@@ -547,7 +597,14 @@ await voyage.step('scenery', () => {
 });
 let shown = performance.now();
 renderer.setAnimationLoop((now: number) => {
-  const ratio = sharpness.frame(now - shown);
+  // 開始画面・一時停止中は最後の絵を保つ。復帰時の時計だけは毎回合わせる。
+  if (!playing && !debug.on && !redraw) {
+    loop.skip(now);
+    shown = now;
+    return;
+  }
+  redraw = false;
+  const ratio = playing ? sharpness.frame(now - shown) : null;
   shown = now;
   if (ratio !== null) renderer.setPixelRatio(ratio);
   debug.start(now);
@@ -555,3 +612,4 @@ renderer.setAnimationLoop((now: number) => {
   debug.end(game.ecosystems.reduce((n, e) => n + e.creatures.length, 0));
 });
 await voyage.finish();
+ready = true;

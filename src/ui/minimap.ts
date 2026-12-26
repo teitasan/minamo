@@ -1,15 +1,9 @@
 import { CONFIG } from '../config';
-import { floorHeight, waterAt } from '../world/terrain';
+import { LAND, paint } from './chart';
 import { createDayRing } from './dayRing';
 import { onMap } from './mapView';
 
 const M = CONFIG.minimap;
-const { waterLevel } = CONFIG.world;
-
-type Color = readonly [r: number, g: number, b: number];
-/** 水ぎわから一番深い所までの色。等しい深さの間隔で並べ、間はなめらかにつなぐ */
-const DEPTHS: readonly Color[] = [[196, 236, 205], [118, 205, 190], [54, 150, 168], [28, 92, 134], [14, 44, 88]];
-const LAND: Color = [38, 52, 44];
 
 export interface MapView {
   readonly x: number;
@@ -23,13 +17,6 @@ export interface MapView {
   readonly time: number;
 }
 
-/** 深さ（0〜1）の色を out に入れる */
-function colorAt(depth: number, out: number[]): void {
-  const at = Math.min(0.9999, Math.max(0, depth)) * (DEPTHS.length - 1);
-  const i = Math.floor(at);
-  for (let k = 0; k < 3; k++) out[k] = DEPTHS[i]![k]! + (DEPTHS[i + 1]![k]! - DEPTHS[i]![k]!) * (at - i);
-}
-
 /** 絵を分けて描く正方形の一辺。縁には、隣とのつなぎ目が見えないよう 1 画素の重なりを付ける */
 const PLOT = 32;
 const RIM = 1;
@@ -41,17 +28,11 @@ function drawPlot(px: number, pz: number): HTMLCanvasElement {
   picture.width = picture.height = SIDE;
   const c = picture.getContext('2d')!;
   const image = c.createImageData(SIDE, SIDE);
-  const water = [0, 0, 0];
   for (let j = 0, i = 0; j < SIDE; j++) {
     const z = (pz + 1) * PLOT - (j - RIM + 0.5) / M.detail;
     for (let k = 0; k < SIDE; k++, i += 4) {
       const x = (px + 1) * PLOT - (k - RIM + 0.5) / M.detail;
-      const above = floorHeight(x, z) - waterAt(x, z);
-      colorAt(-above / waterLevel, water);
-      // 岸の線がぎざぎざしないよう、水ぎわでなめらかに混ぜる
-      const dry = Math.min(1, Math.max(0, above / 1.6 + 0.5));
-      for (let v = 0; v < 3; v++) image.data[i + v] = water[v]! + (LAND[v]! - water[v]!) * dry;
-      image.data[i + 3] = 255;
+      paint(image.data, i, x, z, 1.6);
     }
   }
   c.putImageData(image, 0, 0);

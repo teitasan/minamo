@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { checkInstances } from './culling';
 import { CONFIG } from '../../config';
 import { num } from '../../creatures/fish/glsl';
 import { patch } from '../../creatures/fish/light';
@@ -13,7 +14,7 @@ import { ISLES, LENGTH, RAVINE_END } from '../river/plan';
 import { groundAt } from './floor';
 import { glowUniforms, LEVEL_HEAD, NEAR_FADE, SCENE_LOOK, type Glow } from './ground';
 import { PART_HEAD, type Mover } from './part';
-import { borrow, giveReach, REACH_HEAD, thin, type Bed, type Eye, type Reach } from './reach';
+import { borrow, giveReach, REACH_HEAD, thinning, type Bed, type Eye, type Reach } from './reach';
 
 const { waterLevel } = CONFIG.world;
 const { reach } = CONFIG.view;
@@ -374,7 +375,7 @@ const PLOT = 34;
 
 /** 置き場所を区画に分け、種類（形）ごとにまとめる */
 export function plant(
-  shapes: readonly THREE.BufferGeometry[], [look, shade]: readonly [THREE.Material, THREE.Material | null], spots: readonly Spot[], reach: Reach,
+  shapes: readonly THREE.BufferGeometry[], [look, shade]: readonly [THREE.Material, THREE.Material | null], spots: readonly Spot[], reach: Reach, eye: Eye,
   { casts = false, onShore = false, plotSize = PLOT, varied = true } = {},
 ): Bed {
   const random = seeded(spots.length + 7);
@@ -410,18 +411,13 @@ export function plant(
     mesh.computeBoundingSphere();
     // 揺れて広がる分
     mesh.boundingSphere!.radius += 2;
+    checkInstances(mesh, eye.value);
     mesh.receiveShadow = true;
     mesh.castShadow = casts;
     if (shade) mesh.customDepthMaterial = shade;
     return mesh;
   });
-  return {
-    meshes,
-    hide(at, above) {
-      if (onShore && !above) for (const m of meshes) m.visible = false;
-      else thin(meshes, at, reach);
-    },
-  };
+  return thinning(meshes, reach, onShore);
 }
 
 const flow = new THREE.Vector3();
@@ -466,7 +462,7 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms): Bed[] {
         spots.push({ x, y: y - 0.1, z, yaw: random() * Math.PI * 2, scale: Math.min(size, kind === 'reed' ? size : room), lean: kind === 'reed' ? [0, 0] : leanAt(x, z, 0.55) });
       }
     }
-    if (spots.length > 0) beds.push(plant(shapes[kind], createLeafMaterial(kind, SWAY[kind], uniforms), spots, reach[kind], { casts: true }));
+    if (spots.length > 0) beds.push(plant(shapes[kind], createLeafMaterial(kind, SWAY[kind], uniforms), spots, reach[kind], uniforms.eye, { casts: true }));
   }
 
   // 日の届く棚を覆う、短い草
@@ -481,7 +477,7 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms): Bed[] {
     if (random() > thick) continue;
     lawn.push({ x, y: y - 0.05, z, yaw: random() * 6.3, scale: 0.6 + 0.8 * random() * Math.min(1.3, 0.6 + thick), lean: leanAt(x, z, 0.4) });
   }
-  beds.push(plant([1, 2, 3].map(lawnTuft), [createLeafMaterial('lawn', SWAY.lawn, uniforms)[0], null], lawn, reach.lawn));
+  beds.push(plant([1, 2, 3].map(lawnTuft), [createLeafMaterial('lawn', SWAY.lawn, uniforms)[0], null], lawn, reach.lawn, uniforms.eye));
 
   beds.push(...createRiverPlants(uniforms));
 
@@ -493,7 +489,7 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms): Bed[] {
     if (y < waterLevel + 0.2 || y > waterLevel + 15 || random() > 1.15 - (y - waterLevel) * 0.06) continue;
     grass.push({ x, y: y - 0.1, z, yaw: random() * 6.3, scale: 0.6 + 0.9 * random(), lean: [0, 0] });
   }
-  beds.push(plant([1, 2, 3].map(grassTuft), [createLeafMaterial('grass', SWAY.grass, uniforms)[0], null], grass, reach.grass, { onShore: true }));
+  beds.push(plant([1, 2, 3].map(grassTuft), [createLeafMaterial('grass', SWAY.grass, uniforms)[0], null], grass, reach.grass, uniforms.eye, { onShore: true }));
   // 土手を覆う低木。水ぎわの草の後ろから、斜面の上まで
   const shrubs: Spot[] = [];
   for (let i = 0; i < 9000 && shrubs.length < 520; i++) {
@@ -503,7 +499,7 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms): Bed[] {
     if (shrubs.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 + (s.y - y) ** 2 < 7)) continue;
     shrubs.push({ x, y: y - 0.4, z, yaw: random() * 6.3, scale: 0.7 + 0.8 * random(), lean: [0, 0] });
   }
-  beds.push(plant([1, 2, 3].map(shrub), [createLeafMaterial('shrub', SWAY.shrub, uniforms)[0], null], shrubs, reach.shrub, { onShore: true }));
+  beds.push(plant([1, 2, 3].map(shrub), [createLeafMaterial('shrub', SWAY.shrub, uniforms)[0], null], shrubs, reach.shrub, uniforms.eye, { onShore: true }));
   return beds;
 }
 
@@ -575,9 +571,9 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
   }
   const wide = { plotSize: 46, varied: false };
   return [
-    plant([1, 2, 3].map(lawnTuft), [createLeafMaterial('lawn', SWAY.lawn, uniforms)[0], null], lawn, reach.lawn, wide),
-    plant([1, 2, 3].map(grassTuft), [createLeafMaterial('grass', SWAY.grass, uniforms)[0], null], grass, reach.grass, { ...wide, onShore: true }),
-    plant([1, 2, 3].map(shrub), [createLeafMaterial('shrub', SWAY.shrub, uniforms)[0], null], shrubs, reach.shrub, { ...wide, onShore: true }),
+    plant([1, 2, 3].map(lawnTuft), [createLeafMaterial('lawn', SWAY.lawn, uniforms)[0], null], lawn, reach.lawn, uniforms.eye, wide),
+    plant([1, 2, 3].map(grassTuft), [createLeafMaterial('grass', SWAY.grass, uniforms)[0], null], grass, reach.grass, uniforms.eye, { ...wide, onShore: true }),
+    plant([1, 2, 3].map(shrub), [createLeafMaterial('shrub', SWAY.shrub, uniforms)[0], null], shrubs, reach.shrub, uniforms.eye, { ...wide, onShore: true }),
   ];
 }
 /** 砂州は、水ぎわは砂れきのままで、奥ほど草が生える */

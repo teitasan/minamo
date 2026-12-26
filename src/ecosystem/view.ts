@@ -100,7 +100,9 @@ export function createEcosystemView(
     }, prey.size, prey.quirk, 0);
   };
   /** 見えない間は動きを追わない。次に映るときは、そのときの姿から始める */
+  const tracked = new WeakSet<Creature>();
   const forget = (c: Creature) => {
+    if (!tracked.delete(c)) return;
     for (const from of [buried, bends, feasts, coils, trails]) from.delete(c);
   };
   const bendOf = (c: Creature, dt: number) => {
@@ -121,8 +123,9 @@ export function createEcosystemView(
     if (!trail) trails.set(c, (trail = [new Trail(yaw), new Trail(pitch)]));
     const swum = (c.velocity.length() * dt) / c.scale;
     const [side, rise] = [trail[0].follow(yaw, swum, dt), trail[1].follow(pitch, swum, dt)];
+    if (!c.species.hugs) return [archOf(side, rise, supple), pitch];
     const above = at.y - floorHeight(at.x, at.z) - footing(c);
-    const low = c.species.hugs ? 1 - MathUtils.smoothstep(above, 0.08 * c.scale, 0.35 * c.scale) : 0;
+    const low = 1 - MathUtils.smoothstep(above, 0.08 * c.scale, 0.35 * c.scale);
     if (low === 0) return [archOf(side, rise, supple), pitch];
     const flat = archOf(side, { head: 0, mid: 0, tail: 0 }, supple);
     const under = (along: number) => {
@@ -143,6 +146,7 @@ export function createEcosystemView(
         forget(c);
         continue;
       }
+      tracked.add(c);
       const goal = c.buryTime > 0 ? 1 : 0;
       // 初めて描くときに潜っていれば、砂の中から始める
       const depth = buried.get(c) ?? goal;

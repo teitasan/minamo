@@ -50,6 +50,7 @@
         <dt>Shift</dt><dd>ダッシュ（勢いよく水面へ向かうと高く跳ぶ）</dd>
         <dt>ゲージ</dt><dd>腹が減ると縮み、なくなると餓死。縦線より長い間だけ育ち、長いほど速い</dd>
         <dt>子を残す</dt><dd>40cmで大人。腹を満たして、同じ種の相手に寄り添う。力を一つ受け継いだ子で続ける</dd>
+        <dt>M</dt><dd>川全体の地図を開く（もう一度で閉じる）</dd>
         <dt>Esc</dt><dd>一時停止</dd>
         <dt class="wide" hidden>F</dt><dd class="wide" hidden>フルスクリーンにする（もう一度で戻す）</dd>
       </dl>
@@ -62,6 +63,16 @@
       <p id="note" role="status"></p>
     </div>
     <div id="debug" hidden><pre></pre><canvas width="360" height="80"></canvas></div>
+    <dialog id="atlas" tabindex="-1" aria-labelledby="atlas-title">
+      <canvas role="img" aria-label="川全体の地図"></canvas>
+      <h2 id="atlas-title">川の地図</h2>
+      <button type="button">閉じる</button>
+      <footer>
+        <p id="atlas-place"></p>
+        <p id="atlas-hint"></p>
+        <p>浅い<span id="atlas-scale"></span>深い</p>
+      </footer>
+    </dialog>
     <dialog id="dex" aria-labelledby="dex-title">
       <header>
         <h2 id="dex-title">図鑑</h2>

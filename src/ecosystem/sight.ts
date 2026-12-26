@@ -1,8 +1,7 @@
 import { Frustum, MathUtils, Matrix4, Vector3, type Camera } from 'three';
 import { CONFIG } from '../config';
+import { GIRTH } from '../creatures/visibility';
 
-/** 体長に対する、体のどこも出ない球の半径。脚やひげ、しなった体の分を見込む */
-const GIRTH = 1.5;
 /** 一番深い淵の底の高さ。影は、ここまで伸びるとみなす */
 const LOWEST = -18;
 

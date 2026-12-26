@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { Layout } from './layout';
 import { createDebris } from './look/debris';
+import { createPlunges } from './look/falls';
 import { createPondFloor, createRiverFloor } from './look/floor';
 import { createGroundMaterial } from './look/ground';
 import { createLilies } from './look/lilies';
@@ -94,7 +95,8 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
     return found;
   });
   const waves = createWaves(renderer);
-  const water = createWater({ direction, color: beam, sky: skyColor, deep: deepColor, glow }, waves);
+  const outside = { value: 0 };
+  const water = createWater({ direction, color: beam, sky: skyColor, deep: deepColor, glow, above: outside }, waves);
   const surfaces = paintSurfaces(renderer);
   const light = { time, glow, web: { value: waves.web }, mottle: { value: surfaces.mottle } };
   const eye = { value: new THREE.Vector3() };
@@ -103,16 +105,18 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
   const mover = createMover();
   const lilies = createLilies({ ...light, mover, eye }, CONFIG.world.width);
   const ground = createGroundMaterial(surfaces, light);
-  const beds: Bed[] = [lilies, createPlumes(time, glow), lasting([water.pond, ...createPondFloor(ground, obstacles)])];
+  const beds: Bed[] = [lilies, createPlumes(time, glow), createPlunges(time, glow), lasting([water.pond, ...water.falls, ...createPondFloor(ground, obstacles)])];
   for (const share of batches(tiles, Math.ceil(tiles.length / CONFIG.loading.river))) {
     beds.push(await part(() => lasting(share.flatMap((tile) => [createRiverFloor(tile, ground, obstacles), water.river(tile)]).filter((mesh) => mesh !== null))));
   }
   beds.push(await part(() => lasting([...createRocks(layout.rocks, surfaces, light), ...createWood(layout.limbs, surfaces, light)])));
   beds.push(...(await part(() => createPlants(layout, { ...light, mover, eye }))));
   beds.push(...(await part(() => createDebris({ ...light, eye }, obstacles))));
-  for (const { meshes } of beds) {
-    for (const mesh of meshes) mesh.matrixAutoUpdate = false;
-    scene.add(...meshes);
+  for (const { meshes, group } of beds) {
+    // 配置は頂点とインスタンスに焼き込んである。遠い区画を含む全メッシュの行列は固定。
+    for (const mesh of meshes) mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+    if (group) scene.add(group);
+    else scene.add(...meshes);
   }
   const dome = createDome({ uTime: time, uSky: { value: skyColor }, uSunDirection: { value: direction }, uSunColor: { value: beam }, uGlow: glow });
   const inWater = new THREE.Vector3(0, 1, 0);
@@ -185,7 +189,7 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
       shine(position, surface);
       eye.value.copy(position);
       for (const bed of beds) bed.hide(position, above);
-      (dome.material as THREE.ShaderMaterial).uniforms.uAbove!.value = above ? 1 : 0;
+      (dome.material as THREE.ShaderMaterial).uniforms.uAbove!.value = outside.value = above ? 1 : 0;
       fog.color.copy(above ? skyColor : waterColor);
       fog.near = above ? AIR_FOG_DENSITY : fogDensity;
       fog.far = surface;

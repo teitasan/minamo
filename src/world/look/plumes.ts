@@ -4,7 +4,7 @@ import { num } from '../../creatures/fish/glsl';
 import { INLET, SPRINGS } from '../pond/shape';
 import { floorHeight } from '../terrain';
 import { seeded } from '../layout';
-import { FALLS, halfAt, levelAt, pointAt, slanted } from '../river/course';
+import { FALLS, halfAt, levelAt, pointAt, straight } from '../river/course';
 import { wayOf } from '../river/map';
 import { STEPS } from '../river/plan';
 import type { Bed } from './reach';
@@ -19,15 +19,11 @@ const FALL_BUBBLES = 42;
 const RUN_BUBBLES = 14;
 /** 滝つぼに白く立ちこめる、泡の雲の数（幅1あたり） */
 const FALL_MIST = 8;
+/** 滝つぼから水の上へ跳ねるしぶきと、立ちのぼる霧の数（幅1あたり） */
+const SPRAY = 26;
+const HAZE = 1.6;
 /** これより遠い粒は、薄れて見えない */
 const SIGHT = 48;
-
-/** 段は川を斜めに横切る。段に沿って測った道のりが t になる、線の上の道のり */
-function straight(t: number, n: number): number {
-  let s = t;
-  for (let k = 0; k < 4; k++) s += t - slanted(s, n);
-  return s;
-}
 
 /** 湧き水が吹き上げる砂と、流れ込みや滝が水に巻き込む泡。どれも、決まった道すじを時計だけで動かす */
 export function createPlumes(time: { value: number }, glow: { value: number }): Bed {
@@ -79,10 +75,29 @@ export function createPlumes(time: { value: number }, glow: { value: number }): 
   };
   for (const { to, drop } of FALLS) white(to, drop, FALL_BUBBLES, 3.5, FALL_MIST);
   for (const { at, drop, run } of STEPS) if (run) for (let s = at + 4; s < at + run; s += 7) white(s, drop * 0.3, RUN_BUBBLES, 6, 0.8);
+  /** 水の上だけで見えるもの */
+  const sprays = FALLS.map(({ to, drop }) => {
+    const [from, seed, way]: [number[], number[], number[]] = [[], [], []];
+    const half = halfAt(to);
+    const throwing = (count: number, kind: number, long: number, high: number) => {
+      for (let i = 0; i < half * 2 * count; i++) {
+        const n = (random() * 2 - 1) * half * 0.95;
+        const s = straight(to - 0.6 + random() * long, n);
+        const [x, z] = pointAt(s, n);
+        from.push(x, levelAt(s, n) + 0.05, z, kind);
+        seed.push(random(), random(), random() * Math.PI * 2, random());
+        way.push(...wayOf(s), high);
+      }
+    };
+    throwing(SPRAY, 3, 1.6, Math.min(3.4, 1 + drop * 0.2));
+    throwing(HAZE, 4, 3, Math.min(5, 1 + drop * 0.32));
+    return grains(from, seed, way, material);
+  });
   return {
-    meshes: clouds as unknown as readonly THREE.Mesh[],
+    meshes: [...clouds, ...sprays] as unknown as readonly THREE.Mesh[],
     hide(at, above) {
       for (const c of clouds) c.visible = !above && c.geometry.boundingSphere!.distanceToPoint(at) < SIGHT;
+      for (const c of sprays) c.visible = above && c.geometry.boundingSphere!.distanceToPoint(at) < SIGHT;
     },
   };
 }
@@ -127,6 +142,19 @@ function createGrains(time: { value: number }, glow: { value: number }): THREE.S
           at.xz += vec2(cos(aSeed.z), sin(aSeed.z)) * t * t * (0.6 + aSeed.y * 1.3) + vec2(sin(uTime * 2.1 + aSeed.x * 40.0), cos(uTime * 1.8 + aSeed.y * 40.0)) * 0.06;
           size = mix(0.022, 0.06, aSeed.y * aSeed.y);
           vAlpha = smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.75, t);
+        } else if (aKind > 3.5) {
+          // 霧。低く立ちのぼって薄れる
+          at.y += aWay.z * t * (0.3 + 0.7 * aSeed.w);
+          at.xz += aWay.xy * t * 4.0 * aSeed.y + vec2(sin(uTime * 0.7 + aSeed.z), cos(uTime * 0.6 + aSeed.z)) * 0.6;
+          size = mix(1.6, 4.2, aSeed.x) * mix(0.6, 1.4, t);
+          vAlpha = smoothstep(0.0, 0.2, t) * smoothstep(1.0, 0.35, t) * 0.13;
+        } else if (aKind > 2.5) {
+          // 跳ね上がって落ちる、しぶきの粒
+          t = fract(uTime * mix(1.0, 1.9, aSeed.y) + aSeed.x);
+          at.y += aWay.z * (0.25 + 0.75 * aSeed.w * aSeed.w) * 4.0 * t * (1.0 - t);
+          at.xz += (aWay.xy * 1.4 + vec2(cos(aSeed.z), sin(aSeed.z))) * t * (0.5 + aSeed.w * 1.3);
+          size = mix(0.03, 0.13, aSeed.x * aSeed.x);
+          vAlpha = smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.8, t) * 0.85;
         } else if (aKind > 1.5) {
           // 白い雲。引き込まれながら広がり、薄れる
           at.y -= aWay.z * sin(3.14159 * pow(t, 0.7)) * (0.35 + 0.65 * aSeed.w);
@@ -145,8 +173,9 @@ function createGrains(time: { value: number }, glow: { value: number }): THREE.S
         vec4 mvPosition = viewMatrix * vec4(at, 1.0);
         vAlpha *= smoothstep(${num(SIGHT)}, 30.0, length(mvPosition.xyz));
         // 目の前に来た雲は、画面を白く覆う前に薄める
-        if (aKind > 1.5) vAlpha *= smoothstep(1.5, 6.0, -mvPosition.z);
-        gl_PointSize = clamp(uPixels * size / max(-mvPosition.z, 0.1), 1.0, aKind > 1.5 ? 420.0 : 40.0);
+        bool wide = aKind > 1.5 && (aKind < 2.5 || aKind > 3.5);
+        if (wide) vAlpha *= smoothstep(1.5, 6.0, -mvPosition.z);
+        gl_PointSize = clamp(uPixels * size / max(-mvPosition.z, 0.1), 1.0, wide ? 420.0 : 40.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
@@ -166,8 +195,11 @@ function createGrains(time: { value: number }, glow: { value: number }): THREE.S
         if (vKind < 0.5) {
           color = mix(vec3(0.34, 0.30, 0.21), vec3(0.72, 0.66, 0.50), vTint) * (0.8 - p.y * 0.3);
           alpha *= smoothstep(1.0, 0.5, r);
+        } else if (vKind > 2.5 && vKind < 3.5) {
+          color = mix(vec3(0.72, 0.84, 0.88), vec3(1.0), vTint);
+          alpha *= smoothstep(1.0, 0.4, r);
         } else if (vKind > 1.5) {
-          color = vec3(0.72, 0.88, 0.88);
+          color = vKind > 3.5 ? vec3(0.92, 0.97, 0.98) : vec3(0.72, 0.88, 0.88);
           alpha *= (1.0 - r) * (1.0 - r);
         } else {
           // 泡の縁は空を映して明るく、上に照り返しが乗る

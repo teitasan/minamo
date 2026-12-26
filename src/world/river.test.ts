@@ -218,10 +218,11 @@ function leaps(size: number, { from, to }: (typeof FALLS)[number]): boolean {
   return false;
 }
 
-test('低い滝は小さな魚でも跳び越えられ、一番上の高い滝だけは、大人にならないと越えられない', () => {
-  const [key, ...rest] = FALLS;
-  for (const fall of rest) expect(leaps(15, fall), `s=${fall.from}`).toBe(true);
-  expect(leaps(10, key!)).toBe(false);
+test('滝は二つだけ。中ほどの滝は始めの大きさで跳び越えられ、一番上の大滝は、大人にならないと越えられない', () => {
+  expect(FALLS).toHaveLength(2);
+  const [key, middle] = FALLS;
+  expect(leaps(CONFIG.size.playerStart, middle!)).toBe(true);
+  expect(leaps(CONFIG.size.playerStart, key!)).toBe(false);
   expect(leaps(CONFIG.family.adultSize, key!)).toBe(true);
 });
 

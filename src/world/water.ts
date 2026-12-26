@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { WAVE_TILE } from './caustics';
 import { surfaceFlow } from './current';
+import { FALL_LOOK, fallSheets, fallZone } from './look/falls';
 import { SKY_LOOK } from './look/sky';
 import type { Waves } from './look/waves';
 import { foamAt } from './river/course';
@@ -16,14 +17,17 @@ const [POND_EDGE, SEAM] = [62.5, 80];
 
 const vertexShader = /* glsl */ `
   attribute vec4 aFlow; // 流れの速さ（x, z）と、水面の傾き（x, z）
-  attribute vec3 aLine; // 流れを横切る向きと、沿う向きの位置、白さ
+  attribute vec4 aLine; // 流れを横切る向きと、沿う向きの位置、白さ、滝の範囲の中か
+  attribute vec3 aFall; // 滝らしさ、縁を越えてからの秒数、水の厚み
   varying vec3 vWorld;
   varying vec4 vFlow;
-  varying vec3 vLine;
+  varying vec4 vLine;
+  varying vec3 vFall;
   #include <fog_pars_vertex>
   void main() {
     vFlow = aFlow;
     vLine = aLine;
+    vFall = aFall;
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
     vec4 mvPosition = viewMatrix * world;
@@ -36,11 +40,13 @@ const fragmentShader = /* glsl */ `
   uniform float uTime;
   uniform vec4 uRipples[${MAX_RIPPLES}]; // x, z, 始まった時刻, 強さ
   uniform vec3 uDeep;
+  uniform float uAbove; // カメラが水の上にあるか
   uniform sampler2D uSlope;
   uniform sampler2D uWeb;
   varying vec3 vWorld;
   varying vec4 vFlow;
-  varying vec3 vLine;
+  varying vec4 vLine;
+  varying vec3 vFall;
   #include <common>
   #include <fog_pars_fragment>
   ${SKY_LOOK}
@@ -68,7 +74,11 @@ const fragmentShader = /* glsl */ `
     return smoothstep(0.6 - white * 0.42, 0.85 - white * 0.3, noise(p * vec2(1.3, 0.3)) * 0.6 + noise(p * vec2(3.1, 0.8) + 9.0) * 0.4);
   }
 
+  ${FALL_LOOK}
+
   void main() {
+    // 滝は、縁に沿った別の形（look/falls.ts）で描く
+    if (vLine.w > 0.12) discard;
     // 模様を流れに乗せて動かす。伸びきる前に、半周期ずらしたもう一枚へ移り替わる
     float phase = fract(uTime * 0.7);
     float speed = length(vFlow.xy), before = phase / 0.7, after = fract(phase + 0.5) / 0.7;
@@ -78,6 +88,23 @@ const fragmentShader = /* glsl */ `
     float rapid = max(smoothstep(3.0, 8.0, speed), min(1.0, vLine.z * 1.6));
     vec2 slope = mix(waves(early), waves(late), swap) * (0.9 + rapid * 2.4);
     float froth = rapid > 0.0 ? mix(foam(vLine.xy - vec2(0.0, speed * before), vLine.z), foam(vLine.xy - vec2(0.0, speed * after), vLine.z), swap) * rapid : 0.0;
+    // 泡の白さの濃淡。かたまりの表と陰
+    float puff = 0.75;
+    if (vFall.x > 0.0) {
+      float moment = vFall.y - uTime;
+      float fallen = smoothstep(0.0, 0.75, vFall.y);
+      float strand = strands(vLine.x, moment);
+      float lean = strand - strands(vLine.x + 0.16, moment + 0.02);
+      // 縁ではガラスのように澄み、落ちるほど空気を巻き込んで白く砕ける。薄い所は早く砕ける
+      float broken = smoothstep(0.62 - fallen * (0.3 + 0.16 * vFall.z), 0.82 - fallen * 0.28, strand);
+      float landed = smoothstep(0.55, 1.0, vLine.z) * smoothstep(1.4, 0.3, length(vFlow.zw));
+      float boil = churn(vWorld.xz * 0.8, uTime);
+      float white = mix(broken * smoothstep(-0.25, 0.12, vFall.y), smoothstep(0.62 - vLine.z * 0.5, 0.8 - vLine.z * 0.32, boil), landed);
+      froth = mix(froth, white, vFall.x);
+      puff = mix(puff, mix(clamp(0.45 + strand * 0.6 + lean * 2.4, 0.0, 1.0), clamp(boil * 1.5 - 0.1, 0.0, 1.0), landed), vFall.x);
+      slope = mix(slope, slope * 0.35 + vec2(lean) * 1.6, vFall.x * (1.0 - landed));
+    }
+    vec3 spume = mix(vec3(0.44, 0.60, 0.65), vec3(0.95, 0.99, 1.0), puff) * uGlow + uSunColor * 0.05 * puff;
     float crest = 0.0;
     for (int i = 0; i < ${MAX_RIPPLES}; i++) {
       vec4 r = uRipples[i];
@@ -112,14 +139,22 @@ const fragmentShader = /* glsl */ `
       float shine = mix(textureLod(uWeb, lit, 2.6).g, texture2D(uWeb, lit, 2.5).g, smoothstep(4.0, 14.0, distance(vWorld, cameraPosition)));
       mirrored += uDeep * shine * 1.6 * uGlow;
       color = mix(mirrored, outside, window);
-      color += (max(crest, 0.0) * 0.35 + froth * 0.3) * uGlow;
-      alpha = max(mix(0.97, 0.8, window), froth * 0.9);
+      color += max(crest, 0.0) * 0.35 * uGlow;
+      // 下から見た泡は、日に透けて白く光る
+      color = mix(color, spume * vec3(0.86, 0.97, 0.96), froth * 0.8);
+      alpha = max(mix(0.97, 0.8, window), froth * 0.95);
+      if (uAbove > 0.5) {
+        // 滝の下の水の外から、縁の水を透かして見た、上の淵の水
+        color = mix(uDeep * vec3(1.25, 1.5, 1.35), spume, froth * 0.8);
+        alpha = max(0.42, froth * 0.9);
+      }
     } else {
       float facing = max(dot(-toFragment, up), 0.0);
       float fresnel = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
       vec3 bounced = reflect(toFragment, up);
       bounced.y = abs(bounced.y);
-      color = mix(uDeep * 0.9, skyAt(bounced, uTime), fresnel) + (max(crest, 0.0) * 0.3 + froth * 0.55) * uGlow;
+      color = mix(uDeep * 0.9, skyAt(bounced, uTime), fresnel) + max(crest, 0.0) * 0.3 * uGlow;
+      color = mix(color, spume, froth * 0.92);
       alpha = max(mix(0.62, 0.98, fresnel), froth);
     }
     gl_FragColor = vec4(color, alpha);
@@ -134,6 +169,8 @@ export interface Water {
   readonly pond: THREE.Mesh;
   /** 川の1区画の水面。水がなければ null */
   river(tile: Tile): THREE.Mesh | null;
+  /** 滝の水面 */
+  readonly falls: readonly THREE.Mesh[];
   /** 水面に輪を広げる。虫の落下、ジャンプ、フェーズ2のルアーの着水で共通に使う。strength は 0〜1 */
   ripple(x: number, z: number, strength: number): void;
   update(dt: number): void;
@@ -146,6 +183,8 @@ export interface WaterLight {
   readonly sky: THREE.Color;
   readonly deep: THREE.Color;
   readonly glow: { value: number };
+  /** カメラが水の上なら 1 */
+  readonly above: { value: number };
 }
 
 export function createWater(light: WaterLight, waves: Waves): Water {
@@ -159,6 +198,7 @@ export function createWater(light: WaterLight, waves: Waves): Water {
     uSky: { value: light.sky },
     uDeep: { value: light.deep },
     uGlow: light.glow,
+    uAbove: light.above,
     uSlope: { value: waves.slope },
     uWeb: { value: waves.web },
   };
@@ -166,11 +206,13 @@ export function createWater(light: WaterLight, waves: Waves): Water {
     uniforms, vertexShader, fragmentShader,
     fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
+  // 滝でない水面には aFall を持たせず、0 とみなす
+  Object.assign(material.defaultAttributeValues, { aFall: [0, 0, 0] });
   const flow = new THREE.Vector3();
   /** 升目を並べた水面。heightAt は、升目の角の水面の高さ。wet は、水のある升目か */
-  const sheet = (minX: number, minZ: number, nx: number, nz: number, cell: number, heightAt: (i: number, j: number) => number, lineAt: (i: number, j: number) => readonly [number, number, number], wet: (i: number, j: number) => boolean) => {
+  const sheet = (minX: number, minZ: number, nx: number, nz: number, cell: number, heightAt: (i: number, j: number) => number, lineAt: (i: number, j: number) => readonly [number, number, number, number], wet: (i: number, j: number) => boolean) => {
     const count = (nx + 1) * (nz + 1);
-    const [position, flows, line] = [new Float32Array(count * 3), new Float32Array(count * 4), new Float32Array(count * 3)];
+    const [position, flows, line] = [new Float32Array(count * 3), new Float32Array(count * 4), new Float32Array(count * 4)];
     const cells: number[] = [];
     for (let j = 0, at = 0; j <= nz; j++) {
       for (let i = 0; i <= nx; i++, at++) {
@@ -179,7 +221,7 @@ export function createWater(light: WaterLight, waves: Waves): Water {
         surfaceFlow(x, z, flow);
         const e = 0.6;
         flows.set([flow.x, flow.z, (waterAt(x + e, z) - waterAt(x - e, z)) / (2 * e), (waterAt(x, z + e) - waterAt(x, z - e)) / (2 * e)], at * 4);
-        line.set(lineAt(i, j), at * 3);
+        line.set(lineAt(i, j), at * 4);
         if (i < nx && j < nz && wet(i, j)) cells.push(at, at + nx + 1, at + 1, at + nx + 1, at + nx + 2, at + 1);
       }
     }
@@ -187,7 +229,7 @@ export function createWater(light: WaterLight, waves: Waves): Water {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
     geometry.setAttribute('aFlow', new THREE.BufferAttribute(flows, 4));
-    geometry.setAttribute('aLine', new THREE.BufferAttribute(line, 3));
+    geometry.setAttribute('aLine', new THREE.BufferAttribute(line, 4));
     geometry.setIndex(cells);
     return new THREE.Mesh(geometry, material);
   };
@@ -195,7 +237,8 @@ export function createWater(light: WaterLight, waves: Waves): Water {
   let next = 0;
   return {
     pond: sheet(-POND_EDGE, -POND_EDGE, Math.round((SEAM + POND_EDGE) / CELL * 2), Math.round((POND_EDGE * 4) / CELL), CELL / 2, () => waterLevel,
-      (i, j) => [-POND_EDGE + (j * CELL) / 2, -POND_EDGE + (i * CELL) / 2, 0], () => true)!,
+      (i, j) => [-POND_EDGE + (j * CELL) / 2, -POND_EDGE + (i * CELL) / 2, 0, -1], () => true)!,
+    falls: fallSheets().map((geometry) => new THREE.Mesh(geometry, material)),
     river(tile) {
       const { level, floor } = tile;
       // 段のある区画だけ、網目を細かくする
@@ -213,7 +256,7 @@ export function createWater(light: WaterLight, waves: Waves): Water {
       };
       return sheet(tile.x, tile.z, count, count, GRID * skip, heightAt, (i, j) => {
         const [s, n] = [tile.s[index(i, j)]!, tile.n[index(i, j)]!];
-        return [n, s, foamAt(s, n)];
+        return [n, s, foamAt(s, n), fallZone(s, n)];
       }, (i, j) => {
         const [x, z] = [tile.x + i * skip * GRID, tile.z + j * skip * GRID];
         if (x < SEAM && z >= -POND_EDGE && z < POND_EDGE) return false;

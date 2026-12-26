@@ -96,7 +96,7 @@ export function createDebug(renderer: WebGLRenderer, changed: (on: boolean) => v
     const count = (n: number) => n.toLocaleString('ja-JP');
     const { width, height } = renderer.domElement;
     text.textContent = [
-      `${fps.toFixed(0)} fps　腹は減らない`,
+      `${fps.toFixed(0)} fps　腹は減らない　M の地図で移動できる`,
       `1コマ　平均 ${ms(mean)}　最長 ${ms(worst)}`,
       `CPU　進行 ${ms(average((w) => w.update))}　描画 ${ms(average((w) => w.draw))}`,
       `GPU　${spent === null ? 'この環境では測れない' : ms(spent)}`,

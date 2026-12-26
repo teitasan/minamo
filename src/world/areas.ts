@@ -193,7 +193,7 @@ function reach(id: AreaId, zone: Exclude<Zone, 'pond'>, name: string, from: numb
 }
 
 /** 渓流は滝で、中流と下流は淵と淵の間で分ける */
-const [R, M, D] = [[4, 319.5, RAVINE_END[1] - 40], [RAVINE_END[1] - 40, 1110, 1490, 1950, 2420], [2420, 2860, 3290, 3730, 4165, LENGTH - 20]];
+const [R, M, D] = [[4, 331.5, RAVINE_END[1] - 40], [RAVINE_END[1] - 40, 1110, 1490, 1950, 2420], [2420, 2860, 3290, 3730, 4165, LENGTH - 20]];
 const cut = (at: number[], zone: Exclude<Zone, 'pond'>, name: string, shoaling: number, stocks: readonly Area['stock'][], gift: Trait): Area[] =>
   at.slice(1).map((to, i) => reach(`${zone}${i + 1}`, zone, name, at[i]!, to, shoaling, stocks[i % stocks.length]!, gift));
 

@@ -58,10 +58,9 @@ export function createWaves(renderer: THREE.WebGLRenderer): Waves {
         gl_FragColor = vec4(h, 1.0);
       }`,
   });
-  const uFocus = { value: 1 };
-  const uPick = { value: new THREE.Vector3() };
-  const gather = new THREE.ShaderMaterial({
-    uniforms: { uSlope: { value: surface.texture }, uFocus, uPick }, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+  const gather = (focus: number, channel: number) => new THREE.ShaderMaterial({
+    uniforms: { uSlope: { value: surface.texture }, uFocus: { value: focus }, uPick: { value: new THREE.Vector3().setComponent(channel, 1) } },
+    depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation,
     vertexShader: /* glsl */ `
       uniform sampler2D uSlope;
@@ -90,10 +89,15 @@ export function createWaves(renderer: THREE.WebGLRenderer): Waves {
   const camera = new THREE.Camera();
   const [plain, net] = [new THREE.Scene(), new THREE.Scene()];
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), swell);
-  const grid = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, GRID, GRID), gather);
-  sheet.frustumCulled = grid.frustumCulled = false;
+  sheet.frustumCulled = false;
   plain.add(sheet);
-  net.add(grid);
+  // 浅い所と深い所は別の色成分に足す。両方描き終えてから一度だけ MSAA を解決し、縮小画像を作る。
+  const geometry = new THREE.PlaneGeometry(1, 1, GRID, GRID);
+  FOCUS.forEach((focus, channel) => {
+    const grid = new THREE.Mesh(geometry, gather(focus, channel));
+    grid.frustumCulled = false;
+    net.add(grid);
+  });
   const before = new THREE.Color();
   return {
     slope: surface.texture,
@@ -112,11 +116,7 @@ export function createWaves(renderer: THREE.WebGLRenderer): Waves {
       renderer.setClearColor(0x000000, 1);
       renderer.setRenderTarget(web);
       renderer.clear();
-      for (const [focus, channel] of [[FOCUS[0], 0], [FOCUS[1], 1]] as const) {
-        uFocus.value = focus;
-        uPick.value.set(0, 0, 0).setComponent(channel, 1);
-        renderer.render(net, camera);
-      }
+      renderer.render(net, camera);
       renderer.setRenderTarget(target);
       renderer.setClearColor(before, alpha);
       renderer.autoClear = autoClear;

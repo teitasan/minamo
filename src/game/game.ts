@@ -247,6 +247,16 @@ export class Game {
     }
   }
 
+  /** 別の場所へ一瞬で移す。追っ手も釣り人も親も、置いていく。調べものに使う */
+  travel({ x, y, z }: Vector3, yaw: number): void {
+    this.angler.packUp();
+    this.player.place(x, y, z, yaw);
+    this.locked = this.aimed = this.prey = this.partner = this.parent = null;
+    this.lungeTime = this.biteWish = this.courtship = this.guardTime = 0;
+    this.safeTime = Math.max(this.safeTime, D.startSafeTime);
+    this.rouse();
+  }
+
   /** その生き物の暮らす水域 */
   private homeOf(c: Creature): Habitat {
     return this.awake.find(({ ecosystem }) => ecosystem.creatures.includes(c)) ?? this.habitat;

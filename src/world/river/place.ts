@@ -48,8 +48,7 @@ export function riverRocks(between: Between): Rock[] {
         if (Math.abs(n - gate) > 4.6) put(top + skew * n - between(0.5, 2.5), n, between(1, drop < 4.6 ? 2.5 : 1.8), { sunk: 0.36 });
       }
       // 滝が落とした石。滝つぼの出口に積もる
-      const [, end] = poolAround(top + drop);
-      const room = end - top - drop;
+      const room = (STEPS.find((p) => p.at > top)?.at ?? poolAround(top + drop)[1]) - top - drop;
       for (let i = 0; i < Math.min(6, room / 9); i++) put(top + drop * 0.6 + room * between(0.35, 0.95), between(-0.8, 0.8) * half, between(0.9, 2.4));
     }
   }
@@ -58,7 +57,7 @@ export function riverRocks(between: Between): Rock[] {
     const side = between(0, 1) < 0.5 ? -1 : 1;
     put(s, side * halfAt(s) * between(0.82, 1.06), between(1, 3.1));
   }
-  for (const [s, n, r] of [[36, -0.35, 3.6], [112, 0.5, 5.2], [126, -0.55, 3.4], [204, 0.15, 4.4], [346, -0.45, 5], [360, 0.55, 3], [412, 0.3, 2.8], [478, -0.3, 4.6], [508, 0.5, 5.4], [527, -0.6, 3.2], [600, 0.1, 3.6], [643, -0.4, 4]] as const) {
+  for (const [s, n, r] of [[36, -0.35, 3.6], [118, 0.55, 5.6], [134, -0.6, 4], [148, -0.1, 3], [250, 0.5, 2.6], [296, -0.45, 3], [352, -0.5, 4.8], [368, 0.45, 3.4], [548, -0.4, 4.6], [580, 0.5, 6], [592, 0.32, 3.4], [622, -0.5, 3.6], [646, 0.4, 3]] as const) {
     put(s, n * halfAt(s), r, { sunk: 0.3 });
   }
 
@@ -126,7 +125,7 @@ export function riverLimbs(between: Between): Limb[] {
     lay(s, Math.sign(bendAt(s)) * halfAt(s) * between(0.05, 0.6), between(9, 19), between(0.5, 1.15), between(-0.5, 0.5), between(0.2, 2.6));
   }
   // 渓流に掛かった木。両岸の岩に支えられ、半分は水に浸かる
-  for (const [s, slant] of [[128, 0.3], [290, -0.4], [515, 0.25]] as const) {
+  for (const [s, slant] of [[158, 0.3], [262, -0.4], [612, 0.25]] as const) {
     const half = halfAt(s);
     const [a, b] = [at(s - slant * half, -half - 2.5), at(s + slant * half, half + 2.5)];
     const y = levelAt(s);
