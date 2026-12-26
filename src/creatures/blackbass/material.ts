@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { num } from '../fish/glsl';
-import { FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, shadeFor, SHINE_THROUGH, skinNormal, spine, type WaterLight } from '../fish/light';
+import { ARCH, FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, shadeFor, SHINE_THROUGH, skinNormal, spine, type WaterLight } from '../fish/light';
 import { LEVELS } from '../../world/look/level';
 import { FIN, PART } from '../fish/mold';
 import { JAW, LIP, THROAT } from './form';
@@ -19,6 +19,8 @@ varying vec3 vWorld;
 varying float vGrown;
 
 ${spine()}
+${ARCH}
+#define follow followArch
 // 岸で体を縮める。胴は長さを保った円弧、硬い頭と尾びれはその接線に沿わせる
 void curlBody(inout vec3 p, inout vec3 n, float node) {
   if (abs(aCurl) < 0.001) return;

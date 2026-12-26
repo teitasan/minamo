@@ -202,7 +202,7 @@ export const UNAGI: FishPlan = {
   key: 'unagi',
   shape: SHAPE,
   details: DETAILS,
-  build: { slim: 0.86, low: 0.86, eye: 1.4, grown: [1.5, 5], deepen: 0, anal: [1, 1] },
+  build: { slim: 0.86, low: 0.86, eye: 1.4, grown: [1.5, 5], deepen: 0, anal: [1, 1], supple: [1, 1] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.2, gleam: 0.15 },
   // うろこは見せないので、共通の部品に渡す値だけを置く
   scales: { size: 0.0092, shrink: 0.002 },

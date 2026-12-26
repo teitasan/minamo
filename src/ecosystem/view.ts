@@ -1,4 +1,4 @@
-import { MathUtils, Vector3, type Scene, type Texture, type WebGLRenderer } from 'three';
+import { Euler, MathUtils, Vector3, type Scene, type Texture, type WebGLRenderer } from 'three';
 import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
 import { STEP } from '../core/loop';
@@ -9,6 +9,7 @@ import { Shoal, type Gape, type Stance } from '../creatures/shoal';
 import type { Species, SpeciesId } from '../creatures/species';
 import { AREAS, stockOf } from '../world/areas';
 import { floorHeight, leanOnFloor } from '../world/terrain';
+import { archOf, courseOnFloor, NECK, REACH, spineOf, STIFF, Trail, type Arch, type Supple } from '../creatures/arch';
 import { footing, type Creature } from './creature';
 import { sideOf } from './feeding';
 import type { Carcass } from './food';
@@ -45,9 +46,11 @@ export function createEcosystemView(
   /** 死骸を食べている割合と、飛び出す前に溜めている割合。どちらも滑らかにする */
   const feasts = new WeakMap<Creature, number>();
   const coils = new WeakMap<Creature, number>();
-  const draw = (id: SpeciesId, stance: Stance, size: number, quirk: number, bend: number, gape?: Gape) => {
+  /** 背骨のしなる種の、頭の通った向き。左右と上下 */
+  const trails = new WeakMap<Creature, readonly [Trail, Trail]>();
+  const draw = (id: SpeciesId, stance: Stance, size: number, quirk: number, bend: number, gape?: Gape, arch?: Arch) => {
     const shoal = shoals.get(id)!;
-    shoal.add(stance, { ...shoal.look(size, quirk), bend }, gape);
+    shoal.add(stance, { ...shoal.look(size, quirk), bend, arch }, gape);
   };
   /** ついばむ間合いを決める時計 */
   let clock = 0;
@@ -98,7 +101,7 @@ export function createEcosystemView(
   };
   /** 見えない間は動きを追わない。次に映るときは、そのときの姿から始める */
   const forget = (c: Creature) => {
-    for (const from of [buried, bends, feasts, coils]) from.delete(c);
+    for (const from of [buried, bends, feasts, coils, trails]) from.delete(c);
   };
   const bendOf = (c: Creature, dt: number) => {
     // 横に歩く種では、体の右と左のどちらへ進むかを渡す
@@ -107,6 +110,28 @@ export function createEcosystemView(
     const bend = MathUtils.damp(bends.get(c) ?? goal, goal, 7, dt);
     bends.set(c, bend);
     return bend;
+  };
+  const [spot, base, turn] = [new Vector3(), new Vector3(), new Euler(0, 0, 0, 'YXZ')];
+  /** 体の真ん中から見た、背骨の上の点。頭の向きに合わせて置く */
+  const onSpine = (arch: Arch, along: number, yaw: number, pitch: number) =>
+    spineOf(arch, along, spot).sub(spineOf(arch, 0, base)).applyEuler(turn.set(-pitch, yaw, 0));
+  /** 胴と尾の曲がりと、頭の上下の向き。水底の近くでは、起伏に沿わせる */
+  const layOut = (c: Creature, at: Vector3, yaw: number, pitch: number, supple: Supple, dt: number): readonly [arch: Arch, pitch: number] => {
+    let trail = trails.get(c);
+    if (!trail) trails.set(c, (trail = [new Trail(yaw), new Trail(pitch)]));
+    const swum = (c.velocity.length() * dt) / c.scale;
+    const [side, rise] = [trail[0].follow(yaw, swum, dt), trail[1].follow(pitch, swum, dt)];
+    const above = at.y - floorHeight(at.x, at.z) - footing(c);
+    const low = c.species.hugs ? 1 - MathUtils.smoothstep(above, 0.08 * c.scale, 0.35 * c.scale) : 0;
+    if (low === 0) return [archOf(side, rise, supple), pitch];
+    const flat = archOf(side, { head: 0, mid: 0, tail: 0 }, supple);
+    const under = (along: number) => {
+      const { x, z } = onSpine(flat, along, yaw, 0);
+      return floorHeight(at.x + x * c.scale, at.z + z * c.scale) / c.scale;
+    };
+    const laid = courseOnFloor([under(0.5), under(0.5 - NECK), under(0.5 - NECK - REACH / 2), under(-0.5)], supple[1]);
+    const head = MathUtils.lerp(rise.head, laid.head, low);
+    return [archOf(side, { head, mid: MathUtils.lerp(rise.mid, laid.mid, low), tail: MathUtils.lerp(rise.tail, laid.tail, low) }, supple), head];
   };
   return (creatures, carcasses, alpha, dt) => {
     clock += dt;
@@ -136,6 +161,14 @@ export function createEcosystemView(
         tipped += tip * standing;
         position.y += (height - 1) * footing(c) * standing;
       }
+      const { supple } = shoals.get(c.species.id)!;
+      let arch: Arch | undefined;
+      if (supple !== STIFF) {
+        [arch, tilted] = layOut(c, position, turned, tilted, supple, dt);
+        // 曲げても、体の真ん中は元の場所に置く
+        spineOf(arch, 0, base);
+        position.sub(base.applyEuler(turn.set(-tilted, turned, 0)).multiplyScalar(c.scale));
+      }
       drawPrey(c, position, turned, tilted);
       if (ahead) position.addScaledVector(directionOf(turned, tilted, facing), ahead * c.scale);
       draw(c.species.id, {
@@ -143,7 +176,7 @@ export function createEcosystemView(
         scale: c.scale * share * MathUtils.smoothstep(c.age, -0.2, HATCH_TIME),
         swimPhase: c.swimPhase,
         swimEffort: Math.max(c.swimEffort, kick),
-      }, c.size, c.quirk, MathUtils.clamp(bendOf(c, dt) + bend, -1.2, 1.2), gape);
+      }, c.size, c.quirk, MathUtils.clamp(bendOf(c, dt) * (1 - supple[0]) + bend, -1.2, 1.2), gape, arch);
     }
     for (const { species, position: at, yaw, scale, time, quirk } of carcasses) {
       const share = presence(at, scale);

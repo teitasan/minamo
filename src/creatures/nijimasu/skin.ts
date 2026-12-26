@@ -280,7 +280,7 @@ export const NIJIMASU: FishPlan = {
   shape: SHAPE,
   details: LONE,
   // 尻びれの長さは雌雄でほぼ同じなので、縮めない
-  build: { slim: 0.86, low: 0.86, eye: 1.42, grown: [0.8, 3], deepen: 0.04, anal: [1, 1] },
+  build: { slim: 0.86, low: 0.86, eye: 1.42, grown: [0.8, 3], deepen: 0.04, anal: [1, 1], supple: [0.7, 0.3] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.32, gleam: 0.15 },
   scales: { size: 0.0084, shrink: 0.002 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

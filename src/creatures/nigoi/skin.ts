@@ -221,7 +221,7 @@ export const NIGOI: FishPlan = {
   key: 'nigoi',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.88, low: 0.93, eye: 1.32, grown: [0.8, 3], deepen: 0, anal: [1, 1] },
+  build: { slim: 0.88, low: 0.93, eye: 1.32, grown: [0.8, 3], deepen: 0, anal: [1, 1], supple: [0.7, 0.3] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.3, gleam: 0.13 },
   scales: { size: 0.0174, shrink: 0.005 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'youngColor(vAt)' },

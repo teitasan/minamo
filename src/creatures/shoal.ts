@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import { STIFF, STRAIGHT, type Arch, type Supple } from './arch';
 import { fishParts, type FishPlan } from './fish/plan';
 import { castShade, reflectionAt, type WaterLight } from './fish/light';
 import { shellParts, type ShellPlan } from './shell/plan';
@@ -25,6 +26,8 @@ export interface Look {
   readonly tone: number;
   /** 曲がる側へ体がしなる量（-1〜1） */
   readonly bend: number;
+  /** 頭の通った道に沿う、胴と尾の曲がり。省けばまっすぐ */
+  readonly arch?: Arch;
 }
 /** 食べるときに開くところ。どれも 0〜1 で、ふだんは 0。殻をもつ生き物では、口元の脚とはさみの動きになる（shell/plan.ts） */
 export interface Gape {
@@ -59,6 +62,7 @@ interface Tier {
   readonly move: THREE.InstancedBufferAttribute;
   readonly look: THREE.InstancedBufferAttribute;
   readonly gape: THREE.InstancedBufferAttribute;
+  readonly arch: THREE.InstancedBufferAttribute | null;
   used: number;
 }
 
@@ -70,6 +74,8 @@ export class Shoal {
   /** 細かさを固定する。確認画面で使う */
   only: Level | null = null;
   readonly look: Dresser;
+  /** 背骨のしなやかさ。STIFF なら arch を受け付けない */
+  readonly supple: Supple;
   private readonly parts: readonly Part[];
   private readonly tiers: Readonly<Record<Level, Tier>>;
   private readonly eye = new THREE.Vector3();
@@ -77,6 +83,7 @@ export class Shoal {
 
   constructor(renderer: THREE.WebGLRenderer, plan: Plan, surroundings: THREE.Texture, private readonly light: WaterLight, private readonly capacity: number) {
     this.look = plan.look;
+    this.supple = 'shape' in plan ? plan.build.supple : STIFF;
     this.parts = 'shape' in plan ? fishParts(renderer, plan, surroundings, light) : shellParts(plan, surroundings, light);
     this.tiers = Object.fromEntries(LEVELS.map((level) => [level, this.tier(level)])) as Record<Level, Tier>;
     this.dummy.rotation.order = 'YXZ';
@@ -85,8 +92,10 @@ export class Shoal {
   private tier(level: Level): Tier {
     const each = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * size), size).setUsage(THREE.DynamicDrawUsage);
     const [matrix, move, look, gape] = [each(16), each(4), each(2), each(4)];
+    const arch = this.supple !== STIFF ? each(4) : null;
     const meshes = this.parts.map(({ material, geometry }) => {
       const mesh = new THREE.InstancedMesh(geometry(level).setAttribute('aMove', move).setAttribute('aLook', look).setAttribute('aGape', gape), material, this.capacity);
+      if (arch) mesh.geometry.setAttribute('aArch', arch);
       mesh.instanceMatrix = matrix;
       // 群れは広く散らばるので、まとめての画面外判定はしない
       mesh.frustumCulled = false;
@@ -95,7 +104,7 @@ export class Shoal {
       this.group.add(mesh);
       return mesh;
     });
-    return { meshes, matrix, move, look, gape, used: 0 };
+    return { meshes, matrix, move, look, gape, arch, used: 0 };
   }
 
   /** eye はカメラの位置 */
@@ -104,7 +113,7 @@ export class Shoal {
     for (const level of LEVELS) this.tiers[level].used = 0;
   }
 
-  add({ position, yaw, pitch, roll, scale, swimPhase, swimEffort }: Stance, { dress, tone, bend }: Look, { mouth, throat, gill, brake, coil }: Gape = SHUT): void {
+  add({ position, yaw, pitch, roll, scale, swimPhase, swimEffort }: Stance, { dress, tone, bend, arch = STRAIGHT }: Look, { mouth, throat, gill, brake, coil }: Gape = SHUT): void {
     // 画面に映る大きさの目安
     const share = scale / Math.max(1e-3, position.distanceTo(this.eye));
     const { near, mid } = CONFIG.view.detail;
@@ -119,17 +128,19 @@ export class Shoal {
     tier.move.setXYZW(tier.used, swimPhase, swimEffort, bend, brake);
     tier.gape.setXYZW(tier.used, mouth, throat, gill, coil);
     tier.look.setXY(tier.used, dress, tone);
+    tier.arch?.setXYZW(tier.used, ...arch);
     tier.used++;
   }
 
   end(): void {
     for (const level of LEVELS) {
-      const { meshes, matrix, move, look, gape, used } = this.tiers[level];
+      const { meshes, matrix, move, look, gape, arch, used } = this.tiers[level];
       for (const mesh of meshes) {
         mesh.count = used;
         mesh.visible = used > 0;
       }
       if (used > 0) matrix.needsUpdate = move.needsUpdate = look.needsUpdate = gape.needsUpdate = true;
+      if (used > 0 && arch) arch.needsUpdate = true;
     }
     for (const { material } of this.parts) material.envMapIntensity = reflectionAt(this.light);
   }

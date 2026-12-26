@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import type { Supple } from '../arch';
 import type { Shape } from './form';
 import { num } from './glsl';
 import { gapeMove, headMove } from './jaw';
-import { FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, shadeFor, SHINE_THROUGH, skinNormal, spine, type WaterLight } from './light';
+import { ARCH, FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, shadeFor, SHINE_THROUGH, skinNormal, spine, type WaterLight } from './light';
 import { LEVELS } from '../../world/look/level';
 import { PART } from './mold';
 
@@ -37,6 +38,8 @@ export interface Build {
   /** 装った個体の、体高の増え方と、尻びれの長さが装っていないときに縮む割合（前, 後ろ） */
   readonly deepen: number;
   readonly anal: readonly [front: number, rear: number];
+  /** 背骨のしなやかさ（左右, 上下）。胴が長いほど大きく、体高があるほど小さい */
+  readonly supple: Supple;
 }
 
 const moves = ({ slim, low, eye, grown: [from, to], deepen, anal }: Build, shape: Shape) => /* glsl */ `
@@ -52,6 +55,8 @@ varying float vGrown;
 varying vec2 vLook;
 // 飛び出す前は、体を S の字に曲げて溜める
 ${spine(' + aGape.w * 0.085 * sin((t - 0.16) * 7.6) * smoothstep(0.1, 0.4, t)')}
+${ARCH}
+#define follow followArch
 const float EYE_YOUNG = ${num(eye)};
 const vec2 ANAL_SHORT = vec2(${anal.map(num).join()});
 vec3 build(vec3 p, float grown) { return p * vec3(mix(${num(slim)}, 1.0, grown), mix(${num(low)}, 1.0, grown) + ${num(deepen)} * aLook.x, 1.0); }

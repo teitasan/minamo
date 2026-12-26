@@ -261,7 +261,7 @@ export const ITOU: FishPlan = {
   key: 'itou',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.86, low: 0.9, eye: 1.5, grown: [1.5, 6], deepen: 0.05, anal: [1, 1] },
+  build: { slim: 0.86, low: 0.9, eye: 1.5, grown: [1.5, 6], deepen: 0.05, anal: [1, 1], supple: [0.75, 0.35] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.26, gleam: 0.17 },
   scales: { size: 0.0098, shrink: 0.0032 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

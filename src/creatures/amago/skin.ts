@@ -325,7 +325,7 @@ export const AMAGO: FishPlan = {
   // 渓流に1匹ずつ縄張りをもち、数が少ない
   details: LONE,
   // 尻びれの長さは雌雄でほぼ同じなので、縮めない
-  build: { slim: 0.92, low: 0.92, eye: 1.36, grown: [0.6, 1.9], deepen: 0.06, anal: [1, 1] },
+  build: { slim: 0.92, low: 0.92, eye: 1.36, grown: [0.6, 1.9], deepen: 0.06, anal: [1, 1], supple: [0.7, 0.3] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.28, gleam: 0.17 },
   scales: { size: 0.0078, shrink: 0.0018 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

@@ -211,7 +211,7 @@ export const HERABUNA: FishPlan = {
   shape: SHAPE,
   details: DETAILS,
   // 若い魚は体高が低く、ほかのフナと紛らわしい
-  build: { slim: 0.88, low: 0.81, eye: 1.32, grown: [0.6, 2.2], deepen: 0, anal: [1, 1] },
+  build: { slim: 0.88, low: 0.81, eye: 1.32, grown: [0.6, 2.2], deepen: 0, anal: [1, 1], supple: [0.5, 0.12] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.4, gleam: 0.14 },
   scales: { size: 0.0228, shrink: 0.0045 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

@@ -1,3 +1,4 @@
+import { NECK, REACH } from '../arch';
 import * as THREE from 'three';
 import { CAUSTIC_WEB } from '../../world/caustics';
 import { WATER_AT } from '../../world/look/level';
@@ -32,6 +33,26 @@ void follow(inout vec3 p, inout vec3 n, float z, float lag) {
   n = aside * n.x + ahead * n.z + vec3(0.0, n.y, 0.0);
 }
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+`;
+
+/** 首より後ろを、頭の通った道に沿って曲げる背骨（arch.ts）。泳ぎの波は spine のまま、曲がった背骨の上に載せる。follow の代わりに使う */
+export const ARCH = /* glsl */ `
+attribute vec4 aArch;  // 頭に対する向き。左右の a, b と、上下の a, b
+vec3 aheadAt(float d) {
+  float yaw = d * (aArch.x + aArch.y * d), pitch = d * (aArch.z + aArch.w * d);
+  return vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));
+}
+void followArch(inout vec3 p, inout vec3 n, float z, float lag) {
+  const float e = 0.01;
+  float d = max(0.0, (0.5 - z - ${NECK}) / ${REACH});
+  vec3 center = vec3(0.0, 0.0, z + d * ${REACH}) - (aheadAt(d * 0.1127) * 0.2778 + aheadAt(d * 0.5) * 0.4444 + aheadAt(d * 0.8873) * 0.2778) * d * ${REACH};
+  vec3 ahead = aheadAt(d), aside = normalize(vec3(ahead.z, 0.0, -ahead.x)), above = cross(ahead, aside);
+  center += aside * spineAt(z, lag);
+  float lean = (spineAt(z + e, lag) - spineAt(z - e, lag)) / (2.0 * e);
+  vec3 along = normalize(ahead + aside * lean), across = normalize(aside - ahead * lean);
+  p = center + across * p.x + above * p.y + along * (p.z - z);
+  n = across * n.x + above * n.y + along * n.z;
+}
 `;
 
 export const PLACE = /* glsl */ `

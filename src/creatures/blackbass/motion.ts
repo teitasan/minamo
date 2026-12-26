@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
 import { CONFIG } from '../../config';
 import { shortestTurn } from '../../core/angles';
+import { archOf, STRAIGHT, Trail, type Arch, type Supple } from '../arch';
 import { shutAt, strikeAt, type StrikePose } from './strike';
 
 const { clamp, damp, lerp } = MathUtils;
@@ -9,6 +10,11 @@ const S = CONFIG.strike;
 /** その瞬間の様子 */
 export interface Behaviour {
   readonly yaw: number;
+  readonly pitch: number;
+  /** 旋回で体を傾けている角度 */
+  readonly roll: number;
+  /** 進む速さ。1 = 10cm */
+  readonly speed: number;
   /** 泳ぎの強さ。0（漂う）〜1（全力） */
   readonly effort: number;
   /** 体長 / 10cm。大きいほどゆっくり尾を振る */
@@ -41,12 +47,17 @@ function shoreCurl({ groundedTime, vertical }: NonNullable<Behaviour['shore']>, 
   return curl * Math.cos(flight * Math.PI * 3) * (1 - flight);
 }
 
+/** 背骨のしなやかさ。体高があるので、上下にはあまり曲がらない */
+const SUPPLE: Supple = [0.65, 0.2];
+
 const LONGEST = CONFIG.bite.lungeTime;
 /** 噛みつく動きがすっかり終わった後の時刻 */
 const OVER = 100;
 
 /** 泳ぎの波のほかに付ける、体とひれの表情。見た目だけで、動きや判定には影響しない */
 export class BassMotion {
+  /** 頭の通った道に沿う、胴と尾の曲がり */
+  arch: Arch = STRAIGHT;
   /** 体の曲がり。左へ曲がるとき正 */
   bend = 0;
   /** 岸で身をくねらせるときの背骨の曲率 */
@@ -71,6 +82,9 @@ export class BassMotion {
   outflow = 0;
   private breath = 0;
   private yaw: number | null = null;
+  private trails: readonly [side: Trail, rise: Trail] | null = null;
+  /** 泳いでいる間は 1。岸で横たわるときと力尽きたときは、道をなぞるのをやめる */
+  private supple = 1;
   private strikes: number | null = null;
   private time = OVER;
   private power = 1;
@@ -82,7 +96,8 @@ export class BassMotion {
     const { yaw, effort, braking, dead } = now;
     const rate = this.yaw === null ? 0 : shortestTurn(this.yaw, yaw) / dt;
     this.yaw = yaw;
-    this.bend = damp(this.bend, dead || now.shore ? 0 : clamp(rate * 0.3, -1, 1), 7, dt);
+    this.bend = damp(this.bend, dead || now.shore ? 0 : clamp(rate * 0.3, -1, 1) * (1 - SUPPLE[0]), 7, dt);
+    this.trace(dt, now);
     this.curl = damp(this.curl, now.shore && !dead ? shoreCurl(now.shore, now.scale) : 0, 38, dt);
     this.settle = damp(this.settle, now.shore && now.shore.groundedTime > 0 ? 0.09 : 0, 24, dt);
 
@@ -112,6 +127,24 @@ export class BassMotion {
     const spread = dead ? 0.15 : Math.max(relaxed * (1 - strike.kick), strike.brake);
     this.spread = damp(this.spread, spread, strike.kick + strike.brake > 0 ? 22 : 8, dt);
     this.beat += dt * (dead ? 0 : braking ? 9 : 5.2);
+  }
+
+  /** 頭の通った向きを、胴と尾になぞらせる */
+  private trace(dt: number, { yaw, pitch, roll, speed, scale, dead, shore }: Behaviour): void {
+    this.trails ??= [new Trail(yaw), new Trail(pitch)];
+    const swum = (speed * dt) / scale;
+    const [side, rise] = [this.trails[0].follow(yaw, swum, dt), this.trails[1].follow(pitch, swum, dt)];
+    this.supple = damp(this.supple, dead || shore ? 0 : 1, 9, dt);
+    // 真上や真下を向くほど、左右の向きの違いは体の曲がりにならない
+    const level = Math.cos(pitch);
+    const [cos, sin] = [Math.cos(roll), Math.sin(roll)];
+    // 体を傾けていても尾が通り道に残るように、体から見た左右と上下に直す
+    const seen = (part: 'mid' | 'tail') => {
+      const [x, y] = [(side[part] - side.head) * level, rise[part] - rise.head];
+      return [x * cos + y * sin, y * cos - x * sin] as const;
+    };
+    const [mid, tail] = [seen('mid'), seen('tail')];
+    this.arch = archOf({ head: 0, mid: mid[0], tail: tail[0] }, { head: 0, mid: mid[1], tail: tail[1] }, [SUPPLE[0] * this.supple, SUPPLE[1] * this.supple]);
   }
 
   /** 噛みつく動きを進める */

@@ -33,6 +33,7 @@ export class BlackBass {
   private readonly move: THREE.InstancedBufferAttribute;
   private readonly gear: THREE.InstancedBufferAttribute;
   private readonly curl: THREE.InstancedBufferAttribute;
+  private readonly arch: THREE.InstancedBufferAttribute;
   private readonly dummy = new THREE.Object3D();
   private used = 0;
 
@@ -40,10 +41,11 @@ export class BlackBass {
     this.move = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.gear = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.curl = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+    this.arch = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     const own = (shape: THREE.BufferGeometry) => {
       const geometry = new THREE.BufferGeometry().setIndex(shape.index);
       for (const [name, attribute] of Object.entries(shape.attributes)) geometry.setAttribute(name, attribute);
-      return geometry.setAttribute('aMove', this.move).setAttribute('aGear', this.gear).setAttribute('aCurl', this.curl);
+      return geometry.setAttribute('aMove', this.move).setAttribute('aGear', this.gear).setAttribute('aCurl', this.curl).setAttribute('aArch', this.arch);
     };
     const { skin, surroundings } = parts;
     this.body = new THREE.InstancedMesh(own(parts.body), createBodyMaterial(skin, surroundings, light), capacity);
@@ -73,12 +75,14 @@ export class BlackBass {
     this.move.setXYZW(this.used, pose.swimPhase + motion.stroke, effort, motion.bend, motion.mouth);
     this.gear.setXYZW(this.used, motion.spread, motion.beat, motion.gill, motion.throat);
     this.curl.setX(this.used, motion.curl);
+    // 噛みつく位置とずれないように、頭は動かさず、胴と尾だけを曲げる
+    this.arch.setXYZW(this.used, ...motion.arch);
     this.used++;
   }
 
   end(): void {
     this.body.count = this.fins.count = this.used;
-    this.body.instanceMatrix.needsUpdate = this.move.needsUpdate = this.gear.needsUpdate = this.curl.needsUpdate = true;
+    this.body.instanceMatrix.needsUpdate = this.move.needsUpdate = this.gear.needsUpdate = this.curl.needsUpdate = this.arch.needsUpdate = true;
     this.body.material.envMapIntensity = this.fins.material.envMapIntensity = reflectionAt(this.light);
   }
 

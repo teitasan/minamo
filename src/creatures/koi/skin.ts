@@ -218,7 +218,7 @@ export const KOI: FishPlan = {
   shape: SHAPE,
   details: LONE,
   // 若い魚は細く、目が大きい
-  build: { slim: 0.86, low: 0.92, eye: 1.55, grown: [1, 4.5], deepen: 0, anal: [1, 1] },
+  build: { slim: 0.86, low: 0.92, eye: 1.55, grown: [1, 4.5], deepen: 0, anal: [1, 1], supple: [0.65, 0.2] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.3, gleam: 0.12 },
   scales: { size: 0.0208, shrink: 0.0045 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

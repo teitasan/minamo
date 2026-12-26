@@ -303,7 +303,7 @@ export const YOSHINOBORI: FishPlan = {
   shape: SHAPE,
   // 数は多くないが小さいので、群れの魚と同じ細かさで足りる
   details: SHOALING,
-  build: { slim: 0.88, low: 0.86, eye: 1.3, grown: [0.2, 0.65], deepen: 0, anal: [0.88, 0.74] },
+  build: { slim: 0.88, low: 0.86, eye: 1.3, grown: [0.2, 0.65], deepen: 0, anal: [0.88, 0.74], supple: [0.7, 0.35] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.1, gleam: 0.08 },
   scales: { size: 0.0205, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

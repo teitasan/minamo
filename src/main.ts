@@ -297,7 +297,7 @@ function drawPlayer(dt: number) {
   const braking = playing && input.held('KeyS');
   const { strikes, striking } = game;
   motion.update(dt, {
-    yaw: pose.yaw, effort: swimEffort, scale: player.scale, strikes, striking, lunging: player.lunging, braking, dead: death !== null,
+    yaw: pose.yaw, pitch: pose.pitch, roll: pose.roll, speed: player.velocity.length(), effort: swimEffort, scale: player.scale, strikes, striking, lunging: player.lunging, braking, dead: death !== null,
     shore: player.ashore ? { groundedTime: player.groundedTime, vertical: player.velocity.y } : undefined,
   });
   gulp.update(dt, { ...pose, scale: player.scale }, player.velocity, motion, !player.airborne && !death);
@@ -335,7 +335,7 @@ function drawKin(dt: number) {
     const its = kinMotions.get(kin) ?? new BassMotion();
     kinMotions.set(kin, its);
     its.update(dt, {
-      yaw: kinPose.yaw, effort: swimEffort, scale: kin.body.scale, strikes: 0, striking: false, lunging: false, braking: false, dead: false,
+      yaw: kinPose.yaw, pitch: kinPose.pitch, roll: kinPose.roll, speed: kin.body.velocity.length(), effort: swimEffort, scale: kin.body.scale, strikes: 0, striking: false, lunging: false, braking: false, dead: false,
     });
     const share = sight.presence(kinPose.position, kin.body.scale);
     if (share > 0) kinfolk.add({ ...kinPose, scale: kin.body.scale * share, swimPhase, swimEffort }, its);

@@ -1,3 +1,4 @@
+import { archOf, Trail, type Supple } from './creatures/arch';
 import * as THREE from 'three';
 import { CONFIG } from './config';
 import { createBody, createFins } from './creatures/fish/form';
@@ -97,7 +98,22 @@ const ACTS: Readonly<Record<string, (part: number, folder: string) => BitePose>>
   藻を拾う: (part) => ({ ...CALM, ...nibbleAt(part * 2, 0.3, 0) }),
   死骸を食べる: (part) => ({ ...CALM, ...nibbleAt(part * 2, 0.3, 1) }),
   動き: () => CALM,
+  // しなやかさは supple= で変えられる
+  潜る: (part) => ({ ...CALM, pitch: courseAt.潜る(part) }),
+  曲がる: (part) => ({ ...CALM, yaw: courseAt.曲がる(part) }),
 };
+/** 潜って水平に戻るまでと、左へ直角に曲がるまでの、頭の向き */
+const courseAt = {
+  潜る: (part: number) => -0.75 * THREE.MathUtils.smoothstep(part, 0.05, 0.3) * (1 - THREE.MathUtils.smoothstep(part, 0.5, 0.72)),
+  曲がる: (part: number) => (Math.PI / 2) * THREE.MathUtils.smoothstep(part, 0.1, 0.45),
+};
+function archDuring(act: keyof typeof courseAt, part: number, supple: Supple) {
+  const [turning, level] = [new Trail(0), new Trail(0).follow(0, 0, 0)];
+  let course = level;
+  // 全体で、体長の2倍を進む
+  for (let t = 0; t < part; t += 0.01) course = turning.follow(courseAt[act](t), 0.02, 0.03);
+  return act === '潜る' ? archOf(level, course, supple) : archOf(course, level, supple);
+}
 const planKeys = new Map<string, string>();
 
 const params = new URLSearchParams(location.search);
@@ -154,7 +170,7 @@ const scatter = (n: number, salt: number) => {
   return x - Math.floor(x);
 };
 
-function shoot(shoal: Shoal, shot: Shot): HTMLCanvasElement {
+function shoot(shoal: Shoal, shot: Shot & { readonly part?: number }): HTMLCanvasElement {
   const { kick, yaw, pitch, roll, bend: lean, ahead, ...gape } = shot.pose ?? { ...CALM, ...SHUT };
   const { from, span, at = [0.5, 0], dress = Number(params.get('dress') ?? 0), young, hour = 12, level = 'near', effort = Number(params.get('effort') ?? 0.15), bend = 0, crowd = 1, place, phase = 1 } = shot;
   const grown = Number(params.get('cm') ?? 10);
@@ -171,6 +187,7 @@ function shoot(shoal: Shoal, shot: Shot): HTMLCanvasElement {
   // 真上と真下からは、ほかと同じく頭が左に来るように見る
   camera.up.set(Math.abs(away.y) > 0.99 ? -Math.sign(away.y) : 0, Math.abs(away.y) > 0.99 ? 0 : 1, 0);
   camera.lookAt(target);
+  const arch = act === '潜る' || act === '曲がる' ? archDuring(act, shot.part ?? 0, params.has('supple') ? [Number(params.get('supple')), Number(params.get('supple'))] : shoal.supple) : undefined;
   shoal.only = crowd > 1 ? null : level;
   shoal.begin(camera.position);
   for (let n = 0; n < crowd; n++) {
@@ -183,7 +200,7 @@ function shoot(shoal: Shoal, shot: Shot): HTMLCanvasElement {
         position: position.clone().add(new THREE.Vector3(0, 0, ahead * scale)), yaw: alone ? yaw : (a - 0.5) * 0.8, pitch, roll,
         scale: its / 10, swimPhase: phase + n * 1.7, swimEffort: Math.max(effort, kick),
       },
-      { ...(alone ? { dress, tone: 1 } : shoal.look(its, scatter(n, 4))), bend: bend + lean }, gape,
+      { ...(alone ? { dress, tone: 1 } : shoal.look(its, scatter(n, 4))), bend: bend + lean, arch }, gape,
     );
   }
   shoal.end();
@@ -227,7 +244,7 @@ for (const name of names) {
       const part = begin + ((end - begin) * i) / Math.max(1, frames - 1);
       const figure = document.createElement('figure');
       const label = [...(folders.length > 1 ? [folder] : []), act ? part.toFixed(2) : name].join(' ');
-      figure.append(shoot(shoal, act ? { ...shot, pose: ACTS[act]!(part, folder), phase: act === '動き' ? part * Math.PI * 2 : 1 + part * 10 } : shot), Object.assign(document.createElement('figcaption'), { textContent: label }));
+      figure.append(shoot(shoal, act ? { ...shot, part, pose: ACTS[act]!(part, folder), phase: act === '動き' ? part * Math.PI * 2 : 1 + part * 10 } : shot), Object.assign(document.createElement('figcaption'), { textContent: label }));
       main.append(figure);
     }
   }

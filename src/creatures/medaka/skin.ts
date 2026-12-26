@@ -216,7 +216,7 @@ export const MEDAKA: FishPlan = {
   shape: SHAPE,
   details: SHOALING,
   // 雌は卵を抱えて腹がふくらむので、雄（装った個体）のほうを少し細くする
-  build: { slim: 0.86, low: 0.82, eye: 1.2, grown: [0.12, 0.28], deepen: -0.07, anal: [0.88, 0.5] },
+  build: { slim: 0.86, low: 0.82, eye: 1.2, grown: [0.12, 0.28], deepen: -0.07, anal: [0.88, 0.5], supple: [0.55, 0.2] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.32, gleam: 0.12 },
   scales: { size: 0.0258, shrink: 0.0068 },
   coat: { shared: SHARED, plain: 'coatColor(vAt, 0.85, 0.15)', dress: 'coatColor(vAt, 1.0, 0.8)' },

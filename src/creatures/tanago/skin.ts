@@ -230,7 +230,7 @@ export const TANAGO: FishPlan = {
   key: 'tanago',
   shape: SHAPE,
   details: DETAILS,
-  build: { slim: 0.88, low: 0.84, eye: 1.32, grown: [0.25, 0.65], deepen: 0.03, anal: [0.88, 0.95] },
+  build: { slim: 0.88, low: 0.84, eye: 1.32, grown: [0.25, 0.65], deepen: 0.03, anal: [0.88, 0.95], supple: [0.5, 0.12] },
   finish: { eye: EYE, fins: `float ridgeAt(float x, float w) { return exp(-x * x / (w * w)); }\n${FINS}`, film: FILM, silver: 0.4, gleam: 0.13 },
   scales: { size: 0.0235, shrink: 0.007 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

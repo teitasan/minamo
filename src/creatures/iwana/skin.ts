@@ -270,7 +270,7 @@ export const IWANA: FishPlan = {
   // 渓流で1匹ずつ岩陰に構える魚なので、単独の細かさにする
   details: LONE,
   // 尻びれの長さは雌雄でほぼ同じなので、縮めない
-  build: { slim: 0.88, low: 0.88, eye: 1.4, grown: [0.7, 2.2], deepen: 0.04, anal: [1, 1] },
+  build: { slim: 0.88, low: 0.88, eye: 1.4, grown: [0.7, 2.2], deepen: 0.04, anal: [1, 1], supple: [0.75, 0.35] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.16, gleam: 0.05 },
   scales: { size: 0.0072, shrink: 0.0015 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

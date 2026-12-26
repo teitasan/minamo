@@ -282,7 +282,7 @@ export const BLUEGILL: FishPlan = {
   key: 'bluegill',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.84, low: 0.78, eye: 1.3, grown: [0.5, 1.6], deepen: 0.05, anal: [1, 1] },
+  build: { slim: 0.84, low: 0.78, eye: 1.3, grown: [0.5, 1.6], deepen: 0.05, anal: [1, 1], supple: [0.5, 0.12] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.36, gleam: 0.1 },
   scales: { size: 0.0195, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

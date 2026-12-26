@@ -310,7 +310,7 @@ export const KAMURUCHI: FishPlan = {
   key: 'kamuruchi',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.88, low: 0.88, eye: 1.55, grown: [0.9, 3.4], deepen: 0, anal: [1, 1] },
+  build: { slim: 0.88, low: 0.88, eye: 1.55, grown: [0.9, 3.4], deepen: 0, anal: [1, 1], supple: [0.85, 0.5] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.1, gleam: 0.03 },
   scales: { size: 0.0142, shrink: 0.0045 },
   coat: { shared: SHARED, plain: 'coat(vAt)' },

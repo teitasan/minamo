@@ -295,7 +295,7 @@ export const YAMAME: FishPlan = {
   key: 'yamame',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.86, eye: 1.32, grown: [0.5, 1.6], deepen: 0.04, anal: [1, 1] },
+  build: { slim: 0.86, low: 0.86, eye: 1.32, grown: [0.5, 1.6], deepen: 0.04, anal: [1, 1], supple: [0.7, 0.3] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.28, gleam: 0.17 },
   scales: { size: 0.0078, shrink: 0.0018 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

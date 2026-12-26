@@ -210,7 +210,7 @@ export const ABURAHAYA: FishPlan = {
   key: 'aburahaya',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.86, eye: 1.34, grown: [0.35, 1], deepen: 0, anal: [1, 1] },
+  build: { slim: 0.86, low: 0.86, eye: 1.34, grown: [0.35, 1], deepen: 0, anal: [1, 1], supple: [0.7, 0.3] },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.22, gleam: 0.08 },
   scales: { size: 0.0128, shrink: 0.003 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)' },

@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
+import { Vector3 } from 'three';
 import { CONFIG } from '../../config';
+import { spineOf } from '../arch';
 import { BassMotion, type Behaviour } from './motion';
 
-const CALM: Behaviour = { yaw: 0, effort: 0.2, scale: 1, strikes: 0, striking: false, lunging: false, braking: false, dead: false };
+const CALM: Behaviour = { yaw: 0, pitch: 0, roll: 0, speed: 1, effort: 0.2, scale: 1, strikes: 0, striking: false, lunging: false, braking: false, dead: false };
 
 function run(motion: BassMotion, seconds: number, behaviour: (time: number) => Partial<Behaviour> = () => ({})) {
   for (let t = 0; t < seconds; t += 1 / 60) motion.update(1 / 60, { ...CALM, ...behaviour(t) });
@@ -75,9 +77,35 @@ test('力尽きたら、噛みつく動きも途中でやめる', () => {
 test('曲がる側へ体がしなり、まっすぐ泳ぐと戻る', () => {
   const left = run(new BassMotion(), 1, (t) => ({ yaw: t * 2 }));
   const right = run(new BassMotion(), 1, (t) => ({ yaw: -t * 2 }));
-  expect(left.bend).toBeGreaterThan(0.3);
+  expect(left.bend).toBeGreaterThan(0.1);
   expect(right.bend).toBeCloseTo(-left.bend);
   expect(Math.abs(run(left, 1.5, () => ({ yaw: 2 })).bend)).toBeLessThan(0.02);
+});
+
+test('曲がるときは頭が先に向き、胴と尾は通ってきた道に残る', () => {
+  const at = (motion: BassMotion) => spineOf(motion.arch, -0.5, new Vector3());
+  const turning = (more: Partial<Behaviour> = {}) => run(new BassMotion(), 0.4, (t) => ({ yaw: t * 3, ...more }));
+  // 左（+x）へ曲がると、尾は棒のままの位置より曲がる側へ寄り、外へ振れない
+  expect(at(turning()).x).toBeGreaterThan(0.1);
+  // 体を傾けると、曲げた尾も傾いて上下にずれる。体から見て逆へ曲げ、そのずれを抑える
+  const { x, y } = at(turning({ roll: 0.5 }));
+  expect(x * Math.sin(0.5) + y * Math.cos(0.5)).toBeLessThan(at(turning()).x * Math.sin(0.5) * 0.7);
+  // まっすぐ泳げば戻る
+  expect(at(run(turning(), 2, () => ({ yaw: 1.2 }))).x).toBeCloseTo(0, 1);
+});
+
+test('体高があるので、上下には左右ほど曲がらない', () => {
+  const tail = (more: (t: number) => Partial<Behaviour>) => spineOf(run(new BassMotion(), 0.4, more).arch, -0.5, new Vector3());
+  const [side, rise] = [tail((t) => ({ yaw: t * 3 })).x, tail((t) => ({ pitch: t * 3 })).y];
+  expect(rise).toBeGreaterThan(0.02);
+  expect(rise).toBeLessThan(side * 0.5);
+});
+
+test('岸に上がったときと力尽きたときは、道をなぞる曲がりを解く', () => {
+  for (const end of [{ dead: true }, { shore: { groundedTime: 0.1, vertical: 0 } }]) {
+    const motion = run(run(new BassMotion(), 0.4, (t) => ({ yaw: t * 3 })), 1, () => ({ yaw: 1.2, ...end }));
+    expect(Math.max(...motion.arch.map(Math.abs))).toBeLessThan(0.01);
+  }
 });
 
 test('岸で身を縮め、跳ねた反動で逆向きにしなり、水に戻ったら解く', () => {

@@ -162,7 +162,7 @@ renderer.setAnimationLoop((now) => {
   biteTime -= dt;
   since += dt;
   // 向きは変えずに、曲がっているつもりの体の形だけを見せる
-  motion.update(dt, { yaw, effort: power, scale, strikes, striking, lunging: striking, braking: false, dead: false });
+  motion.update(dt, { yaw, pitch: 0, roll: 0, speed: THREE.MathUtils.lerp(0.2, 4, power) * scale, effort: power, scale, strikes, striking, lunging: striking, braking: false, dead: false });
   gulp.update(dt, { position: centre, yaw: 0, pitch: 0, scale }, still, motion, true);
   const picked = kind.selectedIndex - 1;
   fish.begin();
