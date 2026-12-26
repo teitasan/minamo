@@ -111,7 +111,7 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
     beds.push(await part(() => lasting(share.flatMap((tile) => [createRiverFloor(tile, ground, obstacles), water.river(tile)]).filter((mesh) => mesh !== null))));
   }
   beds.push(await part(() => lasting([...createRocks(layout.rocks, surfaces, light), ...createWood(layout.limbs, surfaces, light)])));
-  beds.push(...(await part(() => createPlants(layout, { ...light, mover, eye }))));
+  beds.push(...(await part(() => createPlants(layout, { ...light, mover, eye }, sun.shadow.getFrustum()))));
   beds.push(...(await part(() => createDebris({ ...light, eye }, obstacles))));
   for (const { meshes, group } of beds) {
     // 配置は頂点とインスタンスに焼き込んである。遠い区画を含む全メッシュの行列は固定。

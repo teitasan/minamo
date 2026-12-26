@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { checkInstances } from './culling';
+import { packPlants, type PlantShadow } from './culling';
 import { CONFIG } from '../../config';
 import { num } from '../../creatures/fish/glsl';
 import { patch } from '../../creatures/fish/light';
@@ -377,7 +377,10 @@ const PLOT = 34;
 /** 置き場所を区画に分け、種類（形）ごとにまとめる */
 export function plant(
   shapes: readonly THREE.BufferGeometry[], [look, shade]: readonly [THREE.Material, THREE.Material | null], spots: readonly Spot[], reach: Reach, eye: Eye,
-  { casts = false, onShore = false, plotSize = PLOT, varied = true } = {},
+  { shadow, onShore = false, plotSize = PLOT, varied = true }: {
+    shadow?: PlantShadow;
+    onShore?: boolean; plotSize?: number; varied?: boolean;
+  } = {},
 ): Bed {
   const random = seeded(spots.length + 7);
   const o = new THREE.Object3D();
@@ -412,10 +415,9 @@ export function plant(
     mesh.computeBoundingSphere();
     // 揺れて広がる分
     mesh.boundingSphere!.radius += 2;
-    checkInstances(mesh, eye.value);
     mesh.receiveShadow = true;
-    mesh.castShadow = casts;
     if (shade) mesh.customDepthMaterial = shade;
+    packPlants(mesh, eye.value, shadow);
     return mesh;
   });
   return thinning(meshes, reach, onShore);
@@ -437,7 +439,7 @@ const HABIT: Readonly<Record<WeedKind, { readonly density: number; readonly scal
   reed: { density: 1.05, scale: [0.85, 1.1] },
 };
 
-export function createPlants(layout: Layout, uniforms: PlantUniforms): Bed[] {
+export function createPlants(layout: Layout, uniforms: PlantUniforms, sun: THREE.Frustum): Bed[] {
   const random = seeded(11);
   const shapes: Readonly<Record<WeedKind, THREE.BufferGeometry[]>> = {
     ribbon: [1, 2, 3].map(ribbonTuft), pondweed: [1, 2, 3].map(pondweedStem), hornwort: [1, 2].map(hornwortStem), reed: [0, 1, 2, 3].map(reedStalk),
@@ -463,7 +465,10 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms): Bed[] {
         spots.push({ x, y: y - 0.1, z, yaw: random() * Math.PI * 2, scale: Math.min(size, kind === 'reed' ? size : room), lean: kind === 'reed' ? [0, 0] : leanAt(x, z, 0.55) });
       }
     }
-    if (spots.length > 0) beds.push(plant(shapes[kind], createLeafMaterial(kind, SWAY[kind], uniforms), spots, reach[kind], uniforms.eye, { casts: true }));
+    if (spots.length > 0) {
+      const shadow = { view: sun, mover: uniforms.mover.at.value, soft: SWAY[kind][0] };
+      beds.push(plant(shapes[kind], createLeafMaterial(kind, SWAY[kind], uniforms), spots, reach[kind], uniforms.eye, { shadow }));
+    }
   }
 
   // 日の届く棚を覆う、短い草

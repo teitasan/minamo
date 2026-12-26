@@ -12,7 +12,7 @@ describe('水草の押しのけ', () => {
     const value = (v: unknown) => ({ value: v });
     const uniforms = { time: value(0), glow: value(1), web: value(null), mottle: value(null), mover: createMover(), eye: value(new THREE.Vector3()) } as unknown as PlantUniforms;
     const weeds = (['ribbon', 'pondweed', 'hornwort', 'reed'] as const).map((kind, i) => ({ kind, x: -20 + i * 8, z: 0, radius: 4 }));
-    const beds = createPlants({ rocks: [], logs: [], limbs: [], weeds } as unknown as Parameters<typeof createPlants>[0], uniforms);
+    const beds = createPlants({ rocks: [], logs: [], limbs: [], weeds } as unknown as Parameters<typeof createPlants>[0], uniforms, new THREE.Frustum());
     const seen = new Set<string>();
     for (const { geometry } of beds.flatMap((b) => b.meshes)) {
       const [stand, index] = [geometry.getAttribute('aStand'), geometry.index!];
