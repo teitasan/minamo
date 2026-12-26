@@ -136,11 +136,17 @@ export class FollowCamera {
     if (Math.abs(above) < C.surfaceSkip) {
       // 波打ち際のように、水面の下に収まる深さがなければ、水の上から見る
       const shallow = surface - floorHeight(camera.position.x, camera.position.z) < C.surfaceSkip * 2;
-      camera.position.y = surface + (above > 0 || shallow ? C.surfaceSkip : -C.surfaceSkip);
+      const side = above > 0 || shallow ? 1 : -1;
+      camera.position.y = surface + side * C.surfaceSkip;
       // 水面から突き出た倒木や岩に、ずらした先でめり込まないようにする
       const { x, y, z } = camera.position;
       const gap = this.obstacles.solidDistance(x, y, z) - C.radius;
-      if (gap < 0) camera.position.addScaledVector(this.obstacles.normal(camera.position, look).setY(0).normalize(), -gap);
+      if (gap < 0) {
+        camera.position.addScaledVector(this.obstacles.normal(camera.position, look).setY(0).normalize(), -gap);
+        // 川は横へ避けた先で水位が変わる。水面に近づいた分だけ離す
+        const movedSurface = waterAt(camera.position.x, camera.position.z);
+        camera.position.y += side * Math.max(0, side * (movedSurface - surface));
+      }
     }
 
     // 回り込んだ分だけ視線を戻し、魚を画面に残す

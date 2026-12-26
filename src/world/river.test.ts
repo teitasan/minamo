@@ -23,6 +23,86 @@ const flowAt = (x: number, y: number, z: number) => current(x, y, z, new Vector3
 /** 中流の、浅くて速い瀬の道のり */
 const RIFFLE = 1930;
 
+/** 中流の緩い砂州へ、水面近くから水平に泳ぐ */
+function towardSandbar() {
+  const edge = -halfAt(1150);
+  const [x, z] = pointAt(1150, edge + 9);
+  const [bankX, bankZ] = pointAt(1150, edge);
+  const lookYaw = Math.atan2(bankX - x, bankZ - z);
+  const fish = new Swimmer(obstacles);
+  fish.current = current;
+  fish.scale = 1.38;
+  fish.place(x, (waterAt(x, z) + floorHeight(x, z)) / 2, z, lookYaw);
+  const forward = { lookYaw, lookPitch: 0, thrust: true, dash: false, brake: false, steer: 0 };
+  for (let i = 0; i < 180 && !fish.ashore; i++) fish.step(DT, forward);
+  expect(fish.ashore).toBe(true);
+  return { fish, forward };
+}
+
+test('水際では頭、尾、胴の横が岸からはみ出すと、宙で止まらず水に落ちる', () => {
+  const edge = -halfAt(1150);
+  // 岸へ向かって鼻先だけが陸に掛かる場合と、陸側から両端や横がはみ出す場合
+  for (const [offset, lookYaw] of [[1, -Math.PI / 2], [0.4, -Math.PI / 2], [0.4, Math.PI / 2], [0.65, 0]] as const) {
+    const [x, z] = pointAt(1150, edge + offset);
+    const fish = new Swimmer(obstacles);
+    fish.current = current;
+    fish.scale = 1.38;
+    fish.place(x, waterAt(x, z) + 1.3, z, lookYaw);
+    expect(floorHeight(x, z) >= waterAt(x, z)).toBe(offset < 1);
+    const idle = { lookYaw, lookPitch: 0, thrust: false, dash: false, brake: false, steer: 0 };
+    for (let i = 0; i < 180; i++) fish.step(DT, idle);
+    expect(fish.ashore).toBe(false);
+    expect(fish.depth).toBeGreaterThan(0);
+  }
+});
+
+test('砂州では前進を押しても滑らかに泳げず、着地の間を挟んで跳ね進む', () => {
+  const { fish, forward } = towardSandbar();
+  const start = fish.pose.position.clone();
+  let hops = 0;
+  let still = 0;
+  for (let i = 0; i < 180; i++) {
+    const before = fish.velocity.y;
+    fish.step(DT, forward);
+    if (before < 1 && fish.velocity.y > 2) hops++;
+    if (fish.velocity.length() < 0.5) still++;
+  }
+  expect(hops).toBeGreaterThanOrEqual(3);
+  expect(still).toBeGreaterThan(10);
+  expect(fish.pose.position.distanceTo(start)).toBeGreaterThan(2 * fish.scale);
+  expect(fish.ashore).toBe(true);
+  expect(fish.carried.length()).toBe(0);
+  // 入力を離して着地した後は、傾斜と流れがあってもその場に留まる
+  const idle = { ...forward, thrust: false };
+  for (let i = 0; i < 90; i++) fish.step(DT, idle);
+  const landed = fish.pose.position.clone();
+  for (let i = 0; i < 480; i++) fish.step(DT, idle);
+  expect(fish.ashore).toBe(true);
+  expect(fish.velocity.length()).toBe(0);
+  expect(fish.pose.position.x).toBeCloseTo(landed.x, 6);
+  expect(fish.pose.position.z).toBeCloseTo(landed.z, 6);
+  // 自分で後ろへ跳ねれば水に戻れる
+  for (let i = 0; i < 360 && fish.ashore; i++) fish.step(DT, { ...idle, brake: true });
+  expect(fish.ashore).toBe(false);
+  expect(fish.depth).toBeGreaterThan(0);
+});
+
+test('陸で跳ねている間は空中操作や噛みつきで加速できず、次の着地後に後ろへ跳ねられる', () => {
+  const { fish, forward } = towardSandbar();
+  for (let i = 0; i < 90 && fish.velocity.y < 3; i++) fish.step(DT, forward);
+  expect(fish.velocity.y).toBeGreaterThan(3);
+  const before = fish.velocity.clone();
+  fish.lunge(CONFIG.bite.lungeTime, null);
+  const back = { ...forward, thrust: false, brake: true };
+  for (let i = 0; i < 6; i++) fish.step(DT, back);
+  expect(fish.velocity.x).toBeCloseTo(before.x, 5);
+  expect(fish.velocity.z).toBeCloseTo(before.z, 5);
+  expect(fish.velocity.y).toBeCloseTo(before.y - CONFIG.swim.gravity * 6 * DT, 5);
+  for (let i = 0; i < 90 && fish.velocity.y < 3; i++) fish.step(DT, back);
+  expect(fish.velocity.y).toBeGreaterThan(3);
+  expect(fish.velocity.x * before.x + fish.velocity.z * before.z).toBeLessThan(0);
+});
+
 test('池から川まで、大きな魚でも通れる水路でつながっている', () => {
   for (let x = from; x <= to; x += 0.5) {
     const z = channelCenter(x);
@@ -36,7 +116,7 @@ test('水面は、下流へ行くほど低い。池から来た水路の注ぐ�
   for (const n of [-40, 0, 30]) expect(waterAt(...pointAt(MOUTH, n))).toBeCloseTo(waterLevel, 3);
 });
 
-test('水のある所では、水底に段差がない。岸は、跳んで乗り上げても水へ滑り落ちる斜面になる', () => {
+test('水のある所では水底に段差がなく、両岸で地面が水面付近まで上がる', () => {
   // 曲がりの外側のえぐれた岸は、切り立っている
   for (let s = 20; s < LENGTH - 45; s += 3.7) {
     // 水路や三日月湖の口では、岸が途切れる

@@ -208,7 +208,16 @@ test('水面に沿って泳いでも、細かく跳ね続けない', () => {
   expect(Math.abs(s.velocity.y)).toBeLessThan(0.1);
 });
 
-test('岸に跳び乗っても、滑って水に戻る', () => {
+test('大きな魚の鼻先が池の岸の小さな平場に掛かっても、胴が水の上なら落ちる', () => {
+  const s = swimmer(6);
+  // 池の北西。鼻先の下は平らだが、胴の下は深くなっている
+  s.place(-30.48, waterLevel + 5.4, -49.329, -5 * Math.PI / 6);
+  run(s, 5, {});
+  expect(s.airborne).toBe(false);
+  expect(s.depth).toBeGreaterThan(0);
+});
+
+test('水路の上に跳び出しても、着水すれば泳ぎに戻る', () => {
   const s = swimmer();
   s.place(55, 29, 0, Math.PI / 2);
   s.airborne = true;

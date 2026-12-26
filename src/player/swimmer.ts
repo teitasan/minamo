@@ -3,7 +3,7 @@ import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
 import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
-import { confine, waterAt } from '../world/terrain';
+import { confine, floorHeight, waterAt } from '../world/terrain';
 
 const { damp, clamp } = MathUtils;
 const B = CONFIG.bite;
@@ -47,6 +47,19 @@ const BODY_HALF_HEIGHT = 0.16;
 
 const isDriving = (intent: SwimIntent) => (intent.thrust || intent.dash) && !intent.brake;
 
+const isLand = (x: number, z: number) => floorHeight(x, z) >= waterAt(x, z);
+
+/** 横たわったときに、胴の幅と頭から尾までを支えられる岸か。落下中の頭の傾きには左右されない */
+function supportedOnBank({ position: { x, z }, yaw }: Pose, scale: number): boolean {
+  const radius = BODY_RADIUS * scale;
+  const dx = Math.sin(yaw);
+  const dz = Math.cos(yaw);
+  const half = 0.5 * scale;
+  return isLand(x, z) &&
+    isLand(x + dz * radius, z - dx * radius) && isLand(x - dz * radius, z + dx * radius) &&
+    isLand(x + dx * half, z + dz * half) && isLand(x - dx * half, z - dz * half);
+}
+
 export class Swimmer {
   readonly pose = newPose();
   /** 水に対する速度。流れに運ばれる分は含まない */
@@ -61,6 +74,10 @@ export class Swimmer {
   power = 1;
   /** 体がすべて水から出ているか */
   airborne = false;
+  /** 乾いた岸に着いてから水に戻るまで。跳ねて地面を離れている間も含む */
+  ashore = false;
+  /** 岸に着いてから地面を蹴るまでの秒数。体のしなりにも使う */
+  groundedTime = 0;
 
   private readonly previous = newPose();
   private yawRate = 0;
@@ -74,6 +91,7 @@ export class Swimmer {
   private readonly wish = new Vector3();
   private readonly point = new Vector3();
   private readonly normal = new Vector3();
+  private readonly bankNormal = new Vector3();
 
   constructor(
     private readonly obstacles: Obstacles,
@@ -116,12 +134,14 @@ export class Swimmer {
     this.velocity.set(0, 0, 0);
     this.carried.set(0, 0, 0);
     this.yawRate = this.pitchRate = this.reverseWait = this.lungeTime = 0;
-    this.airborne = this.surging = false;
+    this.airborne = this.ashore = this.surging = false;
+    this.groundedTime = 0;
     copyPose(this.pose, this.previous);
   }
 
   /** 噛みつくために短く飛び出す。aim があれば、動く相手へ吸い付く。すでにもっと速ければ、その勢いのまま向かう */
   lunge(duration: number, aim: Vector3 | null): void {
+    if (this.ashore) return;
     this.lungeTime = duration;
     this.lungeAim = aim;
     this.surging = true;
@@ -169,14 +189,18 @@ export class Swimmer {
       this.dart(dt);
     } else {
       this.turn(dt, intent);
-      if (this.airborne) this.drift(dt, intent);
-      this.propel(dt * (1 - exposed), intent);
+      if (!this.ashore) {
+        if (this.airborne) this.drift(dt, intent);
+        this.propel(dt * (1 - exposed), intent);
+      }
     }
-    this.velocity.y -= C.gravity * exposed * dt;
+    this.velocity.y -= C.gravity * (this.ashore ? 1 : exposed) * dt;
     this.pose.position.addScaledVector(this.velocity, dt);
     this.ride(dt);
     this.collide();
     this.crossSurface();
+    if (this.airborne && this.bankNormal.y > 0) this.land(dt, intent);
+    else this.groundedTime = 0;
   }
 
   /** 直前と最新の更新の間を補って、描画用の姿勢を out に入れる */
@@ -241,9 +265,9 @@ export class Swimmer {
     // A/D ではカメラと同じ速さで回す。推進中は、曲がる側へ頭が先に向くようにする
     const steering = -intent.steer * (this.steerRate + (driving ? C.steerLead * 7 : 0));
     const yawGoal = clamp(yawError * 7 + steering, -maxTurn, maxTurn);
-    const pitchGoal = this.airborne
-      ? clamp(Math.atan2(velocity.y, Math.hypot(velocity.x, velocity.z)), -1.35, 1.35)
-      : intent.lookPitch;
+    let pitchGoal = intent.lookPitch;
+    if (this.ashore) pitchGoal = clamp(velocity.y / Math.sqrt(this.scale) * 0.13, -0.38, 0.38);
+    else if (this.airborne) pitchGoal = clamp(Math.atan2(velocity.y, Math.hypot(velocity.x, velocity.z)), -1.35, 1.35);
     const pitchError = driving || this.airborne ? pitchGoal - pose.pitch : 0;
     this.yawRate = damp(this.yawRate, yawGoal, 14, dt);
     this.pitchRate = damp(this.pitchRate, clamp(pitchError * 7, -maxTurn, maxTurn), 14, dt);
@@ -252,8 +276,9 @@ export class Swimmer {
     // 止まったままなら、ゆっくり水平に戻る
     const resting = !driving && !intent.brake && !this.airborne;
     if (resting && velocity.length() < this.cruiseSpeed * 0.12) pose.pitch = damp(pose.pitch, 0, 1.2, dt);
-    const lean = this.airborne ? intent.steer * C.bankAngle : (-this.yawRate / maxTurn) * C.bankAngle;
-    pose.roll = damp(pose.roll, lean, 7, dt);
+    let lean = this.airborne ? intent.steer * C.bankAngle : (-this.yawRate / maxTurn) * C.bankAngle;
+    if (this.ashore) lean = this.groundedTime > 0 ? 1.32 : 0.52;
+    pose.roll = damp(pose.roll, lean, this.ashore ? 12 : 7, dt);
   }
 
   /** 推進と水の抵抗。dt は水に浸かっている割合をかけた時間 */
@@ -304,9 +329,33 @@ export class Swimmer {
     if (room > 0) this.velocity.addScaledVector(wish, Math.min(room, C.airAccel * growth * dt));
   }
 
+  /** 岸では着地してから身を曲げ、一度だけ地面を蹴る。空中で再加速しない */
+  private land(dt: number, intent: SwimIntent): void {
+    this.ashore = true;
+    this.carried.set(0, 0, 0);
+    this.velocity.set(0, 0, 0);
+    this.lungeTime = 0;
+    this.surging = false;
+    this.groundedTime += dt;
+    if (this.groundedTime < C.flop.rest || (!isDriving(intent) && !intent.brake)) return;
+
+    // 同じ体長比の弧を描くよう、高さから初速と滞空時間を求める
+    const up = Math.sqrt(2 * C.gravity * C.flop.height * this.scale);
+    const speed = C.flop.reach * this.scale * C.gravity / (2 * up);
+    directionOf(this.pose.yaw, 0, this.velocity).multiplyScalar(intent.brake ? -speed : speed);
+    // 急な土手を登る力だけを除く。下りや横へは自分で跳ねて抜け出せる
+    if (this.bankNormal.y < C.flop.minUp) {
+      const downhill = this.wish.copy(this.bankNormal).setY(0).normalize();
+      this.velocity.addScaledVector(downhill, -Math.min(0, this.velocity.dot(downhill)));
+    }
+    this.velocity.y = up;
+    this.groundedTime = 0;
+  }
+
   private collide(): void {
-    const { pose, velocity, obstacles, point, normal } = this;
+    const { pose, velocity, obstacles, point, normal, bankNormal } = this;
     confine(pose.position);
+    bankNormal.set(0, 0, 0);
 
     const forward = directionOf(pose.yaw, pose.pitch, this.forward);
     const radius = BODY_RADIUS * this.scale;
@@ -314,16 +363,40 @@ export class Swimmer {
       let touched = false;
       for (const offset of BODY_POINTS) {
         point.copy(pose.position).addScaledVector(forward, offset * this.scale);
-        const gap = obstacles.distance(point.x, point.y, point.z) - radius;
+        const distance = obstacles.distance(point.x, point.y, point.z);
+        const gap = distance - radius;
         if (gap >= 0) continue;
         touched = true;
         obstacles.normal(point, normal);
+        if (normal.y > 0.3 && distance < obstacles.solidDistance(point.x, point.y, point.z)) {
+          if (isLand(point.x, point.z) && supportedOnBank(pose, this.scale)) {
+            if (normal.y > bankNormal.y) bankNormal.copy(normal);
+            // 着地後は高さだけを合わせる。法線方向に押すと毎コマ斜面を滑ってしまう
+            if (this.groundedTime > 0) {
+              pose.position.y -= gap / normal.y;
+              continue;
+            }
+          } else if (this.airborne && offset !== 0) {
+            // 片端だけが岸の凹凸に掛かり胴が水上に浮くときは、接触点から胴の下までの傾きで落とす
+            const { x, z } = pose.position;
+            const floor = floorHeight(x, z);
+            const rise = point.y - radius - floor;
+            const dx = x - point.x;
+            const dz = z - point.z;
+            const runSq = dx * dx + dz * dz;
+            if (floor < waterAt(x, z) && rise > radius && runSq > 0) {
+              normal.set(dx, runSq / rise, dz).normalize();
+            }
+          }
+        }
         pose.position.addScaledVector(normal, -gap);
         const into = velocity.dot(normal);
         if (into < 0) velocity.addScaledVector(normal, -into);
       }
       if (!touched) break;
     }
+    // 押し戻された結果、水際へはみ出した場合も重力で落とす
+    if (bankNormal.y > 0 && !supportedOnBank(pose, this.scale)) bankNormal.set(0, 0, 0);
   }
 
   /** 出入りの瞬間に水しぶきを知らせる。動きには影響しない */
@@ -336,6 +409,8 @@ export class Swimmer {
     if (airborne) {
       this.lungeTime = 0;
       this.surging = false;
+    } else {
+      this.ashore = false;
     }
     const { x, z } = this.pose.position;
     this.onSplash(x, z, clamp(Math.abs(this.velocity.y) / this.dashSpeed, 0.15, 1));

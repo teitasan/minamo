@@ -10,6 +10,7 @@ import type { Skin } from './skin';
 const MOVES = /* glsl */ `
 attribute vec4 aMove;  // 位相, 強さ, 曲がり, 口の開き
 attribute vec4 aGear;  // ひれの張り, 胸びれの位相, えらの開き, のどの下がり
+attribute float aCurl;
 attribute vec4 aRig;
 attribute vec3 aBase;
 attribute vec3 aTint;
@@ -17,7 +18,18 @@ varying vec3 vTint;
 varying vec3 vWorld;
 varying float vGrown;
 
-${spine()}/** 若い魚は細く、育つほど体高が出る */
+${spine()}
+// 岸で体を縮める。胴は長さを保った円弧、硬い頭と尾びれはその接線に沿わせる
+void curlBody(inout vec3 p, inout vec3 n, float node) {
+  if (abs(aCurl) < 0.001) return;
+  float z = clamp(node, -0.31, 0.23);
+  float angle = aCurl * (z - 0.04);
+  vec2 center = vec2(1.0 - cos(angle), sin(angle)) / aCurl + vec2(0.0, 0.04);
+  mat2 arc = turn(-angle);
+  p.xz = center + arc * vec2(p.x, p.z - z);
+  n.xz = arc * n.xz;
+}
+/** 若い魚は細く、育つほど体高が出る */
 vec3 build(vec3 p, float grown) { return p * vec3(mix(0.92, 1.06, grown), mix(0.9, 1.05, grown), 1.0); }
 float grownAt() {
   #ifdef USE_INSTANCING
@@ -83,6 +95,7 @@ if (isSkin) {
 }
 p = build(p, vGrown);
 follow(p, n, p.z, 0.0);
+curlBody(p, n, position.z);
 vec3 objectNormal = n;
 `;
 
@@ -127,6 +140,7 @@ if (kind < ${FIN.soft}.5) {
 p = build(aBase + arm, vGrown);
 if (kind < ${FIN.tail}.5) node = p.z;
 follow(p, n, node, lag);
+curlBody(p, n, node);
 vec3 objectNormal = n;
 `;
 

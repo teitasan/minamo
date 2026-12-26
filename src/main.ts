@@ -271,8 +271,11 @@ const loop = createFixedLoop((dt) => {
     scenery.ripple(player.pose.position.x, player.pose.position.z, 0.12);
     wakeTimer = 0.3;
   }
-  const effort = game.death ? 0 : game.dashing ? 1 : intent.thrust && !intent.brake ? 0.5 : 0;
-  swimEffort = THREE.MathUtils.damp(swimEffort, player.airborne ? 0.8 : effort, 6, dt);
+  let effort = game.death ? 0 : game.dashing ? 1 : intent.thrust && !intent.brake ? 0.5 : 0;
+  if (player.airborne) effort = 0.8;
+  // 岸では地面を蹴った瞬間に強く尾を振り、着地で休む
+  if (player.ashore) effort = 0.55 * THREE.MathUtils.smoothstep(player.velocity.y / Math.sqrt(player.scale), 0, 2);
+  swimEffort = THREE.MathUtils.damp(swimEffort, effort, player.ashore ? 18 : 6, dt);
   swimPhase += dt * THREE.MathUtils.lerp(3, 22, swimEffort) * player.scale ** -0.4;
   if (game.death) {
     deadTime += dt;
@@ -295,6 +298,7 @@ function drawPlayer(dt: number) {
   const { strikes, striking } = game;
   motion.update(dt, {
     yaw: pose.yaw, effort: swimEffort, scale: player.scale, strikes, striking, lunging: player.lunging, braking, dead: death !== null,
+    shore: player.ashore ? { groundedTime: player.groundedTime, vertical: player.velocity.y } : undefined,
   });
   gulp.update(dt, { ...pose, scale: player.scale }, player.velocity, motion, !player.airborne && !death);
   fish.begin();

@@ -80,6 +80,22 @@ test('曲がる側へ体がしなり、まっすぐ泳ぐと戻る', () => {
   expect(Math.abs(run(left, 1.5, () => ({ yaw: 2 })).bend)).toBeLessThan(0.02);
 });
 
+test('岸で身を縮め、跳ねた反動で逆向きにしなり、水に戻ったら解く', () => {
+  const motion = run(new BassMotion(), CONFIG.swim.flop.rest, (t) => ({
+    shore: { groundedTime: t, vertical: 0 },
+  }));
+  expect(motion.curl).toBeGreaterThan(2);
+  expect(motion.settle).toBeGreaterThan(0.08);
+  const up = Math.sqrt(2 * CONFIG.swim.gravity * CONFIG.swim.flop.height);
+  run(motion, up * 0.8 / CONFIG.swim.gravity, (t) => ({
+    shore: { groundedTime: 0, vertical: up - CONFIG.swim.gravity * t },
+  }));
+  expect(motion.curl).toBeLessThan(-1);
+  expect(motion.settle).toBeLessThan(0.01);
+  run(motion, 0.4);
+  expect(motion.curl).toBeCloseTo(0, 4);
+});
+
 test('向きが一周の境目をまたいでも、急に曲がらない', () => {
   const motion = run(new BassMotion(), 0.5, () => ({ yaw: Math.PI - 0.01 }));
   run(motion, 0.1, () => ({ yaw: -Math.PI + 0.01 }));

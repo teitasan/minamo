@@ -21,6 +21,24 @@ export interface Behaviour {
   readonly lunging: boolean;
   readonly braking: boolean;
   readonly dead: boolean;
+  /** 岸にいる間だけ、着地後の秒数と上下の速さを渡す */
+  readonly shore?: { groundedTime: number; vertical: number };
+}
+
+/** 着地で頭と尾を寄せ、蹴った反動で逆にしなり、落ちる前にもう一度振り戻す */
+function shoreCurl({ groundedTime, vertical }: NonNullable<Behaviour['shore']>, scale: number): number {
+  const { rest, height, curl } = CONFIG.swim.flop;
+  if (groundedTime > 0) {
+    const t = groundedTime / rest;
+    const gather = MathUtils.smoothstep(t, 0, 0.85) * (1 - MathUtils.smoothstep(t, 1, 1.65));
+    // 止まっていても、横たわったまま時々小さく身を縮める
+    const beat = groundedTime * 8 / Math.sqrt(scale);
+    const twitch = Math.max(0, Math.sin(beat + 0.55 * Math.sin(beat * 0.6))) ** 6;
+    return curl * lerp(0.09 + 0.42 * twitch, 1, gather);
+  }
+  const launch = Math.sqrt(2 * CONFIG.swim.gravity * height * scale);
+  const flight = clamp((1 - vertical / launch) / 2, 0, 1);
+  return curl * Math.cos(flight * Math.PI * 3) * (1 - flight);
 }
 
 const LONGEST = CONFIG.bite.lungeTime;
@@ -31,6 +49,10 @@ const OVER = 100;
 export class BassMotion {
   /** 体の曲がり。左へ曲がるとき正 */
   bend = 0;
+  /** 岸で身をくねらせるときの背骨の曲率 */
+  curl = 0;
+  /** 横たわるときは、当たり判定の半径と体の半幅の差だけ地面に近づける */
+  settle = 0;
   /** 口の開き（0〜1） */
   mouth = 0;
   /** のどの底の下がり（0〜1） */
@@ -60,7 +82,9 @@ export class BassMotion {
     const { yaw, effort, braking, dead } = now;
     const rate = this.yaw === null ? 0 : shortestTurn(this.yaw, yaw) / dt;
     this.yaw = yaw;
-    this.bend = damp(this.bend, dead ? 0 : clamp(rate * 0.3, -1, 1), 7, dt);
+    this.bend = damp(this.bend, dead || now.shore ? 0 : clamp(rate * 0.3, -1, 1), 7, dt);
+    this.curl = damp(this.curl, now.shore && !dead ? shoreCurl(now.shore, now.scale) : 0, 38, dt);
+    this.settle = damp(this.settle, now.shore && now.shore.groundedTime > 0 ? 0.09 : 0, 24, dt);
 
     const strike = this.follow(dt, now);
     this.kick = damp(this.kick, strike.kick * this.power, 40, dt);
