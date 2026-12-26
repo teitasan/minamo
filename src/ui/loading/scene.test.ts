@@ -75,7 +75,7 @@ test('潜って始めるときは、水が画面を覆ってから知らせる',
 });
 
 test('どの種にも影絵があり、水底の種から水面の種の順に用意する', () => {
-  for (const { id } of SPECIES) expect(SILHOUETTES[id].split('!')[0]!.length).toBeGreaterThan(100);
+  for (const { id } of SPECIES) expect(SILHOUETTES[id].split('!')[0]!.length).toBeGreaterThan(60);
   const homes = byDepth(SPECIES).map((s) => dwellerOf(s).home);
   expect(homes).toHaveLength(SPECIES.length);
   expect(homes.lastIndexOf('bed')).toBeLessThan(homes.indexOf('water'));

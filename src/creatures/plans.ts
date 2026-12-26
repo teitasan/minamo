@@ -1,25 +1,38 @@
+import { ABURAHAYA } from './aburahaya/skin';
 import { ABURAZEMI } from './aburazemi/skin';
 import { AKATEGANI } from './akategani/skin';
 import { AKIAKANE } from './akiakane/skin';
 import { AMAGAERU } from './amagaeru/skin';
+import { AMAGO } from './amago/skin';
 import { AMENBO } from './amenbo/skin';
 import { AYU } from './ayu/skin';
 import { BLUEGILL } from './bluegill/skin';
 import { CRAYFISH } from './crayfish/skin';
+import { DOJO } from './dojo/skin';
 import { GENGORO } from './gengoro/skin';
+import { GINBUNA } from './ginbuna/skin';
 import { HASU } from './hasu/skin';
+import { HERABUNA } from './herabuna/skin';
 import { HIGURASHI } from './higurashi/skin';
 import { HOTARU } from './hotaru/skin';
 import { IMORI } from './imori/skin';
+import { ITOU } from './itou/skin';
+import { IWANA } from './iwana/skin';
 import { KAGERO } from './kagero/skin';
 import { KAMURUCHI } from './kamuruchi/skin';
 import { KASUMISANSHO } from './kasumisansho/skin';
 import { KAWAMUTSU } from './kawamutsu/skin';
+import { KOI } from './koi/skin';
 import { KUSAGAME } from './kusagame/skin';
+import { MEDAKA } from './medaka/skin';
 import { MIDORIGAME } from './midorigame/skin';
 import { MIMIZU } from './mimizu/skin';
 import { MOKUZUGANI } from './mokuzugani/skin';
+import { MOTSUGO } from './motsugo/skin';
+import { NAMAZU } from './namazu/skin';
+import { NIGOI } from './nigoi/skin';
 import { NIHONZARIGANI } from './nihonzarigani/skin';
+import { NIJIMASU } from './nijimasu/skin';
 import { NUMAEBI } from './numaebi/skin';
 import { OIKAWA } from './oikawa/skin';
 import { ONIYANMA } from './oniyanma/skin';
@@ -33,10 +46,15 @@ import type { SpeciesId } from './species';
 import { SUJIEBI } from './sujiebi/skin';
 import { SUPPON } from './suppon/skin';
 import { TAGAME } from './tagame/skin';
+import { TANAGO } from './tanago/skin';
 import { TENAGAEBI } from './tenagaebi/skin';
 import { TONOSAMABATTA } from './tonosamabatta/skin';
 import { TONOSAMAGAERU } from './tonosamagaeru/skin';
+import { UGUI } from './ugui/skin';
+import { UNAGI } from './unagi/skin';
 import { USHIGAERU } from './ushigaeru/skin';
+import { YAMAME } from './yamame/skin';
+import { YOSHINOBORI } from './yoshinobori/skin';
 
 /** 種ごとの見た目。作り方は docs/fish-modeling.md */
 export const PLANS: Readonly<Record<SpeciesId, Plan>> = {
@@ -76,6 +94,24 @@ export const PLANS: Readonly<Record<SpeciesId, Plan>> = {
   hunter: BLUEGILL,
   bass: HASU,
   apex: KAMURUCHI,
+  ricefish: MEDAKA,
+  moroko: MOTSUGO,
+  bitterling: TANAGO,
+  fatminnow: ABURAHAYA,
+  redfin: UGUI,
+  goby: YOSHINOBORI,
+  loach: DOJO,
+  crucian: GINBUNA,
+  whitecrucian: HERABUNA,
+  barbel: NIGOI,
+  carp: KOI,
+  rainbowtrout: NIJIMASU,
+  cherrysalmon: YAMAME,
+  taimen: ITOU,
+  catfish: NAMAZU,
+  eel: UNAGI,
+  amago: AMAGO,
+  char: IWANA,
 };
 
 /** 図鑑で、真横から見ると形が分かりにくい種 */

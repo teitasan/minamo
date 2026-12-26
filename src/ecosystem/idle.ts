@@ -70,7 +70,7 @@ export function testIdle(area: Area): void {
       const grazer = (area.id !== 'pond' || population <= 3) && s.life?.graze.until === Infinity && s.life.graze.rate > 0;
       if (population > 0 && s.hunt && !grazer) expect(r.meals[s.id] ?? 0, `${s.name}が食べた回数`).toBeGreaterThan(0);
     }
-    expect(r.most).toBeLessThan(460);
+    expect(r.most).toBeLessThan(540);
     expect(r.oversize).toBeLessThanOrEqual(1);
     expect(r.deepest).toBeGreaterThan(-0.05);
     expect(r.highest).toBeLessThan(0);

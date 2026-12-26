@@ -143,6 +143,21 @@ export const CONFIG = {
       bass: { coilTime: 0.12, coil: 0.35, open: 0.11, hold: 0.07, close: 0.12, brake: 0, veer: 0.7, chews: 2, shakes: 0, shake: 0 },
       // 体を S の字に溜めて一気に飛び出し、くわえると首を振って身をひねる
       apex: { coilTime: 0.3, coil: 1, open: 0.12, hold: 0.08, close: 0.1, brake: 0.6, veer: 2.2, chews: 2, shakes: 3, shake: 0.32 },
+      // 流れてきた虫へ飛び出し、くわえると元の場所へ身を翻す
+      fatminnow: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0.1, veer: 1.5, chews: 2, shakes: 0, shake: 0 },
+      redfin: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.09, brake: 0.1, veer: 1.4, chews: 3, shakes: 0, shake: 0 },
+      cherrysalmon: { coilTime: 0.06, coil: 0.25, open: 0.06, hold: 0.04, close: 0.08, brake: 0, veer: 2, chews: 1, shakes: 0, shake: 0 },
+      amago: { coilTime: 0.06, coil: 0.25, open: 0.06, hold: 0.04, close: 0.08, brake: 0, veer: 2, chews: 1, shakes: 0, shake: 0 },
+      char: { coilTime: 0.12, coil: 0.45, open: 0.08, hold: 0.06, close: 0.1, brake: 0.3, veer: 1.4, chews: 2, shakes: 1, shake: 0.18 },
+      rainbowtrout: { coilTime: 0.1, coil: 0.35, open: 0.09, hold: 0.06, close: 0.1, brake: 0, veer: 1.6, chews: 2, shakes: 1, shake: 0.16 },
+      // 水底の餌の前で止まり、口を伸ばして吸い込む
+      goby: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
+      barbel: { coilTime: 0, coil: 0, open: 0.09, hold: 0.07, close: 0.12, brake: 0.9, veer: 0, chews: 5, shakes: 0, shake: 0 },
+      // くわえて、体ごとひねる
+      eel: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.05, close: 0.08, brake: 0.5, veer: 0.5, chews: 2, shakes: 3, shake: 0.24 },
+      // 大口を一気に開け、水ごと吸い込む
+      catfish: { coilTime: 0.18, coil: 0.6, open: 0.08, hold: 0.09, close: 0.11, brake: 0.7, veer: 0.8, chews: 2, shakes: 1, shake: 0.2 },
+      taimen: { coilTime: 0.22, coil: 0.7, open: 0.12, hold: 0.08, close: 0.11, brake: 0.2, veer: 1.6, chews: 2, shakes: 2, shake: 0.26 },
       // 前脚を開いて飛びかかり、抱え込んだまま長く離さない（mouth が前脚の開き）
       waterbug: { coilTime: 0.1, coil: 0.4, open: 0.06, hold: 0.04, close: 0.1, brake: 0.5, veer: 0, chews: 6, shakes: 0, shake: 0 },
       // 舌を出して引き寄せ、目を引っ込めて飲み込む

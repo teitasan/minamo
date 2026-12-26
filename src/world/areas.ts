@@ -94,8 +94,10 @@ const RAVINE_STOCK: Area['stock'] = {
   insect: some(9), cicada: some(1), eveningcicada: some(3), acrida: some(1), goldenring: some(2), mayfly: some(10), firefly: some(5), strider: some(6), earthworm: some(3),
   marshshrimp: some(12, 20), nativecrayfish: some(6, 9), streamcrab: some(9, 13), treefrog: some(3, 5), tadpole: some(9, 14, 1),
   newt: some(3, 5), giantsalamander: some(2, 2),
-  minnow: some(30, 46, 2), dace: some(14, 21), sweetfish: some(12, 19),
+  minnow: some(30, 46, 2), dace: some(14, 21), sweetfish: some(12, 19), fatminnow: some(12, 18), goby: some(5, 8), char: some(3, 5),
 };
+/** ヤマメとアマゴは、同じ所には住まない。アマゴは上流側だけにいる */
+const RAVINE_STOCKS = [{ ...RAVINE_STOCK, amago: some(6, 9) }, { ...RAVINE_STOCK, cherrysalmon: some(6, 9) }] as const;
 
 /** 中流。瀬と淵が交互に続く。流れを好む魚が多い */
 const MID_STOCK: Area['stock'] = {
@@ -103,6 +105,7 @@ const MID_STOCK: Area['stock'] = {
   shrimp: some(22, 34), marshshrimp: some(10, 16), prawn: some(8, 13), nativecrayfish: some(6, 9), streamcrab: some(7, 11), mittencrab: some(4, 6), redclawcrab: some(3, 5),
   treefrog: some(4, 7), pondfrog: some(3, 5), tadpole: some(14, 22, 1), pondturtle: some(2, 3), softshell: some(2, 3), giantsalamander: some(2, 3),
   minnow: some(72, 110, 5), dace: some(18, 28), sweetfish: some(24, 38), hunter: some(10, 14), bass: some(4, 6),
+  fatminnow: some(6, 10), redfin: some(14, 21, 1), goby: some(8, 12), loach: some(4, 7), crucian: some(5, 8, 1), cherrysalmon: some(3, 5), rainbowtrout: some(3, 5), barbel: some(3, 5), eel: some(2, 3),
 };
 
 /** 下流。深く濁った、緩い流れ。大きな魚とカメ、カニが住む */
@@ -111,6 +114,8 @@ const LOW_STOCK: Area['stock'] = {
   shrimp: some(26, 40), prawn: some(12, 18), crayfish: some(6, 9), mittencrab: some(6, 9), redclawcrab: some(5, 7),
   pondfrog: some(4, 6), bullfrog: some(2, 3), tadpole: some(14, 22, 1), pondturtle: some(2, 3), slider: some(3, 5), softshell: some(3, 4),
   minnow: some(76, 116, 5), dace: some(8, 13), hunter: some(12, 17), bass: some(6, 9), apex: some(2, 3),
+  ricefish: some(16, 26, 1), moroko: some(16, 26, 2), bitterling: some(12, 19, 1), redfin: some(5, 8), goby: some(5, 8), loach: some(6, 10), crucian: some(10, 15, 1), whitecrucian: some(8, 12, 1),
+  barbel: some(4, 6), carp: some(3, 5), eel: some(2, 3), catfish: some(2, 3), taimen: some(2, 3),
 };
 
 /** 群れや狩りの場が、隣の水域と少し重なる長さ */
@@ -189,12 +194,12 @@ function reach(id: AreaId, zone: Exclude<Zone, 'pond'>, name: string, from: numb
 
 /** 渓流は滝で、中流と下流は淵と淵の間で分ける */
 const [R, M, D] = [[4, 319.5, RAVINE_END[1] - 40], [RAVINE_END[1] - 40, 1110, 1490, 1950, 2420], [2420, 2860, 3290, 3730, 4165, LENGTH - 20]];
-const cut = (at: number[], zone: Exclude<Zone, 'pond'>, name: string, shoaling: number, stock: Area['stock'], gift: Trait): Area[] =>
-  at.slice(1).map((to, i) => reach(`${zone}${i + 1}`, zone, name, at[i]!, to, shoaling, stock, gift));
+const cut = (at: number[], zone: Exclude<Zone, 'pond'>, name: string, shoaling: number, stocks: readonly Area['stock'][], gift: Trait): Area[] =>
+  at.slice(1).map((to, i) => reach(`${zone}${i + 1}`, zone, name, at[i]!, to, shoaling, stocks[i % stocks.length]!, gift));
 
-export const RAVINE = cut(R!, 'ravine', '渓流', 0.42, RAVINE_STOCK, 'swim');
-export const MIDSTREAM = cut(M!, 'midstream', '中流', 0.85, MID_STOCK, 'swim');
-export const DOWNSTREAM = cut(D!, 'downstream', '下流', 1, LOW_STOCK, 'jaw');
+export const RAVINE = cut(R!, 'ravine', '渓流', 0.42, RAVINE_STOCKS, 'swim');
+export const MIDSTREAM = cut(M!, 'midstream', '中流', 0.85, [MID_STOCK], 'swim');
+export const DOWNSTREAM = cut(D!, 'downstream', '下流', 1, [LOW_STOCK], 'jaw');
 
 export const AREAS: readonly Area[] = [POND, ...RAVINE, ...MIDSTREAM, ...DOWNSTREAM];
 
