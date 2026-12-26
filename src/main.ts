@@ -1,3 +1,6 @@
+import { createSound } from './sound';
+import { placeAt } from './sound/place';
+import { createStirs } from './sound/stir';
 import * as THREE from 'three';
 import { createLureBody } from './angler/bodies';
 import { LURES } from './angler/lures';
@@ -88,6 +91,7 @@ const drawEcosystem = createEcosystemView(scene, shoals, sight);
 const drawAngler = createAnglerView(scene);
 const follow = new FollowCamera(camera, obstacles);
 const hud = createHud();
+const sound = createSound();
 const minimap = createMinimap();
 
 const readRecords = (): Records => parseRecords(load(RECORDS_KEY), SPECIES.map((s) => s.id));
@@ -99,6 +103,11 @@ function remember(next: Records) {
   records = next;
   if (!testing) save(RECORDS_KEY, JSON.stringify(records));
 }
+
+/** 大きい体ほど、低い音で鳴る */
+const heft = (size: number) => THREE.MathUtils.clamp((20 / size) ** 0.2, 0.75, 1.3);
+/** 画面のどちら側から聞こえるか */
+const sideOf = (at: THREE.Vector3) => Math.sin(bearingTo(at)) * 0.8;
 
 const nearby = (at: THREE.Vector3) => at.distanceTo(game.player.pose.position) < CRUMB_RANGE;
 
@@ -149,6 +158,7 @@ const events: GameEvents = {
   },
   parted: () => hud.say('親が離れていった'),
   died({ by, landed }) {
+    if (landed) sound.play('landed');
     // 何も食べていなければ、始めたときの大きさのままなので記録にしない
     const best = !testing && game.catches > 0 && game.size > records.bestSize;
     if (best) remember(reach(records, game.size));
@@ -225,12 +235,20 @@ const input = createInput(renderer.domElement, {
   cruise: () => hud.say('自動で前進（W か S で止まる）'),
   lockChange(locked) {
     playing = locked;
+    sound.setPlaying(locked);
     if (locked && game.death) begin();
     screens.show(locked ? 'playing' : game.death ? 'over' : 'pause');
   },
 });
 const dex = createDex(portraits, lurePortraits, () => records);
-const screens = createScreens({ start: () => input.lock(), dex: () => dex.open(), fullscreen: () => void fullscreen.toggle() });
+const screens = createScreens({
+  start() {
+    sound.unlock();
+    return input.lock();
+  },
+  dex: () => dex.open(),
+  fullscreen: () => void fullscreen.toggle(),
+});
 const fullscreen = createFullscreen((full) => screens.fullscreen(full));
 if (fullscreen.possible) screens.offerFullscreen();
 
@@ -259,7 +277,17 @@ const loop = createFixedLoop((dt) => {
   // 岸では、前進し続けると水から遠ざかる
   if (game.player.ashore) input.stopCruise();
   const intent = readIntent();
+  const { strikes } = game;
+  const airborne = game.player.airborne;
+  // 水に入ると勢いが落ちるので、その前の速さで測る
+  const falling = Math.abs(game.player.velocity.y);
   game.step(dt, intent);
+  if (airborne !== game.player.airborne) {
+    // 勢いよく出入りするほど大きなしぶきが上がる
+    const force = THREE.MathUtils.clamp(Math.max(falling, Math.abs(game.player.velocity.y)) / 9, 0.35, 1);
+    sound.play(airborne ? 'plunge' : 'leap', { volume: force });
+  }
+  if (game.strikes !== strikes) sound.play('strike');
   const { x, z } = game.player.pose.position;
   if (game.area !== area && game.area.holds(x, z)) {
     if (game.area.zone !== area.zone) hud.announce(game.area.name);
@@ -449,6 +477,25 @@ for (const opacity of [0.5, 1]) {
   await voyage.step('scenery', () => renderer.compileAsync(scene, camera));
 }
 
+const stirs = createStirs<Creature>(Math.random, (from, strength) => sound.play('stir', { volume: strength, rate: heft(from.size), pan: sideOf(from.position) }));
+const heard = new THREE.Vector3();
+/** いまの様子を音へ渡す */
+function listen(dt: number) {
+  const { player, angler, death, ecosystems } = game;
+  const { position } = player.pose;
+  // 空中と岸の上では、水の外の聞こえ方にする
+  const depth = player.airborne || player.ashore ? -1 : Math.max(0, player.depth);
+  const { riffle, fall, source } = placeAt(position.x, position.z);
+  const reeling = !death && angler.fight?.reeling === true;
+  const { light } = skyAt(game.time);
+  const { zone } = game.area;
+  sound.update({ zone, depth, light, dashing: game.dashing && !death, reeling, riffle, fall }, {
+    waterfall_1: sideOf(heard.set(source[0], position.y, source[1])),
+    ...(reeling && { fishing_reel: sideOf(angler.tip) }),
+  });
+  if (depth >= 0) stirs(dt, position, () => ecosystems.flatMap((e) => e.creatures));
+}
+
 function draw(now: number) {
   let drawn = 0;
   if (playing) {
@@ -456,6 +503,7 @@ function draw(now: number) {
     alpha = frame.alpha;
     drawn = frame.dt;
     game.player.interpolate(alpha, pose);
+    listen(frame.dt);
     if (!game.death) follow.steer(readSteer() * game.player.steerRate, frame.dt);
     if (game.locked) follow.track(view.subVectors(placeOf(game.locked), pose.position), frame.dt);
     follow.update(frame.dt, target());

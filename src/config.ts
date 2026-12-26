@@ -517,6 +517,36 @@ export const CONFIG = {
     /** 水底の生き物が死骸に気づく距離、届く距離、食べる速さ（毎秒）。腹が膨れていれば寄らない */
     scavenge: { range: 9, reach: 1.2, rate: 14, until: 85 },
   },
+  /** 音（sound.ts）。大きさは 1 が基準 */
+  sound: {
+    master: 0.9,
+    /** 鳴り続ける音の大きさ。素材ごとの音量の差は sound/tracks.ts で揃えてあるので、同じ値なら同じくらいに聞こえる */
+    loops: {
+      underwater_ambience: 1, underwater_bubbles_amb: 0.8,
+      mountain_stream_kajika: 0.5, waterfall_1: 1.3, pond_kingfisher: 0.45, frog_pond_b: 0.3,
+      river_stream_a: 0.3, river_stream_c: 0.3,
+      summer_day_cicada: 0.45, summer_evening_higurashi: 0.5, summer_night_insects: 0.45,
+      fishing_reel: 0.6,
+    },
+    /** 一度だけ鳴る音の大きさ。噛みつく、飛び出す、飛び込む、釣り上げられる、近くの生き物が水をかく */
+    shots: { strike: 0.8, leap: 1.6, plunge: 0.9, landed: 2, stir: 0.35 },
+    /** 一度だけ鳴る音の、速さの揺らぎ */
+    wobble: [0.92, 1.08],
+    /** 水の上の音が聞こえなくなる深さ。渓流は浅いので短い */
+    reach: { pond: 14, ravine: 8, midstream: 12, downstream: 14 },
+    /** 流れの音の、シャワシャワした高い所を抑える。from（Hz）より上を、素材ごとの値（dB）だけ変える */
+    soften: { from: 1800, by: { river_stream_a: -12, mountain_stream_kajika: -9, waterfall_1: -6, river_stream_c: -4 } },
+    /** 川の音が、深い所でも残る割合 */
+    deepStream: 0.15,
+    /** 水の上の音で、これより高い所を削る（Hz）。水の外、水面のすぐ下、深い所 */
+    muffle: { air: 16000, surface: 5000, deep: 500 },
+    /** 川の真ん中の水深で決める、瀬（前の値より浅い）と淵（後の値より深い） */
+    riffle: [6, 18],
+    /** 滝の音が 1/e に弱まる、滝からの道のり */
+    fallReach: 22,
+    /** 近くの生き物が水をかく音。届く距離、いちばん強く鳴る速さ、確かめる間隔（秒）、鳴りやすさ */
+    stir: { range: 26, pace: 9, every: 0.4, often: 1.2 },
+  },
   /** ローディング画面（ui/loading/）。長さは画面の高さを 1 とする */
   loading: {
     /** 水底にいるときの目の高さ、水面のすぐ下までに昇る高さ、着いたときの水面までの高さ */

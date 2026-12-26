@@ -1,0 +1,32 @@
+import { CONFIG } from '../config';
+import { floorOf, levelAt, pointAt, slanted } from '../world/river/course';
+import { spotOf } from '../world/river/map';
+import { STEPS } from '../world/river/plan';
+
+const { riffle: [SHALLOW, DEEP], fallReach } = CONFIG.sound;
+const FALLS = STEPS.filter(({ run }) => run === 0);
+const HIGHEST = Math.max(...FALLS.map(({ drop }) => drop));
+
+export interface Place {
+  readonly riffle: number;
+  readonly fall: number;
+  /** いちばんよく聞こえる滝の場所 */
+  readonly source: readonly [x: number, z: number];
+}
+const STILL: Place = { riffle: 0, fall: 0, source: [0, 0] };
+
+/** 川の中の場所が、瀬か淵か、滝の音がどれだけ届くか */
+export function placeAt(x: number, z: number): Place {
+  const spot = spotOf(x, z);
+  if (!spot) return STILL;
+  const [s, n] = spot;
+  const water = levelAt(s) - floorOf(s, 0);
+  const riffle = Math.min(1, Math.max(0, (DEEP - water) / (DEEP - SHALLOW)));
+  let [fall, at] = [0, 0];
+  for (const step of FALLS) {
+    // 大きな滝ほど、強く響く
+    const loud = Math.sqrt(step.drop / HIGHEST) * Math.exp(-Math.abs(slanted(s, n) - step.at) / fallReach);
+    if (loud > fall) [fall, at] = [loud, step.at];
+  }
+  return { riffle, fall, source: fall > 0 ? pointAt(at) : STILL.source };
+}
