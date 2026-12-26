@@ -1,5 +1,6 @@
 import { CONFIG } from '../config';
 import { floorOf, levelAt, pointAt, slanted } from '../world/river/course';
+import { inLake } from '../world/lake/shape';
 import { spotOf } from '../world/river/map';
 import { STEPS } from '../world/river/plan';
 
@@ -18,7 +19,7 @@ const STILL: Place = { riffle: 0, fall: 0, source: [0, 0] };
 /** 川の中の場所が、瀬か淵か、滝の音がどれだけ届くか */
 export function placeAt(x: number, z: number): Place {
   const spot = spotOf(x, z);
-  if (!spot) return STILL;
+  if (!spot || inLake(x, z)) return STILL;
   const [s, n] = spot;
   const water = levelAt(s) - floorOf(s, 0);
   const riffle = Math.min(1, Math.max(0, (DEEP - water) / (DEEP - SHALLOW)));

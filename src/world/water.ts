@@ -165,7 +165,7 @@ const fragmentShader = /* glsl */ `
 `;
 
 export interface Water {
-  /** 池と水路の水面 */
+  /** 池と、その口の水面 */
   readonly pond: THREE.Mesh;
   /** 川の1区画の水面。水がなければ null */
   river(tile: Tile): THREE.Mesh | null;

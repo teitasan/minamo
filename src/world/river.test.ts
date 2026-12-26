@@ -9,13 +9,14 @@ import { createWorldLayout } from './layout';
 import { createObstacles } from './obstacles';
 import { fallAt, FALLS, halfAt, headingAt, levelAt, pointAt } from './river/course';
 import { spotOf, wayOf } from './river/map';
-import { oxbowSpot } from './river/oxbow';
-import { LENGTH, MOUTH, OXBOW, STEPS } from './river/plan';
-import { channelCenter, floorHeight, nearPond, waterAt } from './terrain';
+import { INFLOWS, lakeInshore, LAKE_LEVEL, LAKE_SHORE, LAKE_SPAN, towardRiver, VALLEY } from './lake/shape';
+import { LENGTH, MOUTH, MOUTH_SPAN, STEPS } from './river/plan';
+import { alongPath } from './noise';
+import { mouthInshore, THREAD } from './pond/mouth';
+import { floorHeight, nearPond, waterAt } from './terrain';
 
 const DT = 1 / 60;
 const { waterLevel } = CONFIG.world;
-const { from, to } = CONFIG.channel;
 const layout = createWorldLayout();
 const obstacles = createObstacles(layout);
 const current = createCurrent(obstacles, createCover(layout));
@@ -103,15 +104,43 @@ test('陸で跳ねている間は空中操作や噛みつきで加速できず�
   expect(fish.velocity.x * before.x + fish.velocity.z * before.z).toBeLessThan(0);
 });
 
-test('池から川まで、大きな魚でも通れる水路でつながっている', () => {
-  for (let x = from; x <= to; x += 0.5) {
-    const z = channelCenter(x);
+/** 池の水が川へ抜ける筋の上の、その x の所 */
+const threadAt = (x: number) => {
+  let [z, gap] = [0, Infinity];
+  for (let at = -10; at < 60; at += 0.25) {
+    const near = alongPath(THREAD, x, at).gap;
+    if (near < gap) [z, gap] = [at, near];
+  }
+  return z;
+};
+
+test('池から川まで、大きな魚でも通れる筋でつながっている', () => {
+  for (let x = 40; x <= 118; x += 0.5) {
+    const z = threadAt(x);
     expect(floorHeight(x, z), `x=${x}`).toBeLessThan(waterLevel - 8);
     expect(obstacles.distance(x, waterLevel - 6, z), `x=${x}`).toBeGreaterThan(1.3);
   }
 });
 
-test('水面は、下流へ行くほど低い。池から来た水路の注ぐ所では、池と同じ高さになる', () => {
+test('池の口は、水路ではなく広い浅瀬として川へ開く', () => {
+  for (const x of [55, 70, 85, 100]) {
+    let wide = 0;
+    for (let z = -60; z < 80; z += 0.5) if (floorHeight(x, z) < waterLevel) wide += 0.5;
+    expect(wide, `x=${x}`).toBeGreaterThan(50);
+    // 岸へ向かって、なだらかに浅くなる
+    for (let z = -60; z < 80; z += 0.5) {
+      if (Math.abs(mouthInshore(x, z)) < 6) expect(Math.abs(floorHeight(x, z + 0.5) - floorHeight(x, z)), `x=${x} z=${z}`).toBeLessThan(0.9);
+    }
+  }
+});
+
+test('口の棚の先は、土手を挟まずに川の深みへ落ちる', () => {
+  for (let z = -5; z <= 55; z += 2.5) {
+    for (let x = 104; x < 124; x += 0.5) expect(floorHeight(x + 0.5, z) - floorHeight(x, z), `x=${x} z=${z}`).toBeLessThan(0.4);
+  }
+});
+
+test('水面は、下流へ行くほど低い。池の口の前では、池と同じ高さになる', () => {
   for (let s = 0; s < LENGTH; s += 1) expect(levelAt(s + 1), `s=${s}`).toBeLessThanOrEqual(levelAt(s) + 1e-4);
   for (const n of [-40, 0, 30]) expect(waterAt(...pointAt(MOUTH, n))).toBeCloseTo(waterLevel, 3);
 });
@@ -119,8 +148,8 @@ test('水面は、下流へ行くほど低い。池から来た水路の注ぐ�
 test('水のある所では水底に段差がなく、両岸で地面が水面付近まで上がる', () => {
   // 曲がりの外側のえぐれた岸は、切り立っている
   for (let s = 20; s < LENGTH - 45; s += 3.7) {
-    // 水路や三日月湖の口では、岸が途切れる
-    if (Math.abs(s - MOUTH) < 40 || Math.abs(s - OXBOW.mouth) < 40) continue;
+    // 池や湖の口では、岸が途切れる
+    if ((s > MOUTH_SPAN[0] - 15 && s < MOUTH_SPAN[1] + 15) || (s > LAKE_SPAN[0] - 15 && s < LAKE_SPAN[1] + 15)) continue;
     for (let n = -halfAt(s) - 8; n < halfAt(s) + 8; n += 0.5) {
       const [a, b] = [pointAt(s, n), pointAt(s, n + 0.5)];
       const [low, high] = [floorHeight(...a), floorHeight(...b)];
@@ -243,11 +272,11 @@ test('流れの中で跳んでも、運ばれていた勢いは急に消えな�
   expect(s.carried.length()).toBeCloseTo(before, 0);
 });
 
-test('水路の途中は、池と中流のどちらの生き物にも狙われない', () => {
+test('池の口では、池と中流の生き物の範囲が切れ目なく接する', () => {
   expect(POND.holds(30, 0)).toBe(true);
   expect(areaAt(130, 0).zone).toBe('midstream');
   expect(areaAt(130, 0).holds(130, 0)).toBe(true);
-  for (const { holds } of AREAS) expect(holds(75, channelCenter(75))).toBe(false);
+  for (const x of [70, 83, 85, 100]) expect(AREAS.filter((a) => a.holds(x, threadAt(x))), `x=${x}`).toHaveLength(1);
 });
 
 test('川のどこにいても、ちょうどその水域が見つかる。place と share は、互いに逆になる', () => {
@@ -262,16 +291,40 @@ test('川のどこにいても、ちょうどその水域が見つかる。place
   }
 });
 
-test('三日月湖は、下流側の口だけで川とつながる、流れのない水', () => {
-  const [x, z] = oxbowSpot(0.5, 0.5);
-  expect(waterAt(x, z) - floorHeight(x, z)).toBeGreaterThan(8);
-  expect(flowAt(x, waterAt(x, z) - 2, z).length()).toBe(0);
-  // 川の線から離れた奥でも、水域の生き物は動いている
-  expect(areaAt(x, z).zone).toBe('downstream');
-  expect(areaAt(x, z).gap(x, z)).toBe(0);
-  // 口から奥へ、岸に乗り上げずに泳いで行ける
-  for (let p = 0.12; p < 0.9; p += 0.02) {
-    const at = oxbowSpot(p, 0.5);
-    expect(waterAt(...at) - floorHeight(...at), `p=${p}`).toBeGreaterThan(4);
+test('湖は、川と同じ高さの水面で、広い口だけで川とつながる', () => {
+  // 口の前後で、川の水面が動かない。段差も早瀬もできない
+  for (let s = LAKE_SPAN[0]; s < LAKE_SPAN[1]; s += 5) expect(levelAt(s), `s=${s}`).toBeCloseTo(LAKE_LEVEL, 1);
+  // 沖は深く、流れがない
+  const [x, z] = VALLEY.at(-1)!;
+  expect(waterAt(x, z) - floorHeight(x, z)).toBeGreaterThan(50);
+  expect(flowAt(x, LAKE_LEVEL - 5, z).length()).toBeLessThan(0.01);
+  expect(areaAt(x, z).id).toBe('lake');
+  // 口は、溝ではなく広い。泳げる深さの所が、合わせて12m以上ある
+  let open = 0;
+  for (let at = -840; at < -580; at += 1) {
+    let least = Infinity;
+    for (let px = 235; px < 290; px += 2.5) least = Math.min(least, LAKE_LEVEL - floorHeight(px, at));
+    if (least > 1.5) open++;
+  }
+  expect(open).toBeGreaterThan(120);
+  // 一番深い筋をたどれば、大きな体でも沖まで行ける
+  for (let i = 0; i + 1 < VALLEY.length; i++) {
+    const [[ax, az], [bx, bz]] = [VALLEY[i]!, VALLEY[i + 1]!];
+    for (let t = 0; t <= 1; t += 0.05) {
+      const at = [ax + (bx - ax) * t, az + (bz - az) * t] as const;
+      expect(waterAt(...at) - floorHeight(...at), `${at}`).toBeGreaterThan(9);
+    }
+  }
+});
+
+test('湖の岸は、口のほかは陸に囲まれ、まわりの水面は傾かない', () => {
+  for (const [x, z] of LAKE_SHORE) {
+    if (towardRiver(x, z) > -45) continue;
+    const [dx, dz] = [lakeInshore(x + 6, z) - lakeInshore(x - 6, z), lakeInshore(x, z + 6) - lakeInshore(x, z - 6)];
+    const steep = Math.hypot(dx, dz);
+    const at = [x - (dx / steep) * 26, z - (dz / steep) * 26] as const;
+    expect(waterAt(...at), `${at}`).toBeCloseTo(LAKE_LEVEL, 3);
+    // 沢の刻んだ谷も、奥では水の上に出る
+    if (INFLOWS.every((f) => Math.hypot(f.x - at[0], f.z - at[1]) > 45)) expect(floorHeight(...at), `${at}`).toBeGreaterThan(LAKE_LEVEL + 1);
   }
 });

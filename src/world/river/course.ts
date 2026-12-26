@@ -46,7 +46,7 @@ function course(s: number): number {
   return mix(rugged, winding, smooth(600, 760, s));
 }
 const facing = course(MOUTH);
-/** 線の上の位置と向き。水路の注ぐ所で、ちょうど +Z へ流れるように置く */
+/** 線の上の位置と向き。池の口の前で、ちょうど +Z へ流れるように置く */
 const line = (() => {
   const [xs, zs, ways] = [new Float64Array(COUNT), new Float64Array(COUNT), new Float64Array(COUNT)];
   let [x, z] = [0, 0];

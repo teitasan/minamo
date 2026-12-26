@@ -152,7 +152,6 @@ export class Angler {
   /** near の近くへ投げ込む。よい場所がなければ false */
   cast(near: Vector3, playerSize: number): boolean {
     const area = areaAt(near.x, near.z);
-    // 水路の途中には立てる岸がない
     if (!area.holds(near.x, near.z)) return false;
     for (let i = 0; i < 24; i++) {
       const angle = this.random() * Math.PI * 2;

@@ -8,8 +8,10 @@ export const LENGTH = 4600;
 /** 渓流が中流に変わる区間と、中流が下流に変わる区間 */
 export const RAVINE_END = [650, 750] as const;
 export const MID_END = [2400, 2600] as const;
-/** 池から来た水路が注ぐ所 */
+/** 池の口の前。川の線を置く基準にする */
 export const MOUTH = 1672;
+/** 池の口で、岸が途切れる区間 */
+export const MOUTH_SPAN = [1645, 1740] as const;
 
 /** 中流と下流の川幅、瀬の一番浅い所の深さ、流れる水の量 */
 export const MID = { width: 90, riffle: 5, water: 2400 } as const;
@@ -79,6 +81,3 @@ export const BOULDERS: readonly (readonly [s: number, n: number, r: number])[] =
 export const LOGS: readonly (readonly [s: number, n: number, long: number, way: number])[] = [
   [1590, -46, 46, 0.9], [1745, -44, 38, 0.6], [2730, -54, 60, 0.7], [2690, -52, 40, 1.1], [3520, 54, 56, -0.8], [4170, -54, 50, 0.8],
 ];
-
-/** 三日月湖。昔の流れの跡で、下流側の口だけが川とつながる。川岸からの隔たり、輪の半径、幅の半分、口の位置 */
-export const OXBOW = { at: 2470, gap: 54, radius: 80, width: 26, mouth: 2575 } as const;

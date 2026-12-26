@@ -9,7 +9,7 @@ import { createLayout, createWorldLayout, seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
 import { levelAt, pointAt, poolAround } from '../world/river/course';
 import { spotOf } from '../world/river/map';
-import { channelCenter, floorHeight, waterAt } from '../world/terrain';
+import { floorHeight, waterAt } from '../world/terrain';
 import { speciesOf } from '../creatures/species';
 import { biteReach } from '../rules/bite';
 import { LURES } from './lures';
@@ -51,13 +51,12 @@ test('どの体長のときも、一口で食べられる大きさのルアー�
   }
 });
 
-test('川では、長い糸を張れる岸に立って淵へ投げ込む。水路の途中には投げ込まない', () => {
+test('川では、長い糸を張れる岸に立って淵へ投げ込む', () => {
   const obstacles = createObstacles(createWorldLayout());
   let casts = 0;
   for (let seed = 1; seed <= 30; seed++) {
     const { game } = setup({ obstacles, seed });
     const { angler } = game;
-    expect(angler.cast(new Vector3(75, 24, channelCenter(75)), 20)).toBe(false);
     // 渓流から下流まで
     const s = 40 + seed * 145;
     const [px, pz] = pointAt(s);

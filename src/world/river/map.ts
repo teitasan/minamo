@@ -1,5 +1,6 @@
 import { floorOf, halfAt, headingAt, levelAt, LINE, speedAt } from './course';
-import { OXBOW_LEVEL, oxbowDepth, oxbowGap } from './oxbow';
+import { LAKE_LEVEL, lakeFloor, lakeInshore } from '../lake/shape';
+import { smoothMin } from '../noise';
 import { LENGTH, RAVINE_END } from './plan';
 
 /**
@@ -16,7 +17,7 @@ const LAND = 58;
 const LAND_RAVINE = 40;
 /** 川の線から、この距離までの区画を持つ。曲がりの内側の砂州と、その奥の土手まで入る */
 const FAR = 150;
-/** 三日月湖の周りに作る陸の幅 */
+/** 湖の周りに作る陸の幅 */
 const SHORE = 45;
 
 export interface Tile {
@@ -58,7 +59,7 @@ function bake(tx: number, tz: number): Tile | null {
   const [x0, z0] = [tx * TILE, tz * TILE];
   const last = LINE.count - 1;
   const [middle, away] = nearest(x0 + TILE / 2, z0 + TILE / 2, 0, last, 16);
-  const pooled = oxbowGap(x0 + TILE / 2, z0 + TILE / 2) < SHORE + TILE;
+  const pooled = lakeInshore(x0 + TILE / 2, z0 + TILE / 2) > -SHORE - TILE;
   if (away > FAR && !pooled) return null;
   const size = SIDE * SIDE;
   const tile: Tile = {
@@ -84,9 +85,10 @@ function bake(tx: number, tz: number): Tile | null {
       let floor = floorOf(s, n, beyond);
       const inside = Math.abs(n) < halfAt(s);
       if (pooled) {
-        const pool = OXBOW_LEVEL - oxbowDepth(x, z);
-        if (pool < floor && !inside) level = OXBOW_LEVEL;
-        floor = Math.min(floor, pool);
+        // 陸では、川と湖の近い方の水面を使う
+        const shore = lakeInshore(x, z);
+        if (!inside && shore > -SHORE && -shore < Math.abs(n) - halfAt(s)) level = LAKE_LEVEL;
+        floor = smoothMin(floor, lakeFloor(x, z), 2.2);
       }
       tile.floor[k] = floor;
       tile.level[k] = level;
@@ -119,7 +121,7 @@ export function sample({ x: x0, z: z0 }: Tile, values: Float32Array, x: number, 
 
 /** 描く所か。岸から離れすぎた陸と、川の端より先は描かない */
 export const shown = ({ s, n, x, z }: Tile, k: number): boolean =>
-  Math.abs(n[k]!) < halfAt(s[k]!) + (s[k]! < RAVINE_END[0] ? LAND_RAVINE : LAND) || oxbowGap(x + (k % SIDE) * CELL, z + Math.floor(k / SIDE) * CELL) < SHORE;
+  Math.abs(n[k]!) < halfAt(s[k]!) + (s[k]! < RAVINE_END[0] ? LAND_RAVINE : LAND) || lakeInshore(x + (k % SIDE) * CELL, z + Math.floor(k / SIDE) * CELL) > -SHORE;
 
 /** 川に沿って並ぶ、描く所のある区画 */
 export function riverTiles(): Tile[] {
@@ -127,7 +129,7 @@ export function riverTiles(): Tile[] {
   for (let tz = Z0; tz < Z1; tz++) {
     for (let tx = X0; tx < X1; tx++) {
       const [x, z] = [(tx + 0.5) * TILE, (tz + 0.5) * TILE];
-      if (nearest(x, z, 0, LINE.count - 1, 16)[1] > FAR && oxbowGap(x, z) > SHORE + TILE) continue;
+      if (nearest(x, z, 0, LINE.count - 1, 16)[1] > FAR && lakeInshore(x, z) < -SHORE - TILE) continue;
       const tile = tileAt(x, z);
       if (tile?.s.some((_, k) => shown(tile, k))) found.push(tile);
     }

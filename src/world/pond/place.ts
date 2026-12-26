@@ -1,6 +1,7 @@
 import { CONFIG } from '../../config';
 import type { Limb, Rock, WeedPatch } from '../layout';
 import { bow as limb } from '../limb';
+import { ISLET } from './mouth';
 import { shoreAt } from './shape';
 
 const { waterLevel } = CONFIG.world;
@@ -50,7 +51,7 @@ export function pondRocks(floor: Floor, between: Between): Rock[] {
   put(24, -29, 2.6, { flat: 0.7, long: 1.3 });
   put(41, -31, 2.2, { flat: 0.7, long: 1.2 });
   put(33.5, -44.5, 1.8, { flat: 0.8 });
-  // 出口の敷居
+  // 口の敷居
   for (const [x, z, r] of [[37, 11.5, 1.6], [40.5, -12.4, 1.9], [35, -10, 1.1]] as const) put(x, z, r);
   // 昔の流れが運び、泥に半分埋まった石
   for (const [x, z, r] of [[-12, 13.5, 1.8], [-4, 3.6, 1.2], [8.5, 11.8, 2.3], [17.5, 5.6, 1.6], [28.5, -8.6, 1.5], [-22, -3.5, 1.4]] as const) put(x, z, r, { sunk: 0.5 });
@@ -130,6 +131,12 @@ export function pondWeeds(): WeedPatch[] {
     along(99, 17, 4, 'pondweed'), along(116, 19, 4.4, 'pondweed'), along(38, 12, 4, 'pondweed'), along(20, 9.5, 3.8, 'pondweed'), along(338, 13, 4, 'pondweed'),
     { x: 23.5, z: 21.5, radius: 3.6, kind: 'pondweed' }, { x: 14.5, z: 22.5, radius: 3.4, kind: 'pondweed' },
     { x: -17, z: -20, radius: 5, kind: 'ribbon' }, { x: -9.5, z: -22, radius: 4.6, kind: 'ribbon' }, { x: -15, z: -7.5, radius: 4.8, kind: 'ribbon' }, { x: 4, z: -17.5, radius: 4.6, kind: 'ribbon' },
+    // 口の小島と、砂州の先、両岸の浅瀬。奥が見え隠れする
+    { x: ISLET.x - 5, z: ISLET.z - 5, radius: 4, kind: 'reed' }, { x: ISLET.x - 5.5, z: ISLET.z + 5, radius: 4.4, kind: 'reed' }, { x: ISLET.x + 3.5, z: ISLET.z + 10, radius: 3.4, kind: 'reed' }, { x: 87, z: -4, radius: 3.8, kind: 'reed' },
+    { x: 77, z: -17, radius: 4.8, kind: 'reed' }, { x: 69, z: -26, radius: 5, kind: 'reed' }, { x: 60, z: -33, radius: 4.2, kind: 'reed' },
+    { x: 62, z: 41, radius: 4.6, kind: 'reed' }, { x: 75, z: 45, radius: 5, kind: 'reed' }, { x: 91, z: 53, radius: 4, kind: 'reed' },
+    { x: 74, z: -8, radius: 5, kind: 'pondweed' }, { x: 84, z: 4, radius: 4.4, kind: 'pondweed' }, { x: 62, z: 27, radius: 4, kind: 'pondweed' },
+    { x: 82, z: 16, radius: 4.2, kind: 'ribbon' }, { x: 101, z: 28, radius: 4.4, kind: 'ribbon' }, { x: 66, z: -13, radius: 3.8, kind: 'hornwort' },
     { x: 21, z: -21.5, radius: 3.8, kind: 'hornwort' }, { x: -5, z: 23, radius: 4, kind: 'hornwort' }, { x: 31, z: -3, radius: 3.6, kind: 'hornwort' }, { x: -37, z: 2, radius: 3.6, kind: 'hornwort' },
   ];
 }

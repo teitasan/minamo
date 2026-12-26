@@ -24,6 +24,7 @@ import { batches } from '../ui/loading/progress';
 import { createObstacles } from './obstacles';
 import { shareAt } from './river/course';
 import { riverTiles, spotOf } from './river/map';
+import { lakeShare } from './lake/shape';
 import { nearPond, waterAt } from './terrain';
 import { createWater } from './water';
 
@@ -44,8 +45,8 @@ const SUN_LOW = new THREE.Color(1.7, 0.75, 0.28);
 const MOON = new THREE.Color(0.42, 0.55, 0.85);
 const AIR_FOG_DENSITY = 0.006;
 /** 水の濁りと色合い。渓流は澄み、下流ほど濁って緑がかる。池と中流を 1 とする */
-const CLEAR = { ravine: 0.86, low: 1.18 } as const;
-const HUE = { ravine: new THREE.Color(0.96, 1.04, 1.1), low: new THREE.Color(1.12, 1, 0.8) } as const;
+const CLEAR = { ravine: 0.86, low: 1.18, lake: 0.84 } as const;
+const HUE = { ravine: new THREE.Color(0.96, 1.04, 1.1), low: new THREE.Color(1.12, 1, 0.8), lake: new THREE.Color(0.9, 1.02, 1.1) } as const;
 
 type Clock = { value: number };
 
@@ -195,9 +196,11 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
       fog.far = surface;
       const spot = above || nearPond(x, z) ? null : spotOf(x, z);
       if (!spot) return;
-      const [ravine, , low] = shareAt(spot[0]);
-      fog.near *= 1 + (CLEAR.ravine - 1) * ravine + (CLEAR.low - 1) * low;
-      fog.color.multiply(hue.setScalar(1).lerp(HUE.ravine, ravine).lerp(HUE.low, low));
+      // 湖では、そばの川の性格に代えて、湧き水の澄んだ色にする
+      const lake = lakeShare(x, z);
+      const [ravine, , low] = shareAt(spot[0]).map((share) => share * (1 - lake)) as [number, number, number];
+      fog.near *= 1 + (CLEAR.ravine - 1) * ravine + (CLEAR.low - 1) * low + (CLEAR.lake - 1) * lake;
+      fog.color.multiply(hue.setScalar(1).lerp(HUE.ravine, ravine).lerp(HUE.low, low).lerp(HUE.lake, lake));
     },
   };
 }

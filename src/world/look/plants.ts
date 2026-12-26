@@ -5,11 +5,12 @@ import { num } from '../../creatures/fish/glsl';
 import { patch } from '../../creatures/fish/light';
 import { surfaceFlow } from '../current';
 import { seeded, type Layout, type WeedKind } from '../layout';
+import { mouthBare, mouthInshore } from '../pond/mouth';
 import { cliffAt, inshore } from '../pond/shape';
 import { fbm } from '../noise';
 import { floorHeight, waterAt } from '../terrain';
 import { barAt, bendAt, halfAt, pointAt, shareAt } from '../river/course';
-import { oxbowDepth, oxbowSpot } from '../river/oxbow';
+import { LAKE_BOX, LAKE_LEVEL, lakeInshore, marshAt } from '../lake/shape';
 import { ISLES, LENGTH, RAVINE_END } from '../river/plan';
 import { groundAt } from './floor';
 import { glowUniforms, LEVEL_HEAD, NEAR_FADE, SCENE_LOOK, type Glow } from './ground';
@@ -467,11 +468,11 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms): Bed[] {
 
   // 日の届く棚を覆う、短い草
   const lawn: Spot[] = [];
-  for (let i = 0; i < 26000 && lawn.length < 5200; i++) {
-    const [x, z] = [-60 + random() * 104, -60 + random() * 120];
+  for (let i = 0; i < 40000 && lawn.length < 6600; i++) {
+    const [x, z] = [-60 + random() * 160, -60 + random() * 120];
     const y = floorHeight(x, z);
     const deep = waterLevel - y;
-    if (deep < 1.6 || deep > 17 || inshore(x, z) < 1 || cliffAt(x, z) > 0.3) continue;
+    if (deep < 1.6 || deep > 17 || (inshore(x, z) < 1 && mouthInshore(x, z) < 2) || cliffAt(x, z) > 0.3) continue;
     const g = groundAt(x, z);
     const thick = fbm(x * 0.12, z * 0.12, 3, 200) * 1.5 + 0.25 - g.gravel * 0.7 - g.rock - g.litter * 0.35 - Math.max(0, deep - 10) * 0.07;
     if (random() > thick) continue;
@@ -486,7 +487,7 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms): Bed[] {
   for (let i = 0; i < 30000 && grass.length < 3600; i++) {
     const [x, z] = [-62 + random() * 126, -62 + random() * 124];
     const y = floorHeight(x, z);
-    if (y < waterLevel + 0.2 || y > waterLevel + 15 || random() > 1.15 - (y - waterLevel) * 0.06) continue;
+    if (y < waterLevel + 0.2 || y > waterLevel + 15 || random() > 1.15 - (y - waterLevel) * 0.06 - mouthBare(x, z) * 0.75) continue;
     grass.push({ x, y: y - 0.1, z, yaw: random() * 6.3, scale: 0.6 + 0.9 * random(), lean: [0, 0] });
   }
   beds.push(plant([1, 2, 3].map(grassTuft), [createLeafMaterial('grass', SWAY.grass, uniforms)[0], null], grass, reach.grass, uniforms.eye, { onShore: true }));
@@ -503,7 +504,7 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms): Bed[] {
   return beds;
 }
 
-/** 川の底と岸の、短い草と草木 */
+/** 川と湖の底と岸の、短い草と草木 */
 function createRiverPlants(uniforms: PlantUniforms): Bed[] {
   const random = seeded(23);
   const between = (min: number, max: number) => min + (max - min) * random();
@@ -536,9 +537,15 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
     const [x, z] = pointAt(s, side * halfAt(s) * (1 - 0.75 * random() ** 1.4));
     sprout(x, z, 0.2);
   }
-  for (let i = 0; i < 6000; i++) {
-    const [x, z] = oxbowSpot(random(), between(-0.1, 1.1));
-    if (oxbowDepth(x, z) > 1.4) sprout(x, z, 0.35);
+  /** 湖のまわりの、水ぎわから沖へ near〜far の帯の中の一点。外れたら null */
+  const lakeside = (near: number, far: number): readonly [number, number] | null => {
+    const [x, z] = [between(LAKE_BOX.minX, LAKE_BOX.maxX), between(LAKE_BOX.minZ, LAKE_BOX.maxZ)];
+    const d = lakeInshore(x, z);
+    return d > near && d < far ? [x, z] : null;
+  };
+  for (let i = 0; i < 60000; i++) {
+    const at = lakeside(1, 45);
+    if (at) sprout(...at, 0.3 + marshAt(...at) * 0.4);
   }
 
   // 岸の草。水ぎわほど茂り、砂州の先と渓流の岩場では少ない
@@ -550,6 +557,14 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
     if (y < surface + 0.2 || y > surface + 20) continue;
     if (random() > 1.1 - out * 0.02 - barAt(s, n, out) * smoothEdge(out) - shareAt(s)[0] * 0.35) continue;
     grass.push(spot(x, y - 0.1, z, 0.6 + 0.9 * random()));
+  }
+  for (let i = 0; i < 60000; i++) {
+    const at = lakeside(-26, -0.3);
+    if (!at) continue;
+    const y = floorHeight(...at);
+    const high = y - LAKE_LEVEL;
+    if (high < 0.2 || high > 20 || waterAt(...at) !== LAKE_LEVEL || random() > 0.72 - high * 0.03 + marshAt(...at) * 0.3) continue;
+    grass.push(spot(at[0], y - 0.1, at[1], 0.6 + 0.9 * random()));
   }
   // 中州には、洪水に耐えた草が、高い所にまばらに残る
   for (const [at, across, long, wide] of ISLES) {
@@ -568,6 +583,13 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
     const [y, surface] = [floorHeight(x, z), waterAt(x, z)];
     if (y < surface + 2.2 || y > surface + 34 || random() < barAt(s, n, out) * 0.92) continue;
     shrubs.push(spot(x, y - 0.4, z, 0.7 + 1.1 * random()));
+  }
+  for (let i = 0; i < 9000; i++) {
+    const at = lakeside(-42, -3);
+    if (!at) continue;
+    const y = floorHeight(...at);
+    if (y < LAKE_LEVEL + 2.2 || y > LAKE_LEVEL + 44 || random() > 0.62) continue;
+    shrubs.push(spot(at[0], y - 0.4, at[1], 0.7 + 1.1 * random()));
   }
   const wide = { plotSize: 46, varied: false };
   return [

@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { clamp01, fbm, mix, smooth } from '../noise';
 import type { Obstacles } from '../obstacles';
 import { pondGround, type Ground } from '../pond/ground';
+import { lakeGround } from '../lake/ground';
+import { lakeInshore, lakeShare } from '../lake/shape';
+import { mouthBare, mouthGround, mouthShare } from '../pond/mouth';
 import { barAt, fallAt, halfAt, shareAt } from '../river/course';
 import { CELL, sample, SIDE, shown, TILE, tileAt, type Tile } from '../river/map';
 import { floorHeight, nearPond, POND_CELL, waterAt } from '../terrain';
@@ -30,7 +33,7 @@ function riverGround(x: number, z: number, floor: number, slope: number): Ground
   /** 川の中で、水面の上に出ている所。中州 */
   const isle = out < 0 ? smooth(2.5, -0.3, deep) * (1 - ravine) : 0;
   const bar = out > 0 ? barAt(s, n, out) : 0;
-  /** 川の外なのに水がある所。三日月湖 */
+  /** 川の外なのに水がある所。池と湖の口の先 */
   const lake = out > 2 && deep > 0 ? 1 : 0;
   const rock = clamp01(smooth(2.3, 3.2, slope) * 0.6 + ravine * (fallAt(s, n) + smooth(0.9, 1.9, slope) * 0.8 + smooth(0.05, 0.4, broad + patch * 0.3) * 0.7));
   const gravel = clamp01(swift * 0.95 + ravine * 0.55 + mid * 0.26 - low * 0.08 + patch * 0.6 + bar * smooth(26, 4, out + patch * 14) * 0.7 + isle * 0.55 - lake) * (1 - rock);
@@ -44,18 +47,34 @@ function riverGround(x: number, z: number, floor: number, slope: number): Ground
 }
 
 const KEYS = ['sand', 'gravel', 'mud', 'rock', 'litter', 'algae'] as const;
+/** other を share の割合だけ混ぜる */
+function blend(ground: Ground, other: Ground, share: number): Ground {
+  for (const k of KEYS) ground[k] = mix(ground[k], other[k], share);
+  return ground;
+}
 
-/** 池と、水路から先の川をつないだ、その場所の底の質 */
+/** 池と、その口と、川と湖をつないだ、その場所の底の質 */
 export function groundAt(x: number, z: number, floor = floorHeight(x, z)): Ground {
   const e = 0.7;
   const slope = Math.hypot(floorHeight(x + e, z) - floorHeight(x - e, z), floorHeight(x, z + e) - floorHeight(x, z - e)) / (2 * e);
   const pondShare = nearPond(x, z) ? 1 - smooth(42, 60, x) : 0;
+  const lake = nearPond(x, z) ? 0 : lakeShare(x, z);
+  if (lake > 0) {
+    const ground = lakeGround(x, z, floor, slope);
+    return lake === 1 ? ground : blend(riverGround(x, z, floor, slope), ground, lake);
+  }
+  const opening = mouthShare(x, z);
+  if (opening > 0) {
+    const ground = mouthGround(x, z, floor);
+    if (opening === 1) return ground;
+    const around = pondShare === 1 ? pondGround(x, z, floor, slope) : riverGround(x, z, floor, slope);
+    if (pondShare > 0 && pondShare < 1) blend(around, pondGround(x, z, floor, slope), pondShare);
+    return blend(around, ground, opening);
+  }
   if (pondShare === 1) return pondGround(x, z, floor, slope);
   const river = riverGround(x, z, floor, slope);
   if (pondShare === 0) return river;
-  const pond = pondGround(x, z, floor, slope);
-  for (const k of KEYS) river[k] = mix(river[k], pond[k], pondShare);
-  return river;
+  return blend(river, pondGround(x, z, floor, slope), pondShare);
 }
 
 /** 岩や倒木のそばと、くぼみの、届く光の少なさ（0〜1。1 が明るい） */
@@ -107,7 +126,7 @@ function sheet(
       const [s, n] = spot && !(nearPond(x, z) && x < 60) ? [sample(spot, spot.s, x, z), sample(spot, spot.n, x, z)] : [0, 0];
       const out = Math.abs(n) - halfAt(s);
       // 砂州と中州は、洪水のたびに洗われるので、草が少ない
-      const bare = out < 0 ? 1 : barAt(s, n, out);
+      const bare = Math.max(out < 0 ? 1 : barAt(s, n, out), mouthBare(x, z), lakeShare(x, z) * smooth(-9, -2, lakeInshore(x, z)) * 0.8);
       const grass = (1 - 0.55 * smooth(1.6, 3, Math.hypot(up.x, up.z) / Math.max(0.05, up.y))) * (1 - 0.85 * bare);
       // 明るさは 1 を少し超えることがあるので、1.25 で割って収める
       cover.set([byte(g.litter), byte(g.algae), byte((y > waterAt(x, z) + 3 ? 1 : openness(x, z, y, obstacles)) / 1.25), byte(grass)], i * 4);
@@ -128,7 +147,7 @@ function sheet(
   return mesh;
 }
 
-/** 池と水路の水底と岸 */
+/** 池と口の水底と岸 */
 export function createPondFloor(material: THREE.Material, obstacles: Obstacles): THREE.Mesh[] {
   const columns = [-POND_EDGE, -20, 20, SEAM];
   const rows = [-POND_EDGE, -20, 20, POND_EDGE];

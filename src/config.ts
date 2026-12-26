@@ -11,7 +11,7 @@ export const CONFIG = {
   },
   /** 川の形は world/river/plan.ts。ここには、置く場所と流れの速さを書く */
   river: {
-    /** 池から来た水路が注ぐ所の、川の真ん中 */
+    /** 池の口の前の、川の真ん中 */
     center: [154, 0],
     /** 滝と早瀬の、水面の流れの速さ。10cmの魚の泳ぎは 7、ダッシュは 14.5 */
     fallFlow: 16,
@@ -19,8 +19,6 @@ export const CONFIG = {
     /** 淵の、一番緩い流れ */
     stillest: 0.7,
   },
-  /** 池と川をつなぐ水路。x の範囲、真ん中の z、曲がりの幅、縁までの幅の半分、水底の高さ、流れの速さ */
-  channel: { from: 40, to: 118, z: 0, bend: 5, half: 14, floor: 18, flow: 2 },
   /** 流れの緩む所。水底と岩のそば、水草の中に残る流れの割合と、緩みが届く距離。carry は体が流れに乗る早さ */
   current: { floorShelter: 0.35, floorReach: 4, rockShelter: 0.2, rockReach: 3, weedShelter: 0.15, pondDeep: 0.25, carry: 4 },
   size: {
@@ -545,7 +543,7 @@ export const CONFIG = {
     /** 一度だけ鳴る音の、速さの揺らぎ */
     wobble: [0.92, 1.08],
     /** 水の上の音が聞こえなくなる深さ。渓流は浅いので短い */
-    reach: { pond: 14, ravine: 8, midstream: 12, downstream: 14 },
+    reach: { pond: 14, lake: 14, ravine: 8, midstream: 12, downstream: 14 },
     /** 流れの音の、シャワシャワした高い所を抑える。from（Hz）より上を、素材ごとの値（dB）だけ変える */
     soften: { from: 1800, by: { river_stream_a: -12, mountain_stream_kajika: -9, waterfall_1: -6, river_stream_c: -4 } },
     /** 川の音が、深い所でも残る割合 */

@@ -1,9 +1,9 @@
 import type { Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { areaAt } from '../world/areas';
+import { LAKE_SHORE } from '../world/lake/shape';
 import { FALLS, halfAt, LINE, pointAt, straight } from '../world/river/course';
 import { EXTENT } from '../world/river/map';
-import { oxbowDepth, oxbowSpot } from '../world/river/oxbow';
 import { floorHeight, waterAt } from '../world/terrain';
 import { DEPTH_SCALE, LAND, paint } from './chart';
 
@@ -55,7 +55,7 @@ const under = (text: string, shore: readonly (readonly [x: number, z: number])[]
 const greatest = Math.max(...FALLS.map((f) => f.drop));
 const LABELS: readonly Label[] = [
   beside('渓流', 520, 1), beside('中流', 1290, 1), beside('下流', 3420, 1), under('池', [[-CONFIG.world.width / 2, 0]]),
-  under('三日月湖', Array.from({ length: 21 }, (_, i) => oxbowSpot(i / 20, 1)), true),
+  under('湖', LAKE_SHORE),
   ...FALLS.map(({ from, drop }) => beside(drop === greatest ? '大滝' : '滝', from, -1, true)),
 ];
 /** 滝の縁の線 */
@@ -144,7 +144,7 @@ export function createAtlas(on: AtlasHooks) {
     const { x, z } = aim.landing ?? { x: -aim.down, z: aim.right };
     const deep = inExtent(x, z) ? waterAt(x, z) - floorHeight(x, z) : -1;
     if (deep <= 0) return '陸';
-    return `${oxbowDepth(x, z) > 0 ? '三日月湖' : areaAt(x, z).name}　深さ ${(deep / 10).toFixed(1)} m`;
+    return `${areaAt(x, z).name}　深さ ${(deep / 10).toFixed(1)} m`;
   }
 
   /** 見えている範囲の細かい絵を、画面が止まらないよう少しずつ用意する */

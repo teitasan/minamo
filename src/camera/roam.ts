@@ -5,7 +5,7 @@ import { createCurrent } from '../world/current';
 import { createLayout, createWorldLayout, seeded } from '../world/layout';
 import { createObstacles, type Obstacles } from '../world/obstacles';
 import { floorOf, levelAt, pointAt } from '../world/river/course';
-import { channelCenter, floorHeight, waterAt } from '../world/terrain';
+import { floorHeight, waterAt } from '../world/terrain';
 import { FollowCamera } from './followCamera';
 
 const DT = 1 / 60;
@@ -22,12 +22,12 @@ interface Place {
 const pond: Place = { name: '池', obstacles: createObstacles(createLayout(7)), close: 0.02, start: () => [0, 18, 0] };
 /** 川の線の上の、水面と水底の真ん中 */
 const midwater = (s: number): readonly [number, number, number] => [pointAt(s)[0], (levelAt(s) + floorOf(s, 0)) / 2, pointAt(s)[1]];
-/** 狭い水路と、中流の瀬、渓流の淵から始める */
+/** 池の口と、中流の瀬、渓流の淵から始める */
 export const river: Place = {
-  name: '水路と川',
+  name: '池の口と川',
   obstacles: createObstacles(createWorldLayout()),
   close: 0.04,
-  start: (run) => ([[75, 24, channelCenter(75)], midwater(1390), midwater(105), midwater(500)] as const)[run % 4]!,
+  start: (run) => ([[76, 24, 24], midwater(1390), midwater(105), midwater(500)] as const)[run % 4]!,
 };
 
 /** 無作為に見回しながら、ダッシュや急停止も混ぜて泳ぎ続ける */

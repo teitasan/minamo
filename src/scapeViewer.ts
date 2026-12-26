@@ -3,7 +3,6 @@ import { CONFIG } from './config';
 import { skyAt } from './rules/day';
 import { createWorldLayout } from './world/layout';
 import { floorOf, levelAt, pointAt } from './world/river/course';
-import { oxbowSpot } from './world/river/oxbow';
 import { createScenery } from './world/scenery';
 
 type Point = readonly [number, number, number];
@@ -12,7 +11,6 @@ const river = (s: number, n: number, deep: number): Point => {
   const [x, z] = pointAt(s, n);
   return [x, levelAt(s, n) + (floorOf(s, n) - levelAt(s, n)) * deep, z];
 };
-const lake = (p: number, q: number, y: number): Point => [oxbowSpot(p, q)[0], y, oxbowSpot(p, q)[1]];
 
 /** 景色を決まった視点から見る、開発用のページ。位置、見る先、時刻 */
 const VIEWS: Readonly<Record<string, readonly [from: readonly [number, number, number], to: readonly [number, number, number], hour?: number]>> = {
@@ -47,11 +45,15 @@ const VIEWS: Readonly<Record<string, readonly [from: readonly [number, number, n
   内側の浅瀬: [river(1010, 2, 0.35), river(1050, 26, 0.7)],
   下流: [river(3400, 0, 0.35), river(3440, 14, 0.7)],
   下流の岸: [river(3080, 24, 0.4), river(3120, 40, 0.5)],
-  三日月湖: [lake(0.5, 0.5, 18), lake(0.6, 0.4, 14)],
+  湖の口: [[330, 30, -700], [262, 28, -676]],
+  湖の沖: [[180, 16, -716], [112, 20, -676]],
+  沈んだ林: [[60, 20, -716], [6, 22, -706]],
+  湧き水: [[168, 26, -818], [196, 22, -842]],
+  湿地: [[92, 32, -582], [70, 32, -540]],
   川の上: [river(1395, -20, -4), river(1470, -10, 0)],
   淵の上: [river(1560, 0, -0.35), river(1640, 8, 0)],
   下流の上: [river(3080, 0, -0.35), river(3160, 10, 0)],
-  水路の口: [river(1640, 10, 0.3), river(1680, -40, 0.3)],
+  池の口: [river(1700, 10, 0.3), river(1690, -60, 0.2)],
 };
 
 const note = document.querySelector('pre')!;

@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
 import { CONFIG } from '../config';
 import type { Area } from '../world/areas';
+import { LAKE_LEVEL, LAKE_SHORE, lakeInshore } from '../world/lake/shape';
 import { halfAt, levelAt, pointAt, poolAround } from '../world/river/course';
 import { spotOf } from '../world/river/map';
 import { LENGTH } from '../world/river/plan';
@@ -56,5 +57,22 @@ function riverShores(x: number, z: number, between: Between): Shore[] {
   return shores;
 }
 
+/** 湖の岸。沖は広く、岸から遠い所には投げ込めない */
+function lakeShores(x: number, z: number, between: Between): Shore[] {
+  const shores: Shore[] = [];
+  for (const [sx, sz] of LAKE_SHORE) {
+    if (Math.hypot(sx - x, sz - z) > CONFIG.angling.minLine + 26 || between(0, 1) < 0.5) continue;
+    const [dx, dz] = [lakeInshore(sx + 6, sz) - lakeInshore(sx - 6, sz), lakeInshore(sx, sz + 6) - lakeInshore(sx, sz - 6)];
+    const steep = Math.hypot(dx, dz) || 1;
+    const place = (out: number) => [sx - (dx / steep) * out, sz - (dz / steep) * out] as const;
+    for (let out = -6; out < 14; out += 0.5) {
+      if (floorHeight(...place(out)) < LAKE_LEVEL + 1) continue;
+      if (floorHeight(...place(out - ROD)) < LAKE_LEVEL - 0.5) shores.push({ foot: place(out), tip: place(out - ROD) });
+      break;
+    }
+  }
+  return shores;
+}
+
 export const shoresNear = (area: Area, x: number, z: number, between: Between): Shore[] =>
-  area.id === 'pond' ? pondShores(x, z, between) : riverShores(x, z, between);
+  area.id === 'pond' ? pondShores(x, z, between) : area.id === 'lake' ? lakeShores(x, z, between) : riverShores(x, z, between);

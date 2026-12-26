@@ -47,7 +47,7 @@ export function mixOf(scene: Scene): Record<Loop, number> {
   const { zone, dashing, reeling, riffle, fall, depth } = scene;
   const out = depth < 0;
   const near = nearness(scene);
-  const ravine = zone === 'ravine', pond = zone === 'pond', mid = zone === 'midstream', low = zone === 'downstream';
+  const ravine = zone === 'ravine', pond = zone === 'pond' || zone === 'lake', mid = zone === 'midstream', low = zone === 'downstream';
   const hours = hoursOf(scene.light);
   const land = low ? 0 : near;
   // 川の音は、深く潜っても少し残る

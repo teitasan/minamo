@@ -8,7 +8,7 @@ import { hash, noise } from '../noise';
 import type { Obstacles } from '../obstacles';
 import type { Ground } from '../pond/ground';
 import { halfAt, pointAt } from '../river/course';
-import { oxbowDepth, oxbowSpot } from '../river/oxbow';
+import { LAKE_BOX, lakeInshore } from '../lake/shape';
 import { LENGTH } from '../river/plan';
 import { floorHeight, nearPond, waterAt } from '../terrain';
 import { groundAt } from './floor';
@@ -17,6 +17,7 @@ import { borrow, giveReach, REACH_HEAD, thinning, type Bed, type Eye, type Reach
 
 /** 池に置く数に対する、川に置く数 */
 const RIVER_SHARE = 14;
+const LAKE_SHARE = 3.6;
 /** 落ちた物が留まれる、一番急な傾き */
 const STEEPEST = 1.3;
 const { reach } = CONFIG.view;
@@ -167,9 +168,11 @@ export function createDebris({ eye, ...light }: Glow & { readonly eye: Eye }, ob
       const s = 4 + random() * (LENGTH - 24);
       return pointAt(s, (random() * 2 - 1) * halfAt(s));
     });
-    drop(count * 0.12, () => {
-      const [x, z] = oxbowSpot(random(), random());
-      return oxbowDepth(x, z) > 0.5 ? [x, z] : [0, 1e4];
+    // 湖では、目の届く浅い所に多く、沖の深みにはまばらに置く
+    drop(count * LAKE_SHARE, () => {
+      const [x, z] = [LAKE_BOX.minX + random() * (LAKE_BOX.maxX - LAKE_BOX.minX), LAKE_BOX.minZ + random() * (LAKE_BOX.maxZ - LAKE_BOX.minZ)];
+      const d = lakeInshore(x, z);
+      return d > 0 && random() < Math.max(0.35, 1 - d / 60) ? [x, z] : [0, 1e4];
     });
     return bits;
   };

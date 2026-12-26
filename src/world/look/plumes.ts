@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../config';
 import { num } from '../../creatures/fish/glsl';
+import { INFLOWS, LAKE_LEVEL, LAKE_SPRINGS } from '../lake/shape';
 import { INLET, SPRINGS } from '../pond/shape';
 import { floorHeight } from '../terrain';
 import { seeded } from '../layout';
@@ -29,8 +30,8 @@ const SIGHT = 48;
 export function createPlumes(time: { value: number }, glow: { value: number }): Bed {
   const random = seeded(91);
   const material = createGrains(time, glow);
-  const [from, seed, way]: [number[], number[], number[]] = [[], [], []];
-  for (const [x, z, r] of SPRINGS) {
+  let [from, seed, way]: [number[], number[], number[]] = [[], [], []];
+  const boil = ([x, z, r]: readonly [number, number, number]) => {
     for (let i = 0; i < GRAINS * (r / 3); i++) {
       const angle = random() * Math.PI * 2;
       const out = Math.sqrt(random()) * r * 0.55;
@@ -40,15 +41,28 @@ export function createPlumes(time: { value: number }, glow: { value: number }): 
       seed.push(random(), random(), angle, (1 - out / (r * 0.6)) * r);
       way.push(0, 0, 0);
     }
-  }
-  for (let i = 0; i < BUBBLES; i++) {
-    const across = (random() - 0.5) * 4.4;
-    const along = 1 + random() * 3.5;
-    from.push(INLET.x + INLET.dx * along - INLET.dz * across, waterLevel - 0.1, INLET.z + INLET.dz * along + INLET.dx * across, 1);
-    seed.push(random(), random(), random() * Math.PI * 2, random());
-    way.push(INLET.dx, INLET.dz, 4.2);
-  }
+  };
+  /** 沢の水が、口で巻き込む泡 */
+  const pour = ({ x, z, dx, dz }: typeof INLET | (typeof INFLOWS)[number], level: number, count: number, pull: number) => {
+    for (let i = 0; i < count; i++) {
+      const across = (random() - 0.5) * 4.4;
+      const along = 1 + random() * 3.5;
+      from.push(x + dx * along - dz * across, level - 0.1, z + dz * along + dx * across, 1);
+      seed.push(random(), random(), random() * Math.PI * 2, random());
+      way.push(dx, dz, pull);
+    }
+  };
+  SPRINGS.forEach(boil);
+  pour(INLET, waterLevel, BUBBLES, 4.2);
   const clouds = [grains(from, seed, way, material)];
+  [from, seed, way] = [[], [], []];
+  LAKE_SPRINGS.forEach(boil);
+  clouds.push(grains(from, seed, way, material));
+  for (const inflow of INFLOWS) {
+    [from, seed, way] = [[], [], []];
+    pour(inflow, LAKE_LEVEL, BUBBLES / 3, 1.6);
+    clouds.push(grains(from, seed, way, material));
+  }
 
   // 滝は、落ち口の幅いっぱいに、高いほど深くまで泡を引き込む
   const white = (line: number, drop: number, density: number, long: number, mist: number) => {

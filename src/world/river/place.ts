@@ -1,8 +1,8 @@
 import type { Limb, Rock, WeedKind, WeedPatch } from '../layout';
 import { bow } from '../limb';
+import { LAKE_SPAN } from '../lake/shape';
 import { bendAt, floorOf, halfAt, levelAt, pointAt, poolAround, shareAt } from './course';
-import { oxbowDepth, oxbowSpot } from './oxbow';
-import { BOULDERS, LOGS, MID_END, RAVINE_END, STEPS, TURNS } from './plan';
+import { BOULDERS, LOGS, MOUTH_SPAN, MID_END, RAVINE_END, STEPS, TURNS } from './plan';
 
 type Between = (min: number, max: number) => number;
 type Point = readonly [x: number, y: number, z: number];
@@ -11,6 +11,8 @@ const at = (s: number, n: number, up = 0): Point => {
   const [x, z] = pointAt(s, n);
   return [x, floorOf(s, n) + up, z];
 };
+/** 池や湖の口の前。右の岸がない */
+const opens = (s: number) => [MOUTH_SPAN, LAKE_SPAN].some(([from, to]) => s > from && s < to);
 /** 上流から下流へ、間を少しずつ変えながら進む */
 function* along(from: number, to: number, stride: number, between: Between): Generator<number> {
   for (let s = from + stride * between(0.2, 0.8); s < to; s += stride * between(0.6, 1.4)) yield s;
@@ -72,7 +74,7 @@ export function riverRocks(between: Between): Rock[] {
   // 中流と下流の、ところどころの石。えぐれる側の岸の足元には、大きな石が残る
   for (const s of along(RAVINE_END[1], MID_END[0], 34, between)) put(s, between(-0.7, 0.7) * halfAt(s), between(0.9, 3.2), { sunk: 0.4 });
   for (const s of along(RAVINE_END[1] + 40, 4500, 58, between)) {
-    if (Math.abs(bendAt(s)) < 0.4 || Math.abs(s - 1672) < 30) continue;
+    if (Math.abs(bendAt(s)) < 0.4 || opens(s)) continue;
     put(s, Math.sign(bendAt(s)) * halfAt(s) * between(0.62, 0.86), between(1.8, 4.8), { sunk: 0.38 });
   }
   for (const s of along(MID_END[0], 4540, 95, between)) put(s, between(-0.6, 0.6) * halfAt(s), between(1, 3), { sunk: 0.5 });
@@ -146,8 +148,7 @@ export function riverWeeds(between: Between): WeedPatch[] {
     const n = seek(s, side, want);
     if (n === null) return;
     const [x, z] = pointAt(s, n);
-    // 池の水路の口は空けておく
-    if (Math.abs(s - 1672) < 26 && n < 0) return;
+    if (n < 0 && opens(s)) return;
     weeds.push({ x, z, radius, kind });
   };
   for (const s of along(RAVINE_END[1] + 40, 4540, 21, between)) {
@@ -166,13 +167,6 @@ export function riverWeeds(between: Between): WeedPatch[] {
     else if (pick < 0.75) grow(s, side, between(6, 12), between(3.4, 5), 'pondweed');
     else if (low > 0.5) grow(s, side, between(5, 9), between(3.2, 4.4), 'hornwort');
     if (between(0, 1) < mid * 0.22 + low * 0.55) grow(s + between(-6, 6), side, between(0.6, 2.4), between(3.4, 5.4), 'reed');
-  }
-  // 三日月湖は、水草とヨシに囲まれた静かな水
-  for (let i = 0; i < 15; i++) {
-    const p = (i + between(0.15, 0.85)) / 15;
-    const kind = (['reed', 'hornwort', 'pondweed'] as const)[i % 3]!;
-    const [x, z] = oxbowSpot(p, kind === 'reed' ? (i % 2 ? 1.12 : -0.12) : between(0.2, 0.8));
-    if (oxbowDepth(x, z) > (kind === 'reed' ? 0.4 : 4)) weeds.push({ x, z, radius: between(3.6, 5.4), kind });
   }
   return weeds;
 }

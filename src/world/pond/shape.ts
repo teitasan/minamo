@@ -2,7 +2,7 @@ import { CONFIG } from '../../config';
 import { alongPath, clamp01, fbm, mix, noise, smooth, smoothMax } from '../noise';
 
 /**
- * 池の地形。山ぎわの湧き水と小川がたまり、東の川へ流れ出す、小さな谷あいの池。
+ * 池の地形。山ぎわの湧き水と小川がたまり、東で川へ開いたワンド。口の形は mouth.ts。
  * 実物の池を形づくる要素（岸の棚、かけ上がり、流れ込みの三角州、昔の流路、岩壁、岬と沈み島、入り江、湧き水）を重ねて作る。
  * 角度は東（+X）が 0、南（+Z）が 90 度。
  */
@@ -21,7 +21,7 @@ type Sector = readonly [
   drop: number,
 ];
 const SECTORS: readonly Sector[] = [
-  // 東：川への出口。浅い敷居になっている
+  // 東：川へ開いた口。浅い敷居になっている
   [53, 12, 7, 5, 13], [55, 10, 6, 5, 13], [59, 7, 7, 6, 12], [63, 6, 11, 7, 13],
   // 南東：岬の付け根
   [57, 6, 7, 5, 12], [50, 5, 4, 3, 10],
@@ -178,15 +178,15 @@ export function pondFloor(x: number, z: number): number {
 }
 
 /**
- * 小川の水が、池を横切って出口へ抜ける筋。x, z, 筋の半分の幅, 毎秒の速さ。
+ * 小川の水が、池を横切り、口の砂州の脇を通って川へ抜ける筋。x, z, 筋の半分の幅, 毎秒の速さ。
  * 子が泳ぎ始める池の真ん中（0, 0）は外し、じっとしていても親のそばから運ばれないようにする
  */
-const STREAM = [[-60, -30, 2.4, 4.5], [-50, -24.8, 2.6, 4], [-37, -17, 6, 1.7], [-18, -13, 9, 0.75], [2, -15, 11, 0.6], [22, -9, 10, 0.65], [42, -1, 10, 1], [62, 0, 10, 1.4]] as const;
+const STREAM = [[-60, -30, 2.4, 4.5], [-50, -24.8, 2.6, 4], [-37, -17, 6, 1.7], [-18, -13, 9, 0.75], [2, -15, 11, 0.6], [22, -9, 10, 0.65], [38, -1, 10, 0.9], [52, 5, 11, 1], [68, 17, 12, 1.1], [84, 31, 12, 1.2], [99, 41, 12, 1.2], [116, 51, 11, 0.6]] as const;
 const COURSE = STREAM.map(([x, z]) => [x, z] as const);
 
 /** 池の水面近くの流れ。筋から外れた深みや入り江では、よどんで動かない */
 export function pondFlow(x: number, z: number): readonly [x: number, z: number] {
-  if (z < -46 || z > 16) return STILL;
+  if (z < -46 || z > 66) return STILL;
   const { t, gap } = alongPath(COURSE, x, z);
   const at = Math.min(STREAM.length - 1.001, t * (STREAM.length - 1));
   const i = Math.floor(at);

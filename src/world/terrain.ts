@@ -1,9 +1,10 @@
 import { CONFIG } from '../config';
+import { smoothMin } from './noise';
+import { MOUTH_BOX, mouthFloor } from './pond/mouth';
 import { pondFloor } from './pond/shape';
 import { sample, tileAt } from './river/map';
 
 const { width, depth, waterLevel, landHeight } = CONFIG.world;
-const C = CONFIG.channel;
 
 /** 池と、その周りの陸。川は、ここには入ってこない */
 export const nearPond = (x: number, z: number): boolean => x < 84 && Math.abs(z) < 100;
@@ -15,58 +16,56 @@ export function confine(position: { x: number; z: number }): void {
   position.z = Math.min(depth / 2 - 1.5, Math.max(1.5 - depth / 2, position.z));
 }
 
-/** 縁で height に達する斜面。q は斜面の始まりが 0、縁が 1。縁の外は同じ傾きで登り続け、跳び越えられない */
-function slope(q: number, height: number): number {
-  if (q <= 0) return 0;
-  return q < 1 ? height * q * q : height * (2 * q - 1);
-}
-
 // ---- 池 ----
 
 /** 池の地形を始めに計算しておく網目。描く網目と同じ間隔なので、見た目と当たり判定がずれない */
 export const POND_CELL = 0.625;
 const HALF = 62.5;
-const SIDE = Math.round((HALF * 2) / POND_CELL) + 1;
 
 /** 網目に置いた高さ。間はなめらかにつなぐ。外側は縁の高さのまま */
 class Relief {
-  readonly heights = new Float32Array(SIDE * SIDE);
+  readonly heights: Float32Array;
+  readonly columns: number;
+  private readonly rows: number;
 
-  constructor(height: (x: number, z: number, i: number, j: number) => number) {
-    for (let j = 0; j < SIDE; j++) {
-      for (let i = 0; i < SIDE; i++) this.heights[j * SIDE + i] = height(i * POND_CELL - HALF, j * POND_CELL - HALF, i, j);
+  constructor(private readonly minX: number, private readonly minZ: number, width: number, depth: number, height: (x: number, z: number) => number) {
+    this.columns = Math.round(width / POND_CELL) + 1;
+    this.rows = Math.round(depth / POND_CELL) + 1;
+    this.heights = new Float32Array(this.columns * this.rows);
+    for (let j = 0; j < this.rows; j++) {
+      for (let i = 0; i < this.columns; i++) this.heights[j * this.columns + i] = height(minX + i * POND_CELL, minZ + j * POND_CELL);
     }
   }
 
   at(x: number, z: number): number {
-    const u = Math.min(SIDE - 1.001, Math.max(0, (x + HALF) / POND_CELL));
-    const v = Math.min(SIDE - 1.001, Math.max(0, (z + HALF) / POND_CELL));
+    const { heights: h, columns, rows } = this;
+    const u = Math.min(columns - 1.001, Math.max(0, (x - this.minX) / POND_CELL));
+    const v = Math.min(rows - 1.001, Math.max(0, (z - this.minZ) / POND_CELL));
     const [i, j] = [Math.floor(u), Math.floor(v)];
     const [fu, fv] = [u - i, v - j];
-    const h = this.heights;
-    const at = j * SIDE + i;
+    const at = j * columns + i;
     const near = h[at]! + (h[at + 1]! - h[at]!) * fu;
-    return near + (h[at + SIDE]! + (h[at + SIDE + 1]! - h[at + SIDE]!) * fu - near) * fv;
+    return near + (h[at + columns]! + (h[at + columns + 1]! - h[at + columns]!) * fu - near) * fv;
   }
 }
 
 /** これより急な所は、崩れ落ちたことにして均す。当たり判定は、これより急な斜面がないものとして速く済ませている */
 const STEEPEST = 2.9;
 
-const pond = new Relief((x, z) => Math.min(landHeight, pondFloor(x, z)));
-settle(pond.heights);
+const pond = new Relief(-HALF, -HALF, HALF * 2, HALF * 2, (x, z) => Math.min(landHeight, pondFloor(x, z)));
+settle(pond.heights, pond.columns);
 
 /** 急すぎる所を、低い方に合わせて削る */
-function settle(h: Float32Array): void {
+function settle(h: Float32Array, columns: number): void {
   const [side, corner] = [STEEPEST * POND_CELL, STEEPEST * POND_CELL * Math.SQRT2];
   for (let pass = 0; pass < 2; pass++) {
     for (const way of [1, -1]) {
       for (let n = 0; n < h.length; n++) {
         const at = way > 0 ? n : h.length - 1 - n;
-        const i = at % SIDE;
-        const [back, line] = [i > 0 && i < SIDE - 1, at - way * SIDE];
+        const i = at % columns;
+        const [back, line] = [i > 0 && i < columns - 1, at - way * columns];
         let top = h[at]!;
-        if (i - way >= 0 && i - way < SIDE) top = Math.min(top, h[at - way]! + side);
+        if (i - way >= 0 && i - way < columns) top = Math.min(top, h[at - way]! + side);
         if (line >= 0 && line < h.length) {
           top = Math.min(top, h[line]! + side);
           if (back) top = Math.min(top, h[line - 1]! + corner, h[line + 1]! + corner);
@@ -77,15 +76,11 @@ function settle(h: Float32Array): void {
   }
 }
 
-// ---- 池と川をつなぐ水路 ----
+// ---- 池が川へ開く口 ----
 
-export const channelCenter = (x: number): number => C.z + C.bend * Math.sin((x - C.from) * 0.08);
-
-/** 水路の真ん中から縁までのどこにいるか。0 が真ん中、1 が縁 */
-export const channelEdge = (x: number, z: number): number => Math.abs(z - channelCenter(x)) / C.half;
-
-const channelBed = (x: number, z: number) => C.floor + Math.sin(x * 0.4 + z * 0.3) * 0.4;
-const channelBank = (x: number, z: number) => slope((channelEdge(x, z) - 0.3) / 0.7, 15);
+const mouth = new Relief(MOUTH_BOX.minX, MOUTH_BOX.minZ, MOUTH_BOX.maxX - MOUTH_BOX.minX, MOUTH_BOX.maxZ - MOUTH_BOX.minZ, mouthFloor);
+/** 池や川の岸との、つなぎ目を丸める幅 */
+const BLEND = 2.2;
 
 // ---- 合わせた地形 ----
 
@@ -100,10 +95,10 @@ function riverFloor(x: number, z: number): number {
 /** 水底の高さ。いくつかの水域が重なる所では、一番深い水域の形になる */
 export function floorHeight(x: number, z: number): number {
   const pondSide = nearPond(x, z);
-  if (pondSide && x < C.from) return pond.at(x, z);
+  if (pondSide && x < MOUTH_BOX.minX) return pond.at(x, z);
   let floor: number = pondSide && x < 70 ? landHeight : riverFloor(x, z);
   if (pondSide && x < 74) floor = Math.min(floor, pond.at(x, z));
-  if (x > C.from && x < C.to && Math.abs(z - C.z) < C.half * 4) floor = Math.min(floor, channelBed(x, z) + channelBank(x, z));
+  if (x < MOUTH_BOX.maxX && x >= MOUTH_BOX.minX && z > MOUTH_BOX.minZ && z < MOUTH_BOX.maxZ) floor = smoothMin(floor, mouth.at(x, z), BLEND);
   return floor;
 }
 

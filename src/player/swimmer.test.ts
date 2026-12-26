@@ -217,7 +217,7 @@ test('大きな魚の鼻先が池の岸の小さな平場に掛かっても、�
   expect(s.depth).toBeGreaterThan(0);
 });
 
-test('水路の上に跳び出しても、着水すれば泳ぎに戻る', () => {
+test('池の口で跳び出しても、着水すれば泳ぎに戻る', () => {
   const s = swimmer();
   s.place(55, 29, 0, Math.PI / 2);
   s.airborne = true;
