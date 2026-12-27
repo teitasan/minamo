@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { checkInstances } from './culling';
+import { cullDebris } from './debrisBatch';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../../config';
 import { patch } from '../../creatures/fish/light';
@@ -216,7 +216,7 @@ export function createDebris({ eye, ...light }: Glow & { readonly eye: Eye }, ob
       });
       mesh.computeBoundingSphere();
       giveReach(mesh, reach);
-      checkInstances(mesh, eye.value);
+      cullDebris(mesh, eye.value);
       mesh.receiveShadow = true;
       return mesh;
     });
