@@ -1,10 +1,10 @@
 import { CONFIG } from '../../config';
 import { clamp01, fbm, mix, noise, smooth, smoothMin } from '../noise';
-import { RIVER, type Plan } from './plan';
+import { RIVER, type Plan, type Turn } from './plan';
 
 /**
  * 設計図（plan.ts）から、川の形を導く。
- * 線を引く → 段と瀬で水面を下げる → 渓流は落ち込みが、中流から下は曲がりが底を掘る → 流れる水の量は同じなので、浅い所ほど速い
+ * 線を引く → 段と瀬で水面を下げる → 渓流は落ち込みが、中流から下は曲がりが底を掘り、次の瀬へ積む → 流れる水の量は同じなので、浅い所ほど速い
  */
 
 const { waterLevel } = CONFIG.world;
@@ -14,6 +14,15 @@ const DS = 0.5;
 type Table = Float32Array;
 /** 水の中の、岸の一番急な傾き */
 const STEEPEST = 2.4;
+
+/** 瀬から次の瀬までのうち、淵が一番深くなる所 */
+const PEAK = 0.42;
+const HEAD = 1.3;
+/**
+ * 瀬から次の瀬まで（t は 0〜1）の、淵の掘れ方（0〜1）。平らな底も、せり上がる土手も作らない。
+ * 瀬を下った流れが頭を急に掘り、一番深い所を過ぎると力が抜けて、運んだ砂れきを次の瀬の頂まで長くゆるく積む
+ */
+const scour = (t: number): number => (t / PEAK) ** HEAD * ((1 - t) / (1 - PEAK)) ** ((HEAD * (1 - PEAK)) / PEAK);
 
 /** 設計図から、一本の川を作る。道のり s は、その川の線に沿って上流から測る */
 export function createCourse(plan: Plan) {
@@ -85,12 +94,17 @@ export function createCourse(plan: Plan) {
 
   // ---- 曲がりと幅 ----
 
-  /** 曲がりの強さ（-1〜1）。符号は、えぐれる側（左が正）。一番深い所は、曲がりの頂点より少し下流になる */
-  function bendAt(s: number): number {
+  /** 前の瀬から次の瀬までの、どこにいるか（0〜1）。瀬の頂は、曲がりの切り替わりより少し下流になる */
+  function between(s: number): readonly [from: Turn, to: Turn, t: number] {
     const at = Math.max(TURNS[0]!.at, s - plan.lag);
     const i = turnBefore(at);
     const [a, b] = [TURNS[i]!, TURNS[i + 1]!];
-    return Math.sin(Math.PI * clamp01((at - a.at) / (b.at - a.at))) * (b.heading > a.heading ? -1 : 1);
+    return [a, b, clamp01((at - a.at) / (b.at - a.at))];
+  }
+  /** 曲がりの強さ（-1〜1）。符号は、えぐれる側（左が正） */
+  function bendAt(s: number): number {
+    const [a, b, t] = between(s);
+    return Math.sin(Math.PI * t) * (b.heading > a.heading ? -1 : 1);
   }
 
   /** 渓流の段が、川を横切る傾き。段と段の間は、なめらかに移る */
@@ -125,7 +139,8 @@ export function createCourse(plan: Plan) {
   const levels = table((s) => {
     let level = waterLevel + total;
     for (const { at, drop, run } of STEPS) level -= drop * (run ? smooth(0, 1, (s - at) / run) : fallen((s - at) / lengthOf(drop, run)));
-    for (const { at, drop } of TURNS) level -= drop * smooth(at - 25, at + 60, s);
+    // 瀬の頂までは淵の水が平らに溜まり、頂を越えてから、底と一緒に下る
+    for (const { at, drop } of TURNS) level -= drop * smooth(-0.12, 0.85, (s - at - plan.lag) / MID.width);
     return level;
   });
   const levelAt = (s: number, n = 0): number => read(levels, slanted(s, n));
@@ -206,22 +221,11 @@ export function createCourse(plan: Plan) {
   /** 岩壁に挟まれた廊下などの、とくに深い所 */
   const deeper = table((s) => BULGES.reduce((d, [at, reach, , more]) => d + more * Math.exp(-(((s - at) / reach) ** 4)), 0));
 
-  /** 曲がりの頂点ごとの、淵の深さ */
-  const poolDepth = table((s) => {
-    let depth = 0;
-    for (let i = 0; i < TURNS.length - 1; i++) {
-      const [a, b] = [TURNS[i]!, TURNS[i + 1]!];
-      const half = (b.at - a.at) / 2;
-      depth += b.pool * smooth(half * 1.12, half * 0.88, Math.abs(s - a.at - half));
-    }
-    return depth;
-  });
-
   /** 一番深い筋の深さ */
-  function deepest(s: number, bend: number): number {
+  function deepest(s: number): number {
     const [r, m, l] = shareAt(s);
-    const pool = read(poolDepth, s);
-    const dug = smooth(0.1, 0.92, Math.abs(bend));
+    const [, { pool }, t] = between(s);
+    const dug = scour(t);
     return r * (read(ravineDepth, s) + read(deeper, s)) + m * mix(MID.riffle, pool, dug) + l * mix(LOW.riffle, pool, dug);
   }
 
@@ -235,7 +239,7 @@ export function createCourse(plan: Plan) {
     /** 岸から岸まで -1〜1。正が、えぐれる側 */
     const m = (n * (bend >= 0 ? 1 : -1)) / half;
     const deep = 0.6 * lopsided;
-    const lowest = deepest(s, bend);
+    const lowest = deepest(s);
     let shape: number;
     // えぐれる側は切り立つ。ただし、崩れずに立っていられる傾きまで
     if (m > deep) shape = 1 - ((m - deep) / (1 - deep)) ** Math.max(1.3, Math.min(mix(mix(2.4, 3.4, r), 4, lopsided), (STEEPEST * half * (1 - deep)) / lowest));
@@ -252,11 +256,13 @@ export function createCourse(plan: Plan) {
       depth += R * 0.42 * Math.exp(-(((gap - 1.15) / 0.55) ** 2)) * (ds > 0 ? 0.7 : 1);
       if (ds > 0) depth -= R * 0.3 * Math.exp(-((dn / (R * 0.8)) ** 2) - ((ds - R * 2.6) / (R * 1.3)) ** 2);
     }
+    // 倒木の下を掘る深さは、川の大きさに見合う
+    const under = 4 * Math.min(1, half / 45);
     for (const [at, side, long, way] of LOGS) {
       if (Math.abs(s0 - at) > 80) continue;
       const [es, en] = [Math.cos(way), Math.sin(way)];
       const u = Math.min(long, Math.max(long * 0.25, (s0 - at) * es + (n - side) * en));
-      depth += 4 * Math.exp(-((Math.hypot(s0 - at - es * u, n - side - en * u) / 6) ** 2));
+      depth += under * Math.exp(-((Math.hypot(s0 - at - es * u, n - side - en * u) / 6) ** 2));
     }
     // 川の両端では、底が上がって行き止まりになる
     depth = Math.max(0.15, plan.through ? depth : depth * smooth(0, 16, s0) * smooth(LENGTH, LENGTH - 40, s0));

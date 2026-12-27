@@ -112,7 +112,9 @@ function bake(tx: number, tz: number): Tile | null {
         const out = past > 0 ? Math.hypot(Math.max(0, beside), past) : beside;
         // 遠くまで及ぶと、隣の区画との境に段ができる
         floor = smoothMin(floor, OUTLET.floorOf(os, on, past) + 1.2 * Math.max(0, out - 60), 2.2);
+        // 合流する所では、低い方の水面に合わせる
         if (out < away) level = OUTLET.levelAt(os, on);
+        else if (out < 0) level = Math.min(level, OUTLET.levelAt(os, on));
         tile.outlet.s[k] = os;
         tile.outlet.n[k] = on;
         tile.outlet.speed[k] = out < 0 && !inside ? OUTLET.speedAt(os, on, level - floor) : 0;
@@ -149,7 +151,7 @@ export function sample({ x: x0, z: z0 }: Tile, values: Float32Array, x: number, 
 /** 描く所か。岸から離れすぎた陸と、川の端より先は描かない */
 export const shown = ({ s, n, x, z, outlet }: Tile, k: number): boolean =>
   Math.abs(n[k]!) < halfAt(s[k]!) + (s[k]! < RAVINE_END[0] ? LAND_RAVINE : LAND) || lakeInshore(x + (k % SIDE) * CELL, z + Math.floor(k / SIDE) * CELL) > -SHORE
-  || (outlet !== null && Math.abs(outlet.n[k]!) < OUTLET.halfAt(outlet.s[k]!) + LAND_OUTLET);
+  || (outlet !== null && outlet.s[k]! < OUTLET.plan.length && Math.abs(outlet.n[k]!) < OUTLET.halfAt(outlet.s[k]!) + LAND_OUTLET);
 
 /** 川に沿って並ぶ、描く所のある区画 */
 export function riverTiles(): Tile[] {
@@ -184,7 +186,8 @@ export function riverAt(x: number, z: number): { readonly course: Course; readon
   if (tile.outlet) {
     const [os, on] = [sample(tile, tile.outlet.s, x, z), sample(tile, tile.outlet.n, x, z)];
     const away = Math.abs(n) - halfAt(s);
-    if (away > 0 && Math.abs(on) - OUTLET.halfAt(os) < away) return { course: OUTLET, s: os, n: on, speed: sample(tile, tile.outlet.speed, x, z) };
+    // 線は本流の中で終わる。その先は、もう本流だけになる
+    if (away > 0 && os < OUTLET.plan.length - 1 && Math.abs(on) - OUTLET.halfAt(os) < away) return { course: OUTLET, s: os, n: on, speed: sample(tile, tile.outlet.speed, x, z) };
   }
   return { course: MAIN, s, n, speed: sample(tile, tile.speed, x, z) };
 }

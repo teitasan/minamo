@@ -1,4 +1,4 @@
-import { alongPath, clamp01, fbm, mix, noise, smooth, smoothMax } from '../noise';
+import { alongPath, clamp01, fbm, mix, noise, smooth, smoothMax, smoothMin } from '../noise';
 import { DOOR, nearOutlet, OUTLET } from '../river/outlet';
 
 /**
@@ -36,6 +36,8 @@ export const INFLOWS = ([[-24, -910], [-139, -738], [-8, -524]] as const).map(([
 export const LAKE_SPRINGS = [[114, -842, 4.2], [126, -829, 3.2], [101, -850, 2.8], [108, -826, 2.2]] as const;
 /** 流れ出しの口から一番の深みへ続く、水底の谷。たどれば沖へ出られる */
 export const VALLEY: readonly Point[] = [[161, -568], [147, -604], [124, -650], [94, -704], [42, -756], [-12, -792]];
+/** 流れ出しの口の敷居。一番浅い所 */
+const SILL = [165, -558] as const;
 /** 南の岬から沖の浅根へ続く、岩の尾根 */
 export const REEF: readonly Point[] = [[94, -578], [82, -612], [60, -642], [32, -668]];
 /** 沖の浅根。水面の近くまで盛り上がる */
@@ -124,7 +126,7 @@ const crag = (x: number, z: number) => {
 export function lakeFloor(x: number, z: number): number {
   const d = lakeInshore(x, z);
   if (d <= 0) return LAKE_LEVEL + landAt(-d, x, z);
-  const [marsh, cliff, cove, drowned, mouth] = [marshAt(x, z), cliffAt(x, z), coveAt(x, z), drownedAt(x, z), mouthAt(x, z)];
+  const [marsh, cliff, cove, drowned] = [marshAt(x, z), cliffAt(x, z), coveAt(x, z), drownedAt(x, z)];
 
   // 岸の棚と、深みへのかけ上がり
   const shelf = mix(7 + 7 * cove + 6 * drowned, 4.5, marsh) - 2 * cliff;
@@ -135,9 +137,10 @@ export function lakeFloor(x: number, z: number): number {
   const basin = 42 + 18 * around(x, z, -8, -790, 78) + 5 * smooth(24, 5, valley.gap) + fbm(x * 0.03, z * 0.03, 3, 114) * 4;
   let depth = mix(shelf * clamp01(d / 9) ** 0.8, basin, smooth(width, width + drop, edge));
 
-  // 流れ出しの口は、浅い敷居になって水をせき止める。沖へ向かって、谷が一本だけ深い
-  const sill = 7 * smooth(0, 17, d) + 0.16 * d + 4 * Math.exp(-((valley.gap / 11) ** 2)) * smooth(4, 26, d);
-  depth = mix(depth, Math.min(depth, sill), smooth(0.05, 0.6, mouth));
+  // 流れ出しの口は、浅い敷居になって水をせき止める。沖からは、じょうごのように少しずつ浅くなって集まる
+  const off = Math.hypot(x - SILL[0], z - SILL[1]);
+  const funnel = 4.4 + 0.15 * off + 0.0009 * off * off + 3 * Math.exp(-((valley.gap / 11) ** 2)) * smooth(6, 40, off);
+  depth = smoothMin(depth, funnel, 3);
   let floor = LAKE_LEVEL - depth + fbm(x * 0.13, z * 0.13, 3, 116) * 0.9 * clamp01(d / 6);
 
   // 北の山ぎわは、岩の棚と割れ目が沖まで続く
