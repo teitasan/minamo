@@ -98,12 +98,12 @@ export class Shoal {
       const mesh = new THREE.InstancedMesh(geometry(level).setAttribute('aMove', move).setAttribute('aLook', look).setAttribute('aGape', gape), material, this.capacity);
       if (arch) mesh.geometry.setAttribute('aArch', arch);
       mesh.instanceMatrix = matrix;
-      cullSchool(mesh);
       // 遠くの小さな影は見えないので、描かない
       if (level !== 'far') castShade(mesh, material);
       this.group.add(mesh);
       return mesh;
     });
+    cullSchool(meshes);
     return { meshes, matrix, move, look, gape, arch, used: 0 };
   }
 
@@ -134,13 +134,11 @@ export class Shoal {
 
   end(): void {
     for (const level of LEVELS) {
-      const { meshes, matrix, move, look, gape, arch, used } = this.tiers[level];
+      const { meshes, used } = this.tiers[level];
       for (const mesh of meshes) {
         mesh.count = used;
         mesh.visible = used > 0;
       }
-      if (used > 0) matrix.needsUpdate = move.needsUpdate = look.needsUpdate = gape.needsUpdate = true;
-      if (used > 0 && arch) arch.needsUpdate = true;
     }
     for (const { material } of this.parts) material.envMapIntensity = reflectionAt(this.light);
   }

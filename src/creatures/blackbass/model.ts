@@ -51,11 +51,11 @@ export class BlackBass {
     const { skin, surroundings } = parts;
     this.body = new THREE.InstancedMesh(own(parts.body), createBodyMaterial(skin, surroundings, light), capacity);
     this.fins = new THREE.InstancedMesh(own(parts.fins), createFinMaterial(surroundings, light), capacity);
-    this.fins.instanceMatrix = this.body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.fins.instanceMatrix = this.body.instanceMatrix;
     for (const mesh of [this.body, this.fins]) {
-      cullSchool(mesh);
       castShade(mesh, mesh.material);
     }
+    cullSchool([this.body, this.fins]);
     this.group.add(this.body, this.fins);
     this.dummy.rotation.order = 'YXZ';
     this.setVisibility(1, false);
@@ -85,7 +85,6 @@ export class BlackBass {
 
   end(): void {
     this.body.count = this.fins.count = this.used;
-    this.body.instanceMatrix.needsUpdate = this.move.needsUpdate = this.gear.needsUpdate = this.curl.needsUpdate = this.arch.needsUpdate = true;
     this.body.material.envMapIntensity = this.fins.material.envMapIntensity = reflectionAt(this.light);
   }
 
