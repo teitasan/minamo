@@ -1,6 +1,6 @@
 import { lakeLimbs, lakeRocks, lakeWeeds } from './lake/place';
 import { pondLimbs, pondRocks, pondWeeds } from './pond/place';
-import { riverLimbs, riverRocks, riverWeeds } from './river/place';
+import { outletLimbs, outletRocks, outletWeeds, riverLimbs, riverRocks, riverWeeds } from './river/place';
 import { floorHeight } from './terrain';
 
 export interface Rock {
@@ -85,15 +85,24 @@ export function createLake(seed: number): Layout {
   return { rocks: lakeRocks(between), limbs, logs: solidParts(limbs), weeds: lakeWeeds(between) };
 }
 
+/** 湖から流れ出る川の置き場所 */
+export function createOutlet(seed: number): Layout {
+  const random = seeded(seed);
+  const between = (min: number, max: number) => min + (max - min) * random();
+  const limbs = outletLimbs(between);
+  return { rocks: outletRocks(between), limbs, logs: solidParts(limbs), weeds: outletWeeds(between) };
+}
+
 /** 池と川と湖を合わせた、すべての置き場所 */
 export function createWorldLayout(): Layout {
   const pond = createLayout(7);
   const river = createRiver(21);
   const lake = createLake(33);
+  const outlet = createOutlet(34);
   return {
-    rocks: [...pond.rocks, ...river.rocks, ...lake.rocks],
-    limbs: [...pond.limbs, ...river.limbs, ...lake.limbs],
-    logs: [...pond.logs, ...river.logs, ...lake.logs],
-    weeds: [...pond.weeds, ...river.weeds, ...lake.weeds],
+    rocks: [...pond.rocks, ...river.rocks, ...lake.rocks, ...outlet.rocks],
+    limbs: [...pond.limbs, ...river.limbs, ...lake.limbs, ...outlet.limbs],
+    logs: [...pond.logs, ...river.logs, ...lake.logs, ...outlet.logs],
+    weeds: [...pond.weeds, ...river.weeds, ...lake.weeds, ...outlet.weeds],
   };
 }

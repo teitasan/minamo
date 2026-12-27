@@ -5,8 +5,7 @@ import { pondGround, type Ground } from '../pond/ground';
 import { lakeGround } from '../lake/ground';
 import { lakeInshore, lakeShare } from '../lake/shape';
 import { mouthBare, mouthGround, mouthShare } from '../pond/mouth';
-import { barAt, fallAt, halfAt, shareAt } from '../river/course';
-import { CELL, sample, SIDE, shown, TILE, tileAt, type Tile } from '../river/map';
+import { CELL, riverAt, SIDE, shown, TILE, type Tile } from '../river/map';
 import { floorHeight, nearPond, POND_CELL, waterAt } from '../terrain';
 
 /** 池の側の網目が終わる x と z */
@@ -20,16 +19,16 @@ const BARE: Ground = { sand: 0, gravel: 0, mud: 1, rock: 0, litter: 0, algae: 0 
  * 渓流は岩盤と大きなれき、下流は砂と泥が多い
  */
 function riverGround(x: number, z: number, floor: number, slope: number): Ground {
-  const tile = tileAt(x, z);
-  if (!tile) return BARE;
-  const [s, n] = [sample(tile, tile.s, x, z), sample(tile, tile.n, x, z)];
+  const at = riverAt(x, z);
+  if (!at) return BARE;
+  const { course: { shareAt, halfAt, barAt, fallAt }, s, n } = at;
   const [ravine, mid, low] = shareAt(s);
   const patch = fbm(x * 0.14, z * 0.14, 3, 80);
   const broad = fbm(x * 0.05, z * 0.05, 2, 81);
   const half = halfAt(s);
   const out = Math.abs(n) - half;
   const deep = waterAt(x, z) - floor;
-  const swift = out < 0 ? smooth(2.2, 6, sample(tile, tile.speed, x, z)) : 0;
+  const swift = out < 0 ? smooth(2.2, 6, at.speed) : 0;
   /** 川の中で、水面の上に出ている所。中州 */
   const isle = out < 0 ? smooth(2.5, -0.3, deep) * (1 - ravine) : 0;
   const bar = out > 0 ? barAt(s, n, out) : 0;
@@ -122,11 +121,10 @@ function sheet(
       normal.set([up.x * 32767, up.y * 32767, up.z * 32767], i * 4);
       const g = groundAt(x, z, y);
       ground.set([byte(g.sand), byte(g.gravel), byte(g.mud), byte(g.rock)], i * 4);
-      const spot = tileAt(x, z);
-      const [s, n] = spot && !(nearPond(x, z) && x < 60) ? [sample(spot, spot.s, x, z), sample(spot, spot.n, x, z)] : [0, 0];
-      const out = Math.abs(n) - halfAt(s);
+      const spot = nearPond(x, z) && x < 60 ? null : riverAt(x, z);
+      const out = spot ? Math.abs(spot.n) - spot.course.halfAt(spot.s) : -1;
       // 砂州と中州は、洪水のたびに洗われるので、草が少ない
-      const bare = Math.max(out < 0 ? 1 : barAt(s, n, out), mouthBare(x, z), lakeShare(x, z) * smooth(-9, -2, lakeInshore(x, z)) * 0.8);
+      const bare = Math.max(spot && out >= 0 ? spot.course.barAt(spot.s, spot.n, out) : 1, mouthBare(x, z), lakeShare(x, z) * smooth(-9, -2, lakeInshore(x, z)) * 0.8);
       const grass = (1 - 0.55 * smooth(1.6, 3, Math.hypot(up.x, up.z) / Math.max(0.05, up.y))) * (1 - 0.85 * bare);
       // 明るさは 1 を少し超えることがあるので、1.25 で割って収める
       cover.set([byte(g.litter), byte(g.algae), byte((y > waterAt(x, z) + 3 ? 1 : openness(x, z, y, obstacles)) / 1.25), byte(grass)], i * 4);

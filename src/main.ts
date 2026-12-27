@@ -329,7 +329,7 @@ const loop = createFixedLoop((dt) => {
   if (game.strikes !== strikes) sound.play('strike');
   const { x, z } = game.player.pose.position;
   if (game.area !== area && game.area.holds(x, z)) {
-    if (game.area.zone !== area.zone) hud.announce(game.area.name);
+    if (game.area.name !== area.name) hud.announce(game.area.name);
     area = game.area;
   }
   crumbs.update(dt);

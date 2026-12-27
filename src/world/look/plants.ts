@@ -9,8 +9,9 @@ import { mouthBare, mouthInshore } from '../pond/mouth';
 import { cliffAt, inshore } from '../pond/shape';
 import { fbm } from '../noise';
 import { floorHeight, waterAt } from '../terrain';
-import { barAt, bendAt, halfAt, pointAt, shareAt } from '../river/course';
+import { bendAt, halfAt, MAIN, pointAt, type Course } from '../river/course';
 import { LAKE_BOX, LAKE_LEVEL, lakeInshore, marshAt } from '../lake/shape';
+import { OUTLET } from '../river/outlet';
 import { ISLES, LENGTH, RAVINE_END } from '../river/plan';
 import { groundAt } from './floor';
 import { glowUniforms, LEVEL_HEAD, NEAR_FADE, SCENE_LOOK, type Glow } from './ground';
@@ -514,11 +515,11 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
   const random = seeded(23);
   const between = (min: number, max: number) => min + (max - min) * random();
   /** 岸から out だけ離れた所（負なら水の中） */
-  const beside = (out: number) => {
-    const s = between(6, LENGTH - 24);
+  const beside = (out: number, course: Course) => {
+    const s = between(6, course.plan.length - 24);
     const side = random() < 0.5 ? -1 : 1;
-    const n = side * (halfAt(s) + out);
-    const [x, z] = pointAt(s, n);
+    const n = side * (course.halfAt(s) + out);
+    const [x, z] = course.pointAt(s, n);
     return { s, n, x, z };
   };
   const spot = (x: number, y: number, z: number, scale: number, lean: readonly [number, number] = [0, 0]): Spot => ({ x, y, z, yaw: random() * 6.3, scale, lean });
@@ -542,6 +543,10 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
     const [x, z] = pointAt(s, side * halfAt(s) * (1 - 0.75 * random() ** 1.4));
     sprout(x, z, 0.2);
   }
+  for (let i = 0; i < 9000; i++) {
+    const s = between(20, OUTLET.plan.length - 10);
+    sprout(...OUTLET.pointAt(s, between(-1, 1) * OUTLET.halfAt(s)), 0.35);
+  }
   /** 湖のまわりの、水ぎわから沖へ near〜far の帯の中の一点。外れたら null */
   const lakeside = (near: number, far: number): readonly [number, number] | null => {
     const [x, z] = [between(LAKE_BOX.minX, LAKE_BOX.maxX), between(LAKE_BOX.minZ, LAKE_BOX.maxZ)];
@@ -555,14 +560,16 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
 
   // 岸の草。水ぎわほど茂り、砂州の先と渓流の岩場では少ない
   const grass: Spot[] = [];
-  for (let i = 0; i < 90000 && grass.length < 30000; i++) {
+  const verdure = (course: Course) => {
     const out = 0.3 + 24 * random() ** 1.6;
-    const { s, n, x, z } = beside(out);
+    const { s, n, x, z } = beside(out, course);
     const [y, surface] = [floorHeight(x, z), waterAt(x, z)];
-    if (y < surface + 0.2 || y > surface + 20) continue;
-    if (random() > 1.1 - out * 0.02 - barAt(s, n, out) * smoothEdge(out) - shareAt(s)[0] * 0.35) continue;
+    if (y < surface + 0.2 || y > surface + 20) return;
+    if (random() > 1.1 - out * 0.02 - course.barAt(s, n, out) * smoothEdge(out) - course.shareAt(s)[0] * 0.35) return;
     grass.push(spot(x, y - 0.1, z, 0.6 + 0.9 * random()));
-  }
+  };
+  for (let i = 0; i < 90000 && grass.length < 30000; i++) verdure(MAIN);
+  for (let i = 0; i < 8000; i++) verdure(OUTLET);
   for (let i = 0; i < 60000; i++) {
     const at = lakeside(-26, -0.3);
     if (!at) continue;
@@ -582,13 +589,15 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
   }
   // 低木と、土手を覆う茂み。水ぎわの少し上から、斜面の上まで
   const shrubs: Spot[] = [];
-  for (let i = 0; i < 26000 && shrubs.length < 5200; i++) {
+  const thicket = (course: Course) => {
     const out = 2 + 38 * random() ** 1.3;
-    const { s, n, x, z } = beside(out);
+    const { s, n, x, z } = beside(out, course);
     const [y, surface] = [floorHeight(x, z), waterAt(x, z)];
-    if (y < surface + 2.2 || y > surface + 34 || random() < barAt(s, n, out) * 0.92) continue;
+    if (y < surface + 2.2 || y > surface + 34 || random() < course.barAt(s, n, out) * 0.92) return;
     shrubs.push(spot(x, y - 0.4, z, 0.7 + 1.1 * random()));
-  }
+  };
+  for (let i = 0; i < 26000 && shrubs.length < 5200; i++) thicket(MAIN);
+  for (let i = 0; i < 1500; i++) thicket(OUTLET);
   for (let i = 0; i < 9000; i++) {
     const at = lakeside(-42, -3);
     if (!at) continue;

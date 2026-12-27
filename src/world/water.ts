@@ -267,7 +267,10 @@ export function createWater(light: WaterLight, waves: Waves): Water {
         return level[index(i, j)]!;
       };
       return sheet(tile.x, tile.z, count, count, GRID * skip, heightAt, (i, j) => {
-        const [s, n] = [tile.s[index(i, j)]!, tile.n[index(i, j)]!];
+        const k = index(i, j);
+        const [s, n] = [tile.s[k]!, tile.n[k]!];
+        // 湖から流れ出る川の水面は、その川の線に沿って筋が流れる
+        if (tile.outlet && tile.outlet.speed[k]! > 0) return [tile.outlet.n[k]!, tile.outlet.s[k]!, 0, 0];
         return [n, s, foamAt(s, n), fallZone(s, n)];
       }, (i, j) => {
         const [x, z] = [tile.x + i * skip * GRID, tile.z + j * skip * GRID];

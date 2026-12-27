@@ -1,7 +1,7 @@
 import { CONFIG } from '../config';
-import { floorOf, levelAt, pointAt, slanted } from '../world/river/course';
+import { pointAt, slanted } from '../world/river/course';
 import { inLake } from '../world/lake/shape';
-import { spotOf } from '../world/river/map';
+import { riverAt, spotOf } from '../world/river/map';
 import { STEPS } from '../world/river/plan';
 
 const { riffle: [SHALLOW, DEEP], fallReach } = CONFIG.sound;
@@ -18,10 +18,10 @@ const STILL: Place = { riffle: 0, fall: 0, source: [0, 0] };
 
 /** 川の中の場所が、瀬か淵か、滝の音がどれだけ届くか */
 export function placeAt(x: number, z: number): Place {
-  const spot = spotOf(x, z);
-  if (!spot || inLake(x, z)) return STILL;
+  const [spot, near] = [spotOf(x, z), riverAt(x, z)];
+  if (!spot || !near || inLake(x, z)) return STILL;
   const [s, n] = spot;
-  const water = levelAt(s) - floorOf(s, 0);
+  const water = near.course.levelAt(near.s) - near.course.floorOf(near.s, 0);
   const riffle = Math.min(1, Math.max(0, (DEEP - water) / (DEEP - SHALLOW)));
   let [fall, at] = [0, 0];
   for (const step of FALLS) {

@@ -1,50 +1,49 @@
 import { alongPath, clamp01, fbm, mix, noise, smooth, smoothMax } from '../noise';
-import { halfAt, levelAt, pointAt } from '../river/course';
+import { DOOR, nearOutlet, OUTLET } from '../river/outlet';
 
 /**
- * 湖の地形。山ぎわの沢と湧き水がたまり、東の一か所だけで川へ開いた、行き止まりの深い水。
- * 川の水面が長く平らな所に接しているので、口に段差はできない。川とは、砂州の陰の浅瀬で分かれる（池の口と同じ作り）。
+ * 湖の地形。湧き水と、泳げないほど細い沢がたまった深い水で、四方を陸に囲まれ、川とはじかにつながらない。
+ * 南東の浅い口から一本の川が流れ出し（outlet.ts）、中流へ合流する。
  * 深さは、水面から測る。
  */
 
-/** 湖の水面。口の前の川と同じ高さ */
-export const LAKE_LEVEL = levelAt(830);
-/** 口で、川の岸が途切れる区間（川の道のり） */
-export const LAKE_SPAN = [735, 945] as const;
+/** 湖の水面。流れ出る川の始まりと同じ高さで、合流する中流より高い */
+export const LAKE_LEVEL = OUTLET.levelAt(0);
 /** この箱の外には、湖は及ばない */
-export const LAKE_BOX = { minX: -120, maxX: 345, minZ: -1000, maxZ: -450 } as const;
+export const LAKE_BOX = { minX: -205, maxX: 225, minZ: -1000, maxZ: -450 } as const;
 
 type Point = readonly [x: number, z: number];
-/** 水ぎわの線。口の砂州の先から、北、西、南の順に一回りする。両端は川の中にある */
+/** 水ぎわの線。湧き水の入り江から、北、西、南、東の順に一回りする */
 const SHORE: readonly Point[] = [
-  // 砂州の先と、その陰
-  [306, -790], [262, -794], [236, -808], [222, -838],
   // 北：湧き水の入り江と、切り立った山ぎわ
-  [196, -874], [140, -884], [104, -920], [58, -912], [14, -932],
+  [140, -838], [114, -874], [58, -884], [22, -920], [-24, -912], [-68, -932],
   // 西：沢の入る入り江と、沈んだ林
-  [-30, -880], [-22, -800], [-58, -738], [-32, -664], [14, -628],
+  [-112, -880], [-104, -800], [-140, -738], [-114, -664], [-68, -628],
   // 南：湿地の入り江と、岬
-  [18, -566], [72, -522], [136, -530], [172, -584], [206, -566], [254, -588], [286, -606], [322, -632],
+  [-64, -566], [-10, -522], [54, -530], [90, -584],
+  // 南東：流れ出しの口
+  [118, -572], [147, -560], [176, -568],
+  // 東：川との間の尾根のふもと
+  [200, -606], [195, -654], [174, -698], [186, -748], [162, -802],
 ];
 /** 山から細い沢の入る所と、沖への向き */
-export const INFLOWS = ([[58, -910], [-57, -738], [74, -524]] as const).map(([x, z]) => {
-  const [dx, dz] = [112 - x, -735 - z];
+export const INFLOWS = ([[-24, -910], [-139, -738], [-8, -524]] as const).map(([x, z]) => {
+  const [dx, dz] = [30 - x, -735 - z];
   const far = Math.hypot(dx, dz);
   return { x, z, dx: dx / far, dz: dz / far };
 });
 /** 砂を巻き上げて湧く所。x, z, 半径 */
-export const LAKE_SPRINGS = [[196, -842, 4.2], [208, -829, 3.2], [183, -850, 2.8], [190, -826, 2.2]] as const;
-/** 口から一番の深みへ続く、水底の谷。たどれば沖へ出られる */
-export const VALLEY: readonly Point[] = [[306, -662], [272, -670], [232, -688], [180, -716], [124, -756], [70, -792]];
+export const LAKE_SPRINGS = [[114, -842, 4.2], [126, -829, 3.2], [101, -850, 2.8], [108, -826, 2.2]] as const;
+/** 流れ出しの口から一番の深みへ続く、水底の谷。たどれば沖へ出られる */
+export const VALLEY: readonly Point[] = [[161, -568], [147, -604], [124, -650], [94, -704], [42, -756], [-12, -792]];
 /** 南の岬から沖の浅根へ続く、岩の尾根 */
-export const REEF: readonly Point[] = [[176, -578], [164, -612], [142, -642], [114, -668]];
+export const REEF: readonly Point[] = [[94, -578], [82, -612], [60, -642], [32, -668]];
 /** 沖の浅根。水面の近くまで盛り上がる */
-export const SHOAL = { x: 108, z: -676, wide: 24, long: 36 } as const;
+export const SHOAL = { x: 26, z: -676, wide: 24, long: 36 } as const;
 /** 沈んだ林の真ん中 */
-export const DROWNED = { x: 6, z: -706 } as const;
-/** 口の砂の帯と、その上のヨシの小島。真ん中と、半径 */
-const BAR: readonly Point[] = [[257, -796], [250, -768], [254, -738], [259, -702]];
-export const ISLETS = [[251, -756, 5, 11], [257, -708, 4, 8], [273, -636, 4, 7]] as const;
+export const DROWNED = { x: -76, z: -706 } as const;
+/** 流れ出しの口の脇の、ヨシの小島。真ん中と、半径 */
+export const ISLETS = [[111, -592, 3.8, 6], [182, -640, 4, 8]] as const;
 
 /** 水ぎわの線を、なめらかな閉じた折れ線にする */
 const outline: Point[] = SHORE.flatMap((_, i) => {
@@ -54,8 +53,11 @@ const outline: Point[] = SHORE.flatMap((_, i) => {
     return [0, 1].map((j) => b[j]! + 0.5 * t * (c[j]! - a[j]! + t * (2 * a[j]! - 5 * b[j]! + 4 * c[j]! - d[j]! + t * (3 * (b[j]! - c[j]!) + d[j]! - a[j]!)))) as unknown as Point;
   });
 });
-/** 水ぎわの上の点。口の、川の中にある所は除く */
-export const LAKE_SHORE: readonly Point[] = outline.filter(([x], i) => i > 4 && i < outline.length - 12 && x < 290);
+/** 水ぎわの上の点。川が流れ出る所は除く */
+export const LAKE_SHORE: readonly Point[] = outline.filter(([x, z]) => {
+  const [s, n] = nearOutlet(x, z) ?? [0, Infinity];
+  return Math.abs(n) > OUTLET.halfAt(s) + 6;
+});
 
 /** 水ぎわまでの隔たり。水の中が正。先に粗い網目に写しておく */
 const STRIDE = 5;
@@ -85,31 +87,21 @@ export function lakeInshore(x: number, z: number): number {
   return gap + noise(x * 0.07, z * 0.07, 110) * 3 + noise(x * 0.24, z * 0.24, 111) * 1.1;
 }
 
-/** 口の前の、川の岸の線。z から x を引く */
-const bank: Point[] = Array.from({ length: 60 }, (_, i) => 690 + i * 5).map((s) => pointAt(s, -halfAt(s)));
-/** 川の岸から、川の側への隔たり */
-export function towardRiver(x: number, z: number): number {
-  let i = 0;
-  while (i < bank.length - 2 && bank[i + 1]![1] < z) i++;
-  const [[ax, az], [bx, bz]] = [bank[i]!, bank[i + 1]!];
-  return x - mix(ax, bx, clamp01((z - az) / (bz - az)));
-}
-
 const around = (x: number, z: number, cx: number, cz: number, r: number) => Math.exp(-(((x - cx) ** 2 + (z - cz) ** 2) / (r * r)));
-/** 南の湿地、北の切り立った山ぎわ、湧き水の入り江、沈んだ林、口の、それぞれの近さ（0〜1） */
-export const marshAt = (x: number, z: number): number => around(x, z, 74, -540, 62);
-export const cliffAt = (x: number, z: number) => around(x, z, 92, -925, 70);
-const coveAt = (x: number, z: number) => around(x, z, 204, -846, 46);
+/** 南の湿地、北の切り立った山ぎわ、湧き水の入り江、沈んだ林、流れ出しの口の、それぞれの近さ（0〜1） */
+export const marshAt = (x: number, z: number): number => around(x, z, -8, -540, 62);
+export const cliffAt = (x: number, z: number) => around(x, z, 10, -925, 70);
+const coveAt = (x: number, z: number) => around(x, z, 122, -846, 46);
 export const drownedAt = (x: number, z: number): number => around(x, z, DROWNED.x, DROWNED.z, 52);
-export const mouthAt = (x: number, z: number): number => smooth(-78, -30, towardRiver(x, z)) * smooth(-832, -796, z);
+export const mouthAt = (x: number, z: number): number => around(x, z, 156, -582, 46);
 
 /** 沢の口を原点に、沖へ s、横へ t */
 const axis = ({ x: ox, z: oz, dx, dz }: (typeof INFLOWS)[number], x: number, z: number): readonly [s: number, t: number] =>
   [(x - ox) * dx + (z - oz) * dz, (z - oz) * dx - (x - ox) * dz];
 
-/** 陸の高さ（水面から）。山ぎわは土手になり、砂州と湿地のまわりは低い */
+/** 陸の高さ（水面から）。山ぎわは土手になり、流れ出しと湿地のまわりは低い */
 function landAt(out: number, x: number, z: number): number {
-  const low = clamp01(around(x, z, 254, -818, 46) + around(x, z, 280, -598, 30) + marshAt(x, z) * 0.9);
+  const low = clamp01(mouthAt(x, z) * 0.9 + marshAt(x, z) * 0.9);
   const steep = 0.35 * out + mix(1.7, 2.3, cliffAt(x, z)) * Math.max(0, out - 5);
   const gentle = 0.12 * out + 1.3 * Math.max(0, out - 17);
   let land = mix(steep, gentle, low) + noise(x * 0.12, z * 0.12, 112) * Math.min(1.6, out * 0.12);
@@ -140,17 +132,12 @@ export function lakeFloor(x: number, z: number): number {
   const drop = mix(58, 32, cliff);
   const edge = d + fbm(x * 0.05, z * 0.05, 2, 113) * 9;
   const valley = alongPath(VALLEY, x, z);
-  const basin = 42 + 18 * around(x, z, 74, -790, 78) + 5 * smooth(24, 5, valley.gap) + fbm(x * 0.03, z * 0.03, 3, 114) * 4;
+  const basin = 42 + 18 * around(x, z, -8, -790, 78) + 5 * smooth(24, 5, valley.gap) + fbm(x * 0.03, z * 0.03, 3, 114) * 4;
   let depth = mix(shelf * clamp01(d / 9) ** 0.8, basin, smooth(width, width + drop, edge));
 
-  // 口。砂州の陰の浅瀬が、川との境目になる。谷の続きが一本だけ深い
-  if (mouth > 0) {
-    const out = towardRiver(x, z);
-    let sill = 8.4 * smooth(0, 17, d) + 7.5 * smooth(-10, 20, out + noise(z * 0.06, 3.7, 115) * 6) * smooth(0, 14, d);
-    sill = mix(sill, Math.min(sill, 3.4), Math.exp(-((alongPath(BAR, x, z).gap / 8) ** 2)));
-    sill += 5 * Math.exp(-((valley.gap / 10) ** 2)) * smooth(0, 10, d);
-    depth = mix(depth, Math.min(depth, sill), mouth);
-  }
+  // 流れ出しの口は、浅い敷居になって水をせき止める。沖へ向かって、谷が一本だけ深い
+  const sill = 7 * smooth(0, 17, d) + 0.16 * d + 4 * Math.exp(-((valley.gap / 11) ** 2)) * smooth(4, 26, d);
+  depth = mix(depth, Math.min(depth, sill), smooth(0.05, 0.6, mouth));
   let floor = LAKE_LEVEL - depth + fbm(x * 0.13, z * 0.13, 3, 116) * 0.9 * clamp01(d / 6);
 
   // 北の山ぎわは、岩の棚と割れ目が沖まで続く
@@ -185,11 +172,13 @@ export function lakeFloor(x: number, z: number): number {
   return floor;
 }
 
-/** その場所が、川ではなく湖か。境目は、口の前の川岸の線 */
-export const inLake = (x: number, z: number): boolean => x < 330 && z > -960 && z < -500 && towardRiver(x, z) < 0 && lakeInshore(x, z) > -30;
+/** その場所が湖か。岸の陸も少し含める。流れ出る川とは、水ぎわで分かれる */
+export function inLake(x: number, z: number): boolean {
+  const d = lakeInshore(x, z);
+  if (d < -30) return false;
+  const [s, n] = nearOutlet(x, z) ?? [0, Infinity];
+  return Math.abs(n) > OUTLET.halfAt(s) + 14 || s < DOOR;
+}
 
-/** 湖の景色が及ぶ割合。口から川へは、少しずつ移る */
-export const lakeShare = (x: number, z: number): number => {
-  if (x > 330 || z < -985 || z > -465) return 0;
-  return smooth(-34, -14, lakeInshore(x, z)) * smooth(22, -34, towardRiver(x, z));
-};
+/** 湖の景色が及ぶ割合。流れ出る川へは、少しずつ移る */
+export const lakeShare = (x: number, z: number): number => smooth(-34, -14, lakeInshore(x, z));

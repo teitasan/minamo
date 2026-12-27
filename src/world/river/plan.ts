@@ -1,7 +1,38 @@
+import { CONFIG } from '../../config';
+
 /**
  * 川の設計図。人が決めるのはここだけで、瀬と淵、断面、流れの速さ、底の質は、ここから導く（course.ts）。
  * 位置は、川の線に沿って上流から測った道のり s と、線からの隔たり n（下流を向いて左が正）で表す。1 = 10cm
  */
+
+/** 一本の川を作るのに要る、すべての数。本流と、湖から流れ出る川が、それぞれ持つ */
+export interface Plan {
+  readonly length: number;
+  /** 線を置く基準。道のり at を、世界の center に合わせる。turned なら、そこで +Z へ流れるように全体を回す */
+  readonly pin: { readonly at: number; readonly center: readonly [x: number, z: number]; readonly turned: boolean };
+  /** この道のりより上流にある曲がりの落差を足した高さが、水面の始まりになる。そこで池と同じ高さになる */
+  readonly pooled: number;
+  readonly ravineEnd: readonly [number, number];
+  readonly midEnd: readonly [number, number];
+  /** 渓流の荒れた線から、曲がりの続く線へ移る区間 */
+  readonly tamed: readonly [number, number];
+  readonly mid: { readonly width: number; readonly riffle: number; readonly water: number };
+  readonly low: { readonly width: number; readonly riffle: number; readonly water: number };
+  /** 淵が、曲がりの頂点より下流へずれる長さ */
+  readonly lag: number;
+  /** 曲がりの内側の、砂州の幅 */
+  readonly bar: number;
+  /** 両端が、別の水につながっているか。そうでなければ、底が上がって行き止まりになる */
+  readonly through: boolean;
+  /** 幅の広がる所。位置、及ぶ長さ、広がる割合 */
+  readonly flares: readonly (readonly [at: number, reach: number, more: number])[];
+  readonly turns: readonly Turn[];
+  readonly steps: readonly Step[];
+  readonly bulges: typeof BULGES;
+  readonly isles: typeof ISLES;
+  readonly boulders: typeof BOULDERS;
+  readonly logs: typeof LOGS;
+}
 
 /** 川の長さ */
 export const LENGTH = 4600;
@@ -81,3 +112,9 @@ export const BOULDERS: readonly (readonly [s: number, n: number, r: number])[] =
 export const LOGS: readonly (readonly [s: number, n: number, long: number, way: number])[] = [
   [1590, -46, 46, 0.9], [1745, -44, 38, 0.6], [2730, -54, 60, 0.7], [2690, -52, 40, 1.1], [3520, 54, 56, -0.8], [4170, -54, 50, 0.8],
 ];
+
+export const RIVER: Plan = {
+  length: LENGTH, pin: { at: MOUTH, center: [CONFIG.river.center[0], CONFIG.river.center[1]], turned: true }, pooled: MOUTH,
+  ravineEnd: RAVINE_END, midEnd: MID_END, tamed: [600, 760], mid: MID, low: LOW, lag: 32, bar: 36, through: false, flares: [],
+  turns: TURNS, steps: STEPS, bulges: BULGES, isles: ISLES, boulders: BOULDERS, logs: LOGS,
+};

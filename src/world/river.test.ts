@@ -2,14 +2,15 @@ import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
 import { Swimmer } from '../player/swimmer';
-import { areaAt, AREAS, DOWNSTREAM, MIDSTREAM, POND, RAVINE } from './areas';
+import { areaAt, AREAS, DOWNSTREAM, MIDSTREAM, OUTFLOW, POND, RAVINE } from './areas';
 import { createCover } from './cover';
 import { createCurrent } from './current';
 import { createWorldLayout } from './layout';
 import { createObstacles } from './obstacles';
 import { fallAt, FALLS, halfAt, headingAt, levelAt, pointAt } from './river/course';
 import { spotOf, wayOf } from './river/map';
-import { INFLOWS, lakeInshore, LAKE_LEVEL, LAKE_SHORE, LAKE_SPAN, towardRiver, VALLEY } from './lake/shape';
+import { INFLOWS, lakeInshore, LAKE_LEVEL, LAKE_SHORE, VALLEY } from './lake/shape';
+import { DOOR, JOIN_SPAN, JOINED, OUTLET } from './river/outlet';
 import { LENGTH, MOUTH, MOUTH_SPAN, STEPS } from './river/plan';
 import { alongPath } from './noise';
 import { mouthInshore, THREAD } from './pond/mouth';
@@ -148,8 +149,8 @@ test('水面は、下流へ行くほど低い。池の口の前では、池と�
 test('水のある所では水底に段差がなく、両岸で地面が水面付近まで上がる', () => {
   // 曲がりの外側のえぐれた岸は、切り立っている
   for (let s = 20; s < LENGTH - 45; s += 3.7) {
-    // 池や湖の口では、岸が途切れる
-    if ((s > MOUTH_SPAN[0] - 15 && s < MOUTH_SPAN[1] + 15) || (s > LAKE_SPAN[0] - 15 && s < LAKE_SPAN[1] + 15)) continue;
+    // 池の口と、湖からの川の合流点では、岸が途切れる
+    if ((s > MOUTH_SPAN[0] - 15 && s < MOUTH_SPAN[1] + 15) || (s > JOIN_SPAN[0] - 15 && s < JOIN_SPAN[1] + 15)) continue;
     for (let n = -halfAt(s) - 8; n < halfAt(s) + 8; n += 0.5) {
       const [a, b] = [pointAt(s, n), pointAt(s, n + 0.5)];
       const [low, high] = [floorHeight(...a), floorHeight(...b)];
@@ -280,7 +281,7 @@ test('池の口では、池と中流の生き物の範囲が切れ目なく接�
 });
 
 test('川のどこにいても、ちょうどその水域が見つかる。place と share は、互いに逆になる', () => {
-  for (const area of [...RAVINE, ...MIDSTREAM, ...DOWNSTREAM]) {
+  for (const area of [OUTFLOW, ...RAVINE, ...MIDSTREAM, ...DOWNSTREAM]) {
     for (const v of [-0.45, -0.2, 0.05, 0.3, 0.45]) {
       const [x, z] = area.place(-0.2, v);
       if (nearPond(x, z)) continue;
@@ -291,40 +292,90 @@ test('川のどこにいても、ちょうどその水域が見つかる。place
   }
 });
 
-test('湖は、川と同じ高さの水面で、広い口だけで川とつながる', () => {
-  // 口の前後で、川の水面が動かない。段差も早瀬もできない
-  for (let s = LAKE_SPAN[0]; s < LAKE_SPAN[1]; s += 5) expect(levelAt(s), `s=${s}`).toBeCloseTo(LAKE_LEVEL, 1);
+test('湖は、流れ出る川一本だけで中流とつながる', () => {
   // 沖は深く、流れがない
   const [x, z] = VALLEY.at(-1)!;
   expect(waterAt(x, z) - floorHeight(x, z)).toBeGreaterThan(50);
   expect(flowAt(x, LAKE_LEVEL - 5, z).length()).toBeLessThan(0.01);
   expect(areaAt(x, z).id).toBe('lake');
-  // 口は、溝ではなく広い。泳げる深さの所が、合わせて12m以上ある
-  let open = 0;
-  for (let at = -840; at < -580; at += 1) {
-    let least = Infinity;
-    for (let px = 235; px < 290; px += 2.5) least = Math.min(least, LAKE_LEVEL - floorHeight(px, at));
-    if (least > 1.5) open++;
-  }
-  expect(open).toBeGreaterThan(120);
-  // 一番深い筋をたどれば、大きな体でも沖まで行ける
-  for (let i = 0; i + 1 < VALLEY.length; i++) {
-    const [[ax, az], [bx, bz]] = [VALLEY[i]!, VALLEY[i + 1]!];
-    for (let t = 0; t <= 1; t += 0.05) {
-      const at = [ax + (bx - ax) * t, az + (bz - az) * t] as const;
-      expect(waterAt(...at) - floorHeight(...at), `${at}`).toBeGreaterThan(9);
+  // 水の上を塗り広げる。流れ出る川をせき止めると、湖から川へは出られない
+  const spread = (dam: boolean) => {
+    const seen = new Set<string>();
+    const next: [number, number][] = [[Math.round(x / 3), Math.round(z / 3)]];
+    while (next.length > 0) {
+      const [i, j] = next.pop()!;
+      const at = [i * 3, j * 3] as const;
+      if (seen.has(`${i} ${j}`) || floorHeight(...at) > waterAt(...at) - 0.3) continue;
+      const [s, n] = OUTLET.near(...at);
+      if (dam && s > 200 && s < 215 && Math.abs(n) < 60) continue;
+      if (areaAt(...at).id.startsWith('midstream')) return true;
+      seen.add(`${i} ${j}`);
+      next.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
     }
-  }
+    return false;
+  };
+  expect(spread(true)).toBe(false);
+  expect(spread(false)).toBe(true);
 });
 
-test('湖の岸は、口のほかは陸に囲まれ、まわりの水面は傾かない', () => {
+test('湖の岸は、流れ出す所のほかは陸に囲まれ、まわりの水面は傾かない', () => {
   for (const [x, z] of LAKE_SHORE) {
-    if (towardRiver(x, z) > -45) continue;
     const [dx, dz] = [lakeInshore(x + 6, z) - lakeInshore(x - 6, z), lakeInshore(x, z + 6) - lakeInshore(x, z - 6)];
     const steep = Math.hypot(dx, dz);
     const at = [x - (dx / steep) * 26, z - (dz / steep) * 26] as const;
+    const [s, n] = OUTLET.near(...at);
+    if (Math.abs(n) < OUTLET.halfAt(s) + 20) continue;
     expect(waterAt(...at), `${at}`).toBeCloseTo(LAKE_LEVEL, 3);
     // 沢の刻んだ谷も、奥では水の上に出る
     if (INFLOWS.every((f) => Math.hypot(f.x - at[0], f.z - at[1]) > 45)) expect(floorHeight(...at), `${at}`).toBeGreaterThan(LAKE_LEVEL + 1);
   }
+});
+
+test('湖から出る川は、段差なく下って本流と同じ高さで合流し、大きな体でも通れる', () => {
+  let before = LAKE_LEVEL;
+  for (let s = 0; s < OUTLET.plan.length; s += 1) {
+    const [x, z] = OUTLET.pointAt(s);
+    const water = waterAt(x, z);
+    expect(water, `s=${s}`).toBeLessThanOrEqual(before + 0.01);
+    expect(before - water, `s=${s}`).toBeLessThan(0.06);
+    before = water;
+    // 流れの真ん中あたりに、深い所が必ずある
+    let deepest = 0;
+    for (let n = -0.7; n <= 0.7; n += 0.1) {
+      const at = OUTLET.pointAt(s, n * OUTLET.halfAt(s));
+      deepest = Math.max(deepest, waterAt(...at) - floorHeight(...at));
+    }
+    expect(deepest, `s=${s}`).toBeGreaterThan(3.8);
+  }
+  for (let s = DOOR + 10; s < JOINED - 20; s += 10) {
+    const [x, z] = OUTLET.pointAt(s);
+    const flow = flowAt(x, waterAt(x, z) - 1.5, z);
+    const way = OUTLET.headingAt(s);
+    expect(flow.x * Math.sin(way) + flow.z * Math.cos(way), `s=${s}`).toBeGreaterThan(0.1);
+  }
+  // 湖、流れ出る川、中流と、順に移る
+  const passed: string[] = [];
+  for (let s = 0; s <= OUTLET.plan.length; s += 2) {
+    const id = areaAt(...OUTLET.pointAt(s)).id;
+    if (passed.at(-1) !== id) passed.push(id);
+  }
+  // 合流する所は、中流の水域の区切りに当たる
+  expect(passed.slice(0, 2)).toEqual(['lake', 'outlet']);
+  expect(passed.slice(2).every((id) => id.startsWith('midstream')), `${passed}`).toBe(true);
+});
+
+test('湖から出る川は、10cmの魚でも、水底を伝ってさかのぼれる', () => {
+  const s = new Swimmer(obstacles);
+  s.current = current;
+  s.scale = 1;
+  const from = OUTLET.pointAt(JOINED - 10);
+  s.place(from[0], floorHeight(...from) + 1.2, from[1], OUTLET.headingAt(JOINED - 10) + Math.PI);
+  for (let i = 0; i < 60 * 240; i++) {
+    const { x, y, z } = s.pose.position;
+    const [at, n] = OUTLET.near(x, z);
+    if (at < DOOR) return;
+    const [ax, az] = OUTLET.pointAt(at - 7, n * 0.7);
+    s.step(DT, { lookYaw: Math.atan2(ax - x, az - z), lookPitch: Math.atan2(floorHeight(ax, az) + 1.3 - y, 7), thrust: true, dash: false, brake: false, steer: 0 });
+  }
+  expect.fail(`${OUTLET.near(s.pose.position.x, s.pose.position.z)}`);
 });

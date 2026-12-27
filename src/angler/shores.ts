@@ -2,9 +2,7 @@ import { MathUtils } from 'three';
 import { CONFIG } from '../config';
 import type { Area } from '../world/areas';
 import { LAKE_LEVEL, LAKE_SHORE, lakeInshore } from '../world/lake/shape';
-import { halfAt, levelAt, pointAt, poolAround } from '../world/river/course';
-import { spotOf } from '../world/river/map';
-import { LENGTH } from '../world/river/plan';
+import { riverAt } from '../world/river/map';
 import { floorHeight } from '../world/terrain';
 
 const { clamp } = MathUtils;
@@ -35,13 +33,14 @@ function pondShores(x: number, z: number, between: Between): Shore[] {
 
 /** 川幅は糸の長さに足りないので、上流か下流へ離れた岸に立つ。滝の向こうには立たない */
 function riverShores(x: number, z: number, between: Between): Shore[] {
-  const here = spotOf(x, z);
+  const here = riverAt(x, z);
   if (!here) return [];
   const shores: Shore[] = [];
-  const [top, bottom] = poolAround(here[0]);
+  const { halfAt, levelAt, pointAt, poolAround, plan } = here.course;
+  const [top, bottom] = poolAround(here.s);
   for (const side of [-1, 1]) {
     for (const way of [-1, 1]) {
-      const at = clamp(here[0] + way * between(26, 36), top + 3, Math.min(LENGTH, bottom) - 3);
+      const at = clamp(here.s + way * between(26, 36), top + 3, Math.min(plan.length, bottom) - 3);
       const surface = levelAt(at);
       // 真ん中から外へ歩き、水から上がった所に立つ
       for (let out = halfAt(at) * 0.4; out < halfAt(at) * 1.3; out += 0.5) {

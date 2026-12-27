@@ -111,7 +111,7 @@ export function lakeLimbs(between: Between): Limb[] {
     for (let k = 3; k <= 9; k++) if (trunk.points[k]![1] < LAKE_LEVEL - 1) branch(trunk.points[k]!, way + (k % 2 ? 1 : -1) * between(0.5, 1.1), long * between(0.14, 0.27), thick * 0.3, between(-0.15, 0.6));
   }
   // 沖へ流れて沈んだ丸太
-  for (const [x, z, way, long] of [[56, -740, 0.8, 20], [150, -770, 2.1, 17], [96, -590, 1.4, 15], [178, -660, 0.3, 14], [30, -840, 2.6, 18]] as const) {
+  for (const [x, z, way, long] of [[-26, -740, 0.8, 20], [68, -770, 2.1, 17], [14, -590, 1.4, 15], [96, -660, 0.3, 14], [-52, -840, 2.6, 18]] as const) {
     const [ex, ez] = [x + Math.sin(way) * long, z + Math.cos(way) * long];
     limbs.push(bow([x, lakeFloor(x, z) + 0.4, z], [ex, lakeFloor(ex, ez) + between(0.6, 2.4), ez], [between(0.8, 1.3), 0.6], [0, between(-0.2, 0.3), 0], 6, 'trunk'));
   }
@@ -140,7 +140,7 @@ export function lakeWeeds(between: Between): WeedPatch[] {
   });
   // 湿地の奥へ、とぎれとぎれに続くヨシと水草
   for (let i = 0; i < 90 && weeds.length < 150; i++) {
-    const [x, z] = [74 + between(-60, 60), -552 + between(-34, 40)];
+    const [x, z] = [-8 + between(-60, 60), -552 + between(-34, 40)];
     const deep = LAKE_LEVEL - lakeFloor(x, z);
     if (marshAt(x, z) < 0.3 || deep < 1 || weeds.some((w) => Math.hypot(w.x - x, w.z - z) < w.radius + 3.5)) continue;
     weeds.push({ x, z, radius: between(3.4, 5.4), kind: deep < 4 ? 'reed' : i % 3 ? 'pondweed' : 'hornwort' });

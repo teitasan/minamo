@@ -1,6 +1,7 @@
-import { floorOf, halfAt, headingAt, levelAt, LINE, speedAt } from './course';
+import { floorOf, halfAt, headingAt, levelAt, LINE, MAIN, speedAt, type Course } from './course';
 import { LAKE_LEVEL, lakeFloor, lakeInshore } from '../lake/shape';
 import { smoothMin } from '../noise';
+import { nearOutlet, OUTLET } from './outlet';
 import { LENGTH, RAVINE_END } from './plan';
 
 /**
@@ -19,6 +20,9 @@ const LAND_RAVINE = 40;
 const FAR = 150;
 /** 湖の周りに作る陸の幅 */
 const SHORE = 45;
+/** 湖から流れ出る川の、岸から作る陸の幅と、線からこの距離までの区画に形を及ぼす */
+const LAND_OUTLET = 50;
+const FAR_OUTLET = 150;
 
 export interface Tile {
   /** 隅の、世界での位置 */
@@ -32,6 +36,8 @@ export interface Tile {
   readonly n: Float32Array;
   /** 水面の流れの速さ */
   readonly speed: Float32Array;
+  /** 湖から流れ出る川に沿った位置と、その流れの速さ。遠い区画では null */
+  readonly outlet: { readonly s: Float32Array; readonly n: Float32Array; readonly speed: Float32Array } | null;
 }
 
 const bounds = (values: Float64Array): readonly [number, number] => values.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)] as [number, number], [Infinity, -Infinity] as [number, number]);
@@ -55,16 +61,24 @@ function nearest(x: number, z: number, from: number, to: number, stride: number)
   return [best, Math.sqrt(gap)];
 }
 
+/** 湖から流れ出る川の形が及ぶ区画か。区画の真ん中で調べる */
+const byOutlet = (x: number, z: number): boolean => {
+  const at = nearOutlet(x, z);
+  return at !== null && Math.hypot(at[1], at[2]) < FAR_OUTLET;
+};
+
 function bake(tx: number, tz: number): Tile | null {
   const [x0, z0] = [tx * TILE, tz * TILE];
   const last = LINE.count - 1;
   const [middle, away] = nearest(x0 + TILE / 2, z0 + TILE / 2, 0, last, 16);
   const pooled = lakeInshore(x0 + TILE / 2, z0 + TILE / 2) > -SHORE - TILE;
-  if (away > FAR && !pooled) return null;
+  const joined = byOutlet(x0 + TILE / 2, z0 + TILE / 2);
+  if (away > FAR && !pooled && !joined) return null;
   const size = SIDE * SIDE;
   const tile: Tile = {
     x: x0, z: z0,
     floor: new Float32Array(size), level: new Float32Array(size), s: new Float32Array(size), n: new Float32Array(size), speed: new Float32Array(size),
+    outlet: joined ? { s: new Float32Array(size), n: new Float32Array(size), speed: new Float32Array(size) } : null,
   };
   const [from, to] = [Math.max(0, middle - 200), Math.min(last, middle + 200)];
   let k = 0;
@@ -84,11 +98,24 @@ function bake(tx: number, tz: number): Tile | null {
       let level = levelAt(s, n);
       let floor = floorOf(s, n, beyond);
       const inside = Math.abs(n) < halfAt(s);
+      // 陸では、一番近い水の水面を使う
+      let away = inside ? -Infinity : Math.abs(n) - halfAt(s);
       if (pooled) {
-        // 陸では、川と湖の近い方の水面を使う
         const shore = lakeInshore(x, z);
-        if (!inside && shore > -SHORE && -shore < Math.abs(n) - halfAt(s)) level = LAKE_LEVEL;
+        if (shore > -SHORE && -shore < away) [level, away] = [LAKE_LEVEL, -shore];
         floor = smoothMin(floor, lakeFloor(x, z), 2.2);
+      }
+      const branch = tile.outlet && nearOutlet(x, z);
+      if (tile.outlet && branch) {
+        const [os, on, past] = branch;
+        const beside = Math.abs(on) - OUTLET.halfAt(os);
+        const out = past > 0 ? Math.hypot(Math.max(0, beside), past) : beside;
+        // 遠くまで及ぶと、隣の区画との境に段ができる
+        floor = smoothMin(floor, OUTLET.floorOf(os, on, past) + 1.2 * Math.max(0, out - 60), 2.2);
+        if (out < away) level = OUTLET.levelAt(os, on);
+        tile.outlet.s[k] = os;
+        tile.outlet.n[k] = on;
+        tile.outlet.speed[k] = out < 0 && !inside ? OUTLET.speedAt(os, on, level - floor) : 0;
       }
       tile.floor[k] = floor;
       tile.level[k] = level;
@@ -120,8 +147,9 @@ export function sample({ x: x0, z: z0 }: Tile, values: Float32Array, x: number, 
 }
 
 /** 描く所か。岸から離れすぎた陸と、川の端より先は描かない */
-export const shown = ({ s, n, x, z }: Tile, k: number): boolean =>
-  Math.abs(n[k]!) < halfAt(s[k]!) + (s[k]! < RAVINE_END[0] ? LAND_RAVINE : LAND) || lakeInshore(x + (k % SIDE) * CELL, z + Math.floor(k / SIDE) * CELL) > -SHORE;
+export const shown = ({ s, n, x, z, outlet }: Tile, k: number): boolean =>
+  Math.abs(n[k]!) < halfAt(s[k]!) + (s[k]! < RAVINE_END[0] ? LAND_RAVINE : LAND) || lakeInshore(x + (k % SIDE) * CELL, z + Math.floor(k / SIDE) * CELL) > -SHORE
+  || (outlet !== null && Math.abs(outlet.n[k]!) < OUTLET.halfAt(outlet.s[k]!) + LAND_OUTLET);
 
 /** 川に沿って並ぶ、描く所のある区画 */
 export function riverTiles(): Tile[] {
@@ -129,7 +157,7 @@ export function riverTiles(): Tile[] {
   for (let tz = Z0; tz < Z1; tz++) {
     for (let tx = X0; tx < X1; tx++) {
       const [x, z] = [(tx + 0.5) * TILE, (tz + 0.5) * TILE];
-      if (nearest(x, z, 0, LINE.count - 1, 16)[1] > FAR && lakeInshore(x, z) < -SHORE - TILE) continue;
+      if (nearest(x, z, 0, LINE.count - 1, 16)[1] > FAR && lakeInshore(x, z) < -SHORE - TILE && !byOutlet(x, z)) continue;
       const tile = tileAt(x, z);
       if (tile?.s.some((_, k) => shown(tile, k))) found.push(tile);
     }
@@ -137,13 +165,31 @@ export function riverTiles(): Tile[] {
   return found;
 }
 
-/** 世界の場所の、川に沿った道のりと、線からの隔たり。川から遠ければ null */
+/** 世界の場所の、本流に沿った道のりと、線からの隔たり。川から遠ければ null */
 export function spotOf(x: number, z: number): readonly [s: number, n: number] | null {
   const tile = tileAt(x, z);
   return tile && [sample(tile, tile.s, x, z), sample(tile, tile.n, x, z)];
 }
 
-/** 川の流れの向き */
+/** 湖から流れ出る川に沿った道のりと、線からの隔たり。遠ければ null */
+export function outletSpotOf(x: number, z: number): readonly [s: number, n: number] | null {
+  const tile = tileAt(x, z);
+  return tile?.outlet ? [sample(tile, tile.outlet.s, x, z), sample(tile, tile.outlet.n, x, z)] : null;
+}
+/** 本流と、湖から流れ出る川の、近い方。流れの速さも返す。合流した先は本流とみなす */
+export function riverAt(x: number, z: number): { readonly course: Course; readonly s: number; readonly n: number; readonly speed: number } | null {
+  const tile = tileAt(x, z);
+  if (!tile) return null;
+  const [s, n] = [sample(tile, tile.s, x, z), sample(tile, tile.n, x, z)];
+  if (tile.outlet) {
+    const [os, on] = [sample(tile, tile.outlet.s, x, z), sample(tile, tile.outlet.n, x, z)];
+    const away = Math.abs(n) - halfAt(s);
+    if (away > 0 && Math.abs(on) - OUTLET.halfAt(os) < away) return { course: OUTLET, s: os, n: on, speed: sample(tile, tile.outlet.speed, x, z) };
+  }
+  return { course: MAIN, s, n, speed: sample(tile, tile.speed, x, z) };
+}
+
+/** 本流の流れの向き */
 export const wayOf = (s: number): readonly [x: number, z: number] => {
   const way = headingAt(s);
   return [Math.sin(way), Math.cos(way)];

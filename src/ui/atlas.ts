@@ -2,8 +2,9 @@ import type { Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { areaAt } from '../world/areas';
 import { LAKE_SHORE } from '../world/lake/shape';
-import { FALLS, halfAt, LINE, pointAt, straight } from '../world/river/course';
+import { FALLS, halfAt, LINE, MAIN, pointAt, straight } from '../world/river/course';
 import { EXTENT } from '../world/river/map';
+import { OUTLET } from '../world/river/outlet';
 import { floorHeight, waterAt } from '../world/terrain';
 import { DEPTH_SCALE, LAND, paint } from './chart';
 
@@ -26,7 +27,7 @@ export interface AtlasHooks {
   travel(at: Vector3): void;
 }
 
-/** 川の線を囲む範囲。池と、まわりの陸も入れる */
+/** 川の線を囲む範囲。池と湖と、まわりの陸も入れる */
 const bounds = (() => {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   const add = ([r, d]: Spot) => {
@@ -34,6 +35,7 @@ const bounds = (() => {
   };
   for (let i = 0; i < LINE.count; i += 8) add(toChart(LINE.x[i]!, LINE.z[i]!));
   add(toChart(-CONFIG.world.width / 2, 0));
+  for (const p of LAKE_SHORE) add(toChart(...p));
   return { left: left - A.margin, top: top - A.margin, right: right + A.margin, bottom: bottom + A.margin };
 })();
 
@@ -45,8 +47,8 @@ interface Label {
   readonly away: Spot;
   readonly minor: boolean;
 }
-const beside = (text: string, s: number, side: 1 | -1, minor = false): Label => {
-  const [bank, out] = [halfAt(s), halfAt(s) + 1].map((n) => toChart(...pointAt(s, side * n))) as [Spot, Spot];
+const beside = (text: string, s: number, side: 1 | -1, minor = false, course = MAIN): Label => {
+  const [bank, out] = [0, 1].map((n) => toChart(...course.pointAt(s, side * (course.halfAt(s) + n)))) as [Spot, Spot];
   return { text, at: bank, away: [out[0] - bank[0], out[1] - bank[1]], minor };
 };
 /** 囲まれた水には、一番下の岸に添える */
@@ -55,7 +57,7 @@ const under = (text: string, shore: readonly (readonly [x: number, z: number])[]
 const greatest = Math.max(...FALLS.map((f) => f.drop));
 const LABELS: readonly Label[] = [
   beside('渓流', 520, 1), beside('中流', 1290, 1), beside('下流', 3420, 1), under('池', [[-CONFIG.world.width / 2, 0]]),
-  under('湖', LAKE_SHORE),
+  under('湖', LAKE_SHORE), beside('湖から出る川', 250, -1, true, OUTLET),
   ...FALLS.map(({ from, drop }) => beside(drop === greatest ? '大滝' : '滝', from, -1, true)),
 ];
 /** 滝の縁の線 */

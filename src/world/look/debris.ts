@@ -9,6 +9,7 @@ import type { Obstacles } from '../obstacles';
 import type { Ground } from '../pond/ground';
 import { halfAt, pointAt } from '../river/course';
 import { LAKE_BOX, lakeInshore } from '../lake/shape';
+import { OUTLET } from '../river/outlet';
 import { LENGTH } from '../river/plan';
 import { floorHeight, nearPond, waterAt } from '../terrain';
 import { groundAt } from './floor';
@@ -18,6 +19,7 @@ import { borrow, giveReach, REACH_HEAD, thinning, type Bed, type Eye, type Reach
 /** 池に置く数に対する、川に置く数 */
 const RIVER_SHARE = 14;
 const LAKE_SHARE = 3.6;
+const OUTLET_SHARE = 0.9;
 /** 落ちた物が留まれる、一番急な傾き */
 const STEEPEST = 1.3;
 const { reach } = CONFIG.view;
@@ -167,6 +169,10 @@ export function createDebris({ eye, ...light }: Glow & { readonly eye: Eye }, ob
     drop(count * RIVER_SHARE, () => {
       const s = 4 + random() * (LENGTH - 24);
       return pointAt(s, (random() * 2 - 1) * halfAt(s));
+    });
+    drop(count * OUTLET_SHARE, () => {
+      const s = random() * OUTLET.plan.length;
+      return OUTLET.pointAt(s, (random() * 2 - 1) * OUTLET.halfAt(s));
     });
     // 湖では、目の届く浅い所に多く、沖の深みにはまばらに置く
     drop(count * LAKE_SHARE, () => {

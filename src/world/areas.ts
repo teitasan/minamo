@@ -2,9 +2,10 @@ import type { Vector3 } from 'three';
 import { CONFIG } from '../config';
 import type { Species, SpeciesId } from '../creatures/species';
 import type { Trait } from '../rules/lineage';
-import { fallAt, halfAt, levelAt, floorOf, pointAt, poolAround, slanted } from './river/course';
-import { spotOf } from './river/map';
-import { LAKE_LEVEL, inLake, lakeFloor, lakeInshore, towardRiver } from './lake/shape';
+import { fallAt, MAIN, slanted, type Course } from './river/course';
+import { outletSpotOf, riverAt, spotOf } from './river/map';
+import { DOOR, JOINED, OUTLET } from './river/outlet';
+import { LAKE_LEVEL, inLake, lakeFloor, lakeInshore } from './lake/shape';
 import { LENGTH, RAVINE_END } from './river/plan';
 import { floorHeight, nearPond } from './terrain';
 
@@ -15,7 +16,7 @@ export type Zone = 'pond' | 'lake' | 'ravine' | 'midstream' | 'downstream';
 /** 流れに沿って分ける水域 */
 type Reach = Exclude<Zone, 'pond' | 'lake'>;
 /** 川は長いので、性格の同じ所も、いくつかの水域に分ける。番号は上流から */
-export type AreaId = 'pond' | 'lake' | `${Reach}${number}`;
+export type AreaId = 'pond' | 'lake' | 'outlet' | `${Reach}${number}`;
 
 /** その水域での、始めの数、これ以上は増えない数、群れの数 */
 export interface Stock {
@@ -133,8 +134,8 @@ const LAKE_STOCK: Area['stock'] = {
   crucian: some(12, 18, 1), whitecrucian: some(14, 21, 2), hunter: some(13, 18), bass: some(7, 10), rainbowtrout: some(4, 6),
   apex: some(3, 5), carp: some(6, 9), eel: some(2, 3), catfish: some(3, 4), taimen: some(3, 5),
 };
-const LAKE_AT = { x: 116, z: -726 } as const;
-/** 川の生き物と湖の生き物が、口の境目を越えて出入りできる長さ */
+const LAKE_AT = { x: 34, z: -726 } as const;
+/** 隣り合う水の生き物が、口の境目を越えて出入りできる長さ */
 const BORDER = 10;
 /** 岸沿いに曲がって泳ぐ所までは目指さず、見通せる範囲を一度に泳ぐ */
 const LAKE_SPAN_ONCE = 130;
@@ -142,7 +143,7 @@ const LAKE_SPAN_ONCE = 130;
 export const LAKE: Area = {
   id: 'lake', zone: 'lake', name: '湖',
   width: 330, depth: 400, shoaling: 1.2,
-  start: [150, LAKE_LEVEL - 16, -738],
+  start: [68, LAKE_LEVEL - 16, -738],
   stock: LAKE_STOCK,
   gift: 'belly',
   place: (u, v) => [LAKE_AT.x + u * 330, LAKE_AT.z + v * 400],
@@ -158,9 +159,9 @@ export const LAKE: Area = {
   },
   share: (x, z) => [clamp((x - LAKE_AT.x) / 330, -0.5, 0.5), clamp((z - LAKE_AT.z) / 400, -0.5, 0.5)],
   fence(position) {
-    if (position.z < -830 || position.z > -580) return;
-    const over = towardRiver(position.x, position.z) - BORDER;
-    if (over > 0) position.x -= over;
+    const [s, n] = outletSpotOf(position.x, position.z) ?? [0, 0];
+    if (s < DOOR + BORDER || Math.abs(n) > OUTLET.halfAt(s) + BORDER) return;
+    [position.x, position.z] = OUTLET.pointAt(DOOR + BORDER, n);
   },
   washed: (x, z) => lakeInshore(x, z) < 1,
   middle(x, z) {
@@ -175,8 +176,10 @@ export const LAKE: Area = {
 /** 群れや狩りの場が、隣の水域と少し重なる長さ */
 const OVERLAP = 12;
 
-/** 川の、from から to までの水域 */
-function reach(id: AreaId, zone: Reach, name: string, from: number, to: number, shoaling: number, stock: Area['stock'], gift: Trait | null): Area {
+/** 川の、from から to までの水域。course は、本流か、湖から流れ出る川 */
+function reach(id: AreaId, zone: Reach, name: string, from: number, to: number, shoaling: number, stock: Area['stock'], gift: Trait | null, course: Course = MAIN): Area {
+  const { halfAt, levelAt, floorOf, pointAt, poolAround } = course;
+  const main = course === MAIN;
   const [center, long] = [(from + to) / 2, to - from];
   let half = 0;
   for (let s = from; s <= to; s += 5) half = Math.max(half, halfAt(s));
@@ -187,7 +190,8 @@ function reach(id: AreaId, zone: Reach, name: string, from: number, to: number, 
     if (water > deepest) [start, deepest] = [s, water];
   }
   const ends = Array.from({ length: Math.ceil(long / 30) + 1 }, (_, i) => pointAt(Math.min(to, from + i * 30)));
-  const spot = (x: number, z: number) => spotOf(x, z) ?? ([Infinity, Infinity] as const);
+  const find = main ? spotOf : outletSpotOf;
+  const spot = (x: number, z: number) => find(x, z) ?? ([Infinity, Infinity] as const);
   return {
     id, zone, name, width: half * 2, depth: long, shoaling, stock, gift,
     start: [pointAt(start)[0], levelAt(start) - deepest * 0.4, pointAt(start)[1]],
@@ -197,7 +201,7 @@ function reach(id: AreaId, zone: Reach, name: string, from: number, to: number, 
     },
     within(x, z, span = SPAN) {
       const s = clamp(spot(x, z)[0], from, to);
-      const [top, bottom] = s < RAVINE_END[1] ? poolAround(s) : [from, to];
+      const [top, bottom] = main && s < RAVINE_END[1] ? poolAround(s) : [from, to];
       const [low, high] = [clamp(s - span, Math.max(from, top + 2), to), clamp(s + span, from, Math.min(to, bottom - 4))];
       return [(low - center) / long, (Math.max(low, high) - center) / long];
     },
@@ -207,13 +211,13 @@ function reach(id: AreaId, zone: Reach, name: string, from: number, to: number, 
       return [clamp(n / (2 * half), -0.5, 0.5), clamp((s - center) / long, -0.5, 0.5)];
     },
     fence(position) {
-      const at = spotOf(position.x, position.z);
+      const at = find(position.x, position.z);
       if (!at) return;
       const s = at[0];
-      // 湖の口から、奥へは入らない
-      const n = lakeInshore(position.x, position.z) > 0 ? Math.max(at[1], -halfAt(s) - BORDER) : at[1];
-      let to2 = clamp(s, Math.max(2, from - OVERLAP), Math.min(LENGTH - 2, to + OVERLAP));
-      if (s < RAVINE_END[1] && Math.abs(n) < halfAt(s)) {
+      // 本流の魚は、流れ込む川の奥へは入らない
+      const n = main && riverAt(position.x, position.z)?.course === OUTLET ? Math.max(at[1], -halfAt(s) - BORDER) : at[1];
+      let to2 = clamp(s, Math.max(2, from - OVERLAP), Math.min(course.plan.length - 2, to + OVERLAP));
+      if (main && s < RAVINE_END[1] && Math.abs(n) < halfAt(s)) {
         // 滝は越えない。縁の手前と、滝つぼの端で止まる
         const t = slanted(s, n);
         const [top, bottom] = poolAround(t);
@@ -229,9 +233,9 @@ function reach(id: AreaId, zone: Reach, name: string, from: number, to: number, 
       // 中州もあるので、川の真ん中ではなく、底の低い方へ
       const [dx, dz] = [floorHeight(x + 1.5, z) - floorHeight(x - 1.5, z), floorHeight(x, z + 1.5) - floorHeight(x, z - 1.5)];
       const steep = Math.hypot(dx, dz);
-      return steep > 0.05 ? [x - (dx / steep) * 10, z - (dz / steep) * 10] : pointAt(spotOf(x, z)?.[0] ?? center);
+      return steep > 0.05 ? [x - (dx / steep) * 10, z - (dz / steep) * 10] : pointAt(find(x, z)?.[0] ?? center);
     },
-    holds: (x, z) => !nearPond(x, z) && !inLake(x, z) && Math.abs(spot(x, z)[0] - center) < long / 2 + OVERLAP - 2,
+    holds: (x, z) => !nearPond(x, z) && !inLake(x, z) && riverAt(x, z)?.course === course && Math.abs(spot(x, z)[0] - center) < long / 2 + OVERLAP - 2,
     gap(x, z) {
       let nearest = Infinity;
       for (const [ex, ez] of ends) nearest = Math.min(nearest, (ex - x) ** 2 + (ez - z) ** 2);
@@ -249,7 +253,17 @@ export const RAVINE = cut(R!, 'ravine', '渓流', 0.42, RAVINE_STOCKS, 'swim');
 export const MIDSTREAM = cut(M!, 'midstream', '中流', 0.85, [MID_STOCK], 'swim');
 export const DOWNSTREAM = cut(D!, 'downstream', '下流', 1, [LOW_STOCK], 'jaw');
 
-export const AREAS: readonly Area[] = [POND, LAKE, ...RAVINE, ...MIDSTREAM, ...DOWNSTREAM];
+/** 湖から流れ出る川。中流の小さな流れで、大物は少なく、小魚とエビが多い */
+const OUTLET_STOCK: Area['stock'] = {
+  insect: some(12), cicada: some(1), eveningcicada: some(2), acrida: some(2), darter: some(2), mayfly: some(9), firefly: some(6), strider: some(5), earthworm: some(3),
+  shrimp: some(16, 24), marshshrimp: some(10, 16), prawn: some(5, 8), nativecrayfish: some(4, 6), streamcrab: some(4, 6),
+  treefrog: some(4, 6), pondfrog: some(2, 3), tadpole: some(12, 18, 1), pondturtle: some(1, 2),
+  minnow: some(40, 60, 3), dace: some(10, 15), sweetfish: some(12, 18), hunter: some(5, 8), bass: some(2, 3),
+  fatminnow: some(5, 8), redfin: some(8, 12, 1), goby: some(6, 9), loach: some(4, 6), bitterling: some(8, 12, 1), crucian: some(4, 6, 1), cherrysalmon: some(3, 5),
+};
+export const OUTFLOW: Area = reach('outlet', 'midstream', '湖から出る川', DOOR, JOINED, 0.6, OUTLET_STOCK, 'swim', OUTLET);
+
+export const AREAS: readonly Area[] = [POND, LAKE, OUTFLOW, ...RAVINE, ...MIDSTREAM, ...DOWNSTREAM];
 
 const RIVER = [...RAVINE, ...MIDSTREAM, ...DOWNSTREAM];
 
@@ -259,6 +273,7 @@ export const areaOf = (id: AreaId): Area => AREAS.find((a) => a.id === id)!;
 export function areaAt(x: number, z: number): Area {
   if (nearPond(x, z)) return POND;
   if (inLake(x, z)) return LAKE;
+  if (riverAt(x, z)?.course === OUTLET) return OUTFLOW;
   const s = spotOf(x, z)?.[0] ?? 0;
   const at = [...R!.slice(0, -1), ...M!.slice(0, -1), ...D!.slice(0, -1)];
   let i = at.length - 1;
@@ -268,7 +283,7 @@ export function areaAt(x: number, z: number): Area {
 
 /** 滝の上に置かないよう、生き物を置いてよい所か */
 export const settled = (x: number, z: number): boolean => {
-  if (nearPond(x, z)) return true;
+  if (nearPond(x, z) || inLake(x, z)) return true;
   const at = spotOf(x, z);
   return !at || fallAt(...at) < 0.05;
 };
