@@ -24,6 +24,9 @@ export const voyage = await loading.open({
 
 // 重い本体は、画面を出してから読む。待つとお互いに待ち合うので、ここでは待たない
 import('./main').catch((error: unknown) => {
-  voyage.fail('準備の途中で止まってしまいました。ページを開き直してください。');
+  const reason = error instanceof Error ? error.message : String(error);
+  // 描画の仕組みごと止められていると、ページを開き直しても直らない
+  if (reason.includes('WebGL')) voyage.fail('ブラウザが 3D の描画（WebGL）を止めています。ブラウザをいったん終了して、起動し直してください。');
+  else voyage.fail(`準備の途中で止まってしまいました。ページを開き直してください。（${reason}）`);
   throw error;
 });
