@@ -67,6 +67,25 @@ const byOutlet = (x: number, z: number): boolean => {
   return at !== null && Math.hypot(at[1], at[2]) < FAR_OUTLET;
 };
 
+/** 湖から流れ出る川の岸から離れた長さ。水の中では負 */
+const besideOutlet = ([s, n, past]: ReturnType<typeof OUTLET.near>): number => {
+  const beside = Math.abs(n) - OUTLET.halfAt(s);
+  return past > 0 ? Math.hypot(Math.max(0, beside), past) : beside;
+};
+/** 湖から流れ出る川の床と、岸の陸の高さ */
+function outletFloor(x: number, z: number, at: ReturnType<typeof OUTLET.near>): number {
+  const out = besideOutlet(at);
+  const own = OUTLET.floorOf(...at);
+  const reach = Math.min(9, (out - 2) * 0.6);
+  if (reach <= 0 || out > 60) return own;
+  // 折れた曲がりの内側の陸では、一番近い川の点が急に入れ替わる。段にならないよう、その近くだけ、岸から離れるほど広く均す
+  const near = (k: number, r: number) => OUTLET.near(x + Math.cos(k) * r, z + Math.sin(k) * r);
+  if ([0, 1, 2, 3, 4, 5].every((k) => Math.abs(near(k * 1.047, reach)[0] - at[0]) < reach * 2.5)) return own;
+  let sum = 0;
+  for (let k = 0; k < 32; k++) sum += OUTLET.floorOf(...near(k * 2.4, reach * Math.sqrt((k + 0.5) / 32)));
+  return sum / 32;
+}
+
 function bake(tx: number, tz: number): Tile | null {
   const [x0, z0] = [tx * TILE, tz * TILE];
   const last = LINE.count - 1;
@@ -107,11 +126,10 @@ function bake(tx: number, tz: number): Tile | null {
       }
       const branch = tile.outlet && nearOutlet(x, z);
       if (tile.outlet && branch) {
-        const [os, on, past] = branch;
-        const beside = Math.abs(on) - OUTLET.halfAt(os);
-        const out = past > 0 ? Math.hypot(Math.max(0, beside), past) : beside;
+        const [os, on] = branch;
+        const out = besideOutlet(branch);
         // 遠くまで及ぶと、隣の区画との境に段ができる
-        floor = smoothMin(floor, OUTLET.floorOf(os, on, past) + 1.2 * Math.max(0, out - 60), 2.2);
+        floor = smoothMin(floor, outletFloor(x, z, branch) + 1.2 * Math.max(0, out - 60), 2.2);
         // 合流する所では、低い方の水面に合わせる
         if (out < away) level = OUTLET.levelAt(os, on);
         else if (out < 0) level = Math.min(level, OUTLET.levelAt(os, on));

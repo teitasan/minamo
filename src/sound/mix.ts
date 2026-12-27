@@ -52,16 +52,18 @@ export function mixOf(scene: Scene): Record<Loop, number> {
   const land = low ? 0 : near;
   // 川の音は、深く潜っても少し残る
   const stream = mix(S.deepStream, 1, near);
+  // カジカガエルは夕方から明け方に鳴くので、渓流の昼は、カエルの入っていない a に替える。流れの大きさは、入れ替わっても変えない
+  const calm = S.loops.mountain_stream_kajika / S.loops.river_stream_a;
   const levels: Record<Loop, number> = {
     // 渓流では、浅いほど川の音に場所を譲る
     underwater_ambience: out ? 0 : mix(1, ravine ? 0.35 : 0.65, near),
     underwater_bubbles_amb: dashing && !out ? 1 : 0,
-    mountain_stream_kajika: ravine ? stream : 0,
+    mountain_stream_kajika: ravine ? Math.sqrt(1 - hours.day ** 2) * stream : 0,
     waterfall_1: ravine ? fall * mix(0.45, 1, near) : 0,
     pond_kingfisher: pond ? near : 0,
     frog_pond_b: pond ? near : 0,
     // 低く厚い c を土台にし、浅い瀬では明るい a を重ねる。下流はほとんど c だけ
-    river_stream_a: mid || low ? riffle * stream : 0,
+    river_stream_a: ravine ? hours.day * calm * stream : mid || low ? riffle * stream : 0,
     river_stream_c: mid || low ? (1 - 0.25 * riffle) * stream * (low ? 0.7 : 1) : 0,
     summer_day_cicada: hours.day * land,
     summer_evening_higurashi: hours.twilight * land,

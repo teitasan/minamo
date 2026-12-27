@@ -17,13 +17,14 @@ function* along(from: number, to: number, stride: number, between: Between): Gen
 /** 川の底に岩を据える */
 function rockLayer({ floorOf, pointAt }: Course, between: Between) {
   const rocks: Rock[] = [];
-  const put = (s: number, n: number, r: number, { sunk = 0.32, flat = 1 } = {}) => {
+  const put = (s: number, n: number, r: number, { sunk = 0.32, flat = 1, rooted = false } = {}) => {
     const radii = [r * between(0.9, 1.35), r * flat * between(0.72, 1.05), r * between(0.85, 1.1)] as const;
-    // 斜面では、低い側が浮かないように据える。石が留まれないほど急な所（滝の面など）には置かない
+    // 斜面では、低い側が浮かないように据える。石が留まれないほど急な所（滝の面など）には置かない。
+    // rooted は、山から続く岩。急な岸にも食い込んでいる
     const around = [0, 1, 2, 3, 4, 5].map((k) => floorOf(s + Math.cos(k * 1.047) * r, n + Math.sin(k * 1.047) * r));
     const [low, high] = [Math.min(...around), Math.max(...around)];
-    if (high - low > r * 2.6) return;
-    const bed = Math.min(floorOf(s, n), low + radii[1] * 0.35);
+    if (!rooted && high - low > r * 2.6) return;
+    const bed = rooted ? low : Math.min(floorOf(s, n), low + radii[1] * 0.35);
     const [x, z] = pointAt(s, n);
     rocks.push({ center: [x, bed + radii[1] * (1 - 2 * sunk), z], radii, yaw: between(0, Math.PI * 2) });
   };
@@ -87,7 +88,11 @@ export function riverRocks(between: Between): Rock[] {
 export function outletRocks(between: Between): Rock[] {
   const { rocks, put } = rockLayer(OUTLET, between);
   const { plan, halfAt, bendAt } = OUTLET;
-  for (const [s, n, r] of plan.boulders) put(s, n, r, { sunk: 0.4 });
+  for (const [s, n, r] of plan.boulders) {
+    // 岸に掛かる大岩は、足元から水面の近くまで立つ岩場になる
+    const rooted = Math.abs(n) > halfAt(s) * 0.7;
+    put(s, n, r, rooted ? { sunk: 0.27, flat: 1.4, rooted } : { sunk: 0.4 });
+  }
   for (const { at: turn } of plan.turns) {
     if (turn < DOOR || turn > JOINED) continue;
     for (let i = 0; i < 13; i++) put(turn + between(-1, 1) * between(4, 38), between(-0.82, 0.82) * halfAt(turn), between(0.6, 2.1), { sunk: 0.3 });

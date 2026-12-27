@@ -57,6 +57,11 @@ export interface Turn {
   readonly drop: number;
   /** 手前の曲がりにできる淵の、一番深い所 */
   readonly pool: number;
+  /**
+   * 手前の切り替わりからここまで（0〜1）のうち、曲がる範囲。その前後は、まっすぐ流れる。
+   * 狭いほど急に折れる。なければ、全体を使ってゆるく曲がる
+   */
+  readonly bend?: readonly [from: number, to: number];
 }
 export const TURNS: readonly Turn[] = [
   { at: 690, heading: -0.5, drop: 0, pool: 0 },

@@ -15,14 +15,16 @@ type Table = Float32Array;
 /** 水の中の、岸の一番急な傾き */
 const STEEPEST = 2.4;
 
-/** 瀬から次の瀬までのうち、淵が一番深くなる所 */
-const PEAK = 0.42;
+/** 淵の一番深い所が、曲がりの真ん中より前にずれる割合。流れに押されて下流へずれる分（plan の lag）は、別に足す */
+const EARLY = 0.08;
 const HEAD = 1.3;
 /**
  * 瀬から次の瀬まで（t は 0〜1）の、淵の掘れ方（0〜1）。平らな底も、せり上がる土手も作らない。
  * 瀬を下った流れが頭を急に掘り、一番深い所を過ぎると力が抜けて、運んだ砂れきを次の瀬の頂まで長くゆるく積む
  */
-const scour = (t: number): number => (t / PEAK) ** HEAD * ((1 - t) / (1 - PEAK)) ** ((HEAD * (1 - PEAK)) / PEAK);
+const scour = (t: number, peak: number): number => (t / peak) ** HEAD * ((1 - t) / (1 - peak)) ** ((HEAD * (1 - peak)) / peak);
+/** 曲がりの切り替わりから次までの進み（0〜1）を、曲がる範囲の中での進みに直す。まっすぐな所では 0 か 1 */
+const turning = (t: number, [from, to]: readonly [number, number] = [0, 1]): number => clamp01((t - from) / (to - from));
 
 /** 設計図から、一本の川を作る。道のり s は、その川の線に沿って上流から測る */
 export function createCourse(plan: Plan) {
@@ -55,7 +57,7 @@ export function createCourse(plan: Plan) {
   function course(s: number): number {
     const i = turnBefore(s);
     const [a, b] = [TURNS[i]!, TURNS[i + 1]!];
-    const t = clamp01((s - a.at) / (b.at - a.at));
+    const t = turning((s - a.at) / (b.at - a.at), b.bend);
     const winding = mix(a.heading, b.heading, (1 - Math.cos(Math.PI * t)) / 2);
     const rugged = 0.5 * Math.sin((s / 260) * 2 * Math.PI + 0.6) + 0.17 * Math.sin((s / 97) * 2 * Math.PI + 1);
     return mix(rugged, winding, smooth(...plan.tamed, s));
@@ -104,7 +106,7 @@ export function createCourse(plan: Plan) {
   /** 曲がりの強さ（-1〜1）。符号は、えぐれる側（左が正） */
   function bendAt(s: number): number {
     const [a, b, t] = between(s);
-    return Math.sin(Math.PI * t) * (b.heading > a.heading ? -1 : 1);
+    return Math.sin(Math.PI * turning(t, b.bend)) * (b.heading > a.heading ? -1 : 1);
   }
 
   /** 渓流の段が、川を横切る傾き。段と段の間は、なめらかに移る */
@@ -224,8 +226,8 @@ export function createCourse(plan: Plan) {
   /** 一番深い筋の深さ */
   function deepest(s: number): number {
     const [r, m, l] = shareAt(s);
-    const [, { pool }, t] = between(s);
-    const dug = scour(t);
+    const [, { pool, bend: [from, to] = [0, 1] }, t] = between(s);
+    const dug = scour(t, (from + to) / 2 - EARLY);
     return r * (read(ravineDepth, s) + read(deeper, s)) + m * mix(MID.riffle, pool, dug) + l * mix(LOW.riffle, pool, dug);
   }
 
