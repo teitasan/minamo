@@ -533,6 +533,8 @@ export const CONFIG = {
   /** 音（sound.ts）。大きさは 1 が基準 */
   sound: {
     master: 0.9,
+    /** 音量バー（%）。初めの値と刻み。hear は、泳いでいない間にバーを動かしたあと、音を聞かせ続ける長さ（ミリ秒） */
+    volume: { initial: 80, step: 5, hear: 2000 },
     /** 鳴り続ける音の大きさ。素材ごとの音量の差は sound/tracks.ts で揃えてあるので、同じ値なら同じくらいに聞こえる */
     loops: {
       underwater_ambience: 1, underwater_bubbles_amb: 0.8,

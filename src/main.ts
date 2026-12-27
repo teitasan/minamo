@@ -94,7 +94,7 @@ const drawEcosystem = createEcosystemView(scene, shoals, sight);
 const drawAngler = createAnglerView(scene);
 const follow = new FollowCamera(camera, obstacles);
 const hud = createHud();
-const sound = createSound();
+const sound = createSound(() => ready && listen(0));
 const minimap = createMinimap();
 
 const readRecords = (): Records => parseRecords(load(RECORDS_KEY), SPECIES.map((s) => s.id));

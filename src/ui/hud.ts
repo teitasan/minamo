@@ -191,8 +191,13 @@ export function createScreens(on: { start(): Promise<boolean>; dex(): void; full
   const overlay = find('#overlay');
   const button = find('#start');
   const note = find('#note');
+  /** 押し始めたのが、下に並ぶボタンや音量バーか */
+  let gripped = false;
+  overlay.addEventListener('pointerdown', (e) => (gripped = !!(e.target as Element).closest('#extras')));
   overlay.addEventListener('click', async (e) => {
     const target = e.target as Element;
+    // 音量バーを引いたまま外で離しても、泳ぎ始めない（detail が 0 なら、キーで押した）
+    if (gripped && e.detail > 0 && !target.closest('#extras')) return;
     if (target.closest('#open-dex')) return on.dex();
     if (target.closest('#fullscreen')) return on.fullscreen();
     // ボタンの間を押し損ねても、泳ぎ始めない

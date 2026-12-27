@@ -5,6 +5,7 @@ import { LEVEL, LOOP_NAMES, LOOPS, SHOTS, STIR_TIME, STIRS, type Loop, type Shot
 
 const S = CONFIG.sound;
 const MUTED_KEY = 'minamo.muted';
+const VOLUME_KEY = 'minamo.volume';
 /** 長い録音を開いたときの大きさを抑えるため、少し粗く読む */
 const RATE = 32000;
 /** 止めたあと、音が消えきるまで待ってから休ませる（ミリ秒） */
@@ -20,6 +21,13 @@ export interface Voice {
 }
 /** 向きのある、鳴り続ける音 */
 export type Sides = Partial<Record<Loop, number>>;
+
+/** 保存した音量（%）。なければ初めの値 */
+function savedVolume(): number {
+  const saved = load(VOLUME_KEY);
+  const value = saved === null ? NaN : Number(saved);
+  return value >= 0 && value <= 100 ? value : S.volume.initial;
+}
 
 const decoder = () => new OfflineAudioContext(2, 1, RATE);
 /** 素材を読む。なければ、その音だけ鳴らさない */
@@ -51,7 +59,7 @@ function join(buffer: AudioBuffer, { span: [from, to], seam }: Track): readonly 
   return [(first + length) / rate, last / rate];
 }
 
-function createMixer(ctx: AudioContext) {
+function createMixer(ctx: AudioContext, volume: number) {
   const gain = (value: number, to: AudioNode) => {
     const node = new GainNode(ctx, { gain: value });
     node.connect(to);
@@ -64,7 +72,9 @@ function createMixer(ctx: AudioContext) {
   };
   // 重なって大きくなりすぎたときだけ抑える
   const limit = new DynamicsCompressorNode(ctx, { threshold: -8, knee: 6, ratio: 10, attack: 0.004, release: 0.2 });
-  limit.connect(ctx.destination);
+  // 遊ぶ人の決める音量は、抑えたあとに掛ける。前に掛けると、大きな音だけ下がり方が鈍る
+  const output = gain(volume / 100, ctx.destination);
+  limit.connect(output);
   const master = gain(0, limit);
   const outside = filter('lowpass', S.muffle.surface, master);
   const routes: Record<Track['route'], AudioNode> = { under: master, direct: master, outside };
@@ -129,6 +139,9 @@ function createMixer(ctx: AudioContext) {
       // 釣り上げられたときの音が途切れないように、消えるときはゆっくり
       master.gain.setTargetAtTime(on ? S.master : 0, ctx.currentTime, on ? 0.12 : 0.25);
     },
+    volume(percent: number) {
+      output.gain.setTargetAtTime(percent / 100, ctx.currentTime, 0.03);
+    },
     update(scene: Scene, sides: Sides) {
       const now = ctx.currentTime;
       if (now < nextMix) return;
@@ -146,41 +159,78 @@ function createMixer(ctx: AudioContext) {
   };
 }
 
-/** ゲームの音。ゲームの状態を受け取って鳴らすだけで、ゲームの側は音を知らない */
-export function createSound() {
+/**
+ * ゲームの音。ゲームの状態を受け取って鳴らすだけで、ゲームの側は音を知らない。
+ * hear は、泳いでいない間に音量を変えたとき、いまの様子を update で渡してもらうために呼ぶ
+ */
+export function createSound(hear: () => void) {
   const usable = 'AudioContext' in window;
   let ctx: AudioContext | undefined;
   let mixer: ReturnType<typeof createMixer> | undefined;
   let playing = false;
   let muted = load(MUTED_KEY) === '1';
+  let volume = savedVolume();
+  /** 音量を合わせるために、泳いでいない間も聞かせている */
+  let hearing = false;
   let rest: ReturnType<typeof setTimeout> | undefined;
+  let hush: ReturnType<typeof setTimeout> | undefined;
   const button = document.querySelector<HTMLButtonElement>('#sound')!;
-  const active = () => playing && !muted && !document.hidden;
+  const slider = document.querySelector<HTMLInputElement>('#volume')!;
+  const readout = document.querySelector<HTMLOutputElement>('#volume-value')!;
+  slider.step = String(S.volume.step);
+  const silent = () => muted || volume === 0;
+  const active = () => (playing || hearing) && !silent() && !document.hidden;
+  /** ブラウザは、押した操作の中でしか音を鳴らし始められない。音を待たずにゲームは始める */
+  const unlock = () => {
+    if (silent() || !usable) return;
+    ctx ??= new AudioContext();
+    mixer ??= createMixer(ctx, volume);
+    void ctx.resume().catch(() => {});
+  };
   const refresh = () => {
-    button.textContent = usable ? (muted ? '音 OFF' : '音 ON') : '音声利用不可';
-    button.disabled = !usable;
-    button.setAttribute('aria-pressed', String(!muted));
+    button.textContent = usable ? (silent() ? '音 OFF' : '音 ON') : '音声利用不可';
+    button.disabled = slider.disabled = !usable;
+    button.setAttribute('aria-pressed', String(!silent()));
+    slider.value = String(volume);
+    slider.classList.toggle('silent', silent());
+    readout.textContent = `${volume}%`;
     mixer?.active(active());
     clearTimeout(rest);
     // 一時停止や消音の間は、鳴り続ける音ごと止める
     if (active()) void ctx?.resume().catch(() => {});
     else rest = setTimeout(() => void ctx?.suspend().catch(() => {}), REST);
   };
-  button.addEventListener('click', () => {
-    muted = !muted;
+  const set = (off: boolean, percent = volume) => {
+    muted = off;
+    volume = percent;
     save(MUTED_KEY, muted ? '1' : '0');
+    save(VOLUME_KEY, String(volume));
+    mixer?.volume(volume);
     refresh();
+  };
+  button.addEventListener('click', () => {
+    // バーを0にして消していたら、初めの値に戻して鳴らす
+    if (silent()) set(false, volume || S.volume.initial);
+    else set(true);
+  });
+  slider.addEventListener('input', () => {
+    // 消しているときに動かしたら、鳴らし始める
+    set(false, slider.valueAsNumber);
+    if (playing) return;
+    hearing = true;
+    clearTimeout(hush);
+    hush = setTimeout(() => {
+      hearing = false;
+      refresh();
+    }, S.volume.hear);
+    unlock();
+    refresh();
+    hear();
   });
   document.addEventListener('visibilitychange', refresh);
   refresh();
   return {
-    /** ブラウザは、押した操作の中でしか音を鳴らし始められない。音を待たずにゲームは始める */
-    unlock() {
-      if (muted || !usable) return;
-      ctx ??= new AudioContext();
-      mixer ??= createMixer(ctx);
-      void ctx.resume().catch(() => {});
-    },
+    unlock,
     setPlaying(on: boolean) {
       playing = on;
       refresh();
