@@ -162,3 +162,28 @@ test('近い大きさの相手に噛みつかれて逃げ延びると、活力�
   expect(s.eco.wound(victim, from, 35)).toBe(true);
   expect(s.eco.wound(victim, from, 35)).toBe(false);
 });
+
+test('同距離の獲物は食性の順、同じ種なら群れに入った順で狙う', () => {
+  const { put, run } = setup();
+  const hunter = put('hunter', 20, 0, 0, 40);
+  put('ricefish', 3, 0, 4);
+  const first = put('minnow', 8, 0, 4);
+  put('minnow', 8, 0, 4);
+  run(DT);
+  expect(hunter.target).toBe(first);
+});
+
+test('追跡中の天敵は通常の警戒範囲の外でも見つけ、境界ちょうどでは逃げない', () => {
+  const flees = (distance: number) => {
+    const { put, run } = setup();
+    const prey = put('minnow', 8);
+    const hunter = put('hunter', 20, 0, distance);
+    hunter.mode = 'chase';
+    hunter.target = prey;
+    run(DT);
+    return prey.mode === 'flee';
+  };
+  const range = speciesOf('minnow').alarm * 1.3;
+  expect(flees(range - 0.001)).toBe(true);
+  expect(flees(range)).toBe(false);
+});

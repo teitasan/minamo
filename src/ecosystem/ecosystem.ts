@@ -136,10 +136,6 @@ export class Ecosystem {
     this.creatures.push(c);
   }
 
-  private *members(ids: readonly SpeciesId[]): Generator<Creature> {
-    for (const id of ids) yield* this.groups.get(id)!;
-  }
-
   count(id: SpeciesId): number {
     return this.creatures.reduce((n, c) => n + Number(c.species.id === id), 0);
   }
@@ -282,14 +278,18 @@ export class Ecosystem {
     if (c.buryTime > 0) c.mode = 'wander';
     let nearest = Infinity;
     if (wary > 0) {
-      for (const o of this.members(PREDATORS.get(species.id)!)) {
-        if (!o.alive || relationTo(o.size, c.size) !== 'prey') continue;
-        // 狩りの最中の相手は遠くからでも気づき、狩る気のない相手は近くまで許す
-        const range = wary * (o.mode === 'chase' ? 1.3 : lerp(0.6, 1, appetite(o.species.hunt!, o.energy.max - this.mood(o.species))));
-        const d = o.position.distanceToSquared(c.position);
-        if (d < nearest && d < range * range && this.sees(c, o.position, range)) {
-          nearest = d;
-          c.threat.copy(o.position);
+      // 追跡中の1.3倍が最大。種の順と個体の順を保ったまま、届かない相手は先に除く。
+      const limit = (wary * 1.3) ** 2;
+      for (const id of PREDATORS.get(species.id)!) {
+        for (const o of this.groups.get(id)!) {
+          if (!o.alive) continue;
+          const d = o.position.distanceToSquared(c.position);
+          if (d >= nearest || d >= limit || relationTo(o.size, c.size) !== 'prey') continue;
+          const range = wary * (o.mode === 'chase' ? 1.3 : lerp(0.6, 1, appetite(o.species.hunt!, o.energy.max - this.mood(o.species))));
+          if (d < range * range && this.sees(c, o.position, range)) {
+            nearest = d;
+            c.threat.copy(o.position);
+          }
         }
       }
       if (relationTo(visitor.size, c.size) === 'prey') {
@@ -329,24 +329,27 @@ export class Ecosystem {
     const range = huntingRange(appetite(hunt, max - mood), c.scale, sight);
     // 飢えると、確実でない相手にも噛みつく
     const least = max < Math.min(L.desperateAt, hunt.full) ? L.desperateLeast : 1;
-    for (const o of range > 0 ? this.members(species.diet) : []) {
-      if (!isExposed(o) || biteChance(c.size, o.size) < least) continue;
-      const d = o.position.distanceToSquared(c.position);
-      if (d < nearest && d < range ** 2 && this.sees(c, o.position, range)) {
-        nearest = d;
-        best = o;
+    if (range > 0) {
+      const limit = range ** 2;
+      for (const id of species.diet) {
+        for (const o of this.groups.get(id)!) {
+          if (!isExposed(o)) continue;
+          const d = o.position.distanceToSquared(c.position);
+          if (d < nearest && d < limit && biteChance(c.size, o.size) >= least && this.sees(c, o.position, range)) {
+            nearest = d;
+            best = o;
+          }
+        }
       }
     }
     // 小魚を食べる種は、小さなプレイヤーも狙う。普段の獲物より早い空腹で、遠くからでも寄ってくる
     const temptedRange = huntingRange(appetite(hunt, max - D.temptation - mood), c.scale, sight);
     const tempted = visitor.alive && temptedRange > 0;
     // 水草の中のプレイヤーには、目立つ動きをしない限り気づかない
-    const sheltered = this.covers(visitor.position) && !visitor.loud;
-    // 一度に追うのは1匹だけ
-    const free = tempted && !sheltered && !this.chaserOf(visitor);
-    if (free && species.diet.includes('minnow') && relationTo(c.size, visitor.size) === 'prey') {
+    if (tempted && species.diet.includes('minnow') && relationTo(c.size, visitor.size) === 'prey') {
       const d = visitor.position.distanceToSquared(c.position);
-      if (d < nearest && d < temptedRange ** 2 && this.sees(c, visitor.position, temptedRange)) best = visitor;
+      if (d < nearest && d < temptedRange ** 2 && (visitor.loud || !this.covers(visitor.position))
+        && !this.chaserOf(visitor) && this.sees(c, visitor.position, temptedRange)) best = visitor;
     }
     if (best) this.pursue(c, best, best === visitor ? D.windup : 0);
   }
@@ -568,8 +571,12 @@ export class Ecosystem {
     if (searching(c, this.mood(c.species)) === 0) return () => 0;
     return (at) => {
       let count = 0;
-      for (const o of this.members(c.species.diet)) {
-        if (o.alive && relationTo(c.size, o.size) === 'prey' && o.position.distanceToSquared(at) < F.preyRange ** 2) count++;
+      for (const id of c.species.diet) {
+        for (const o of this.groups.get(id)!) {
+          if (o.alive && relationTo(c.size, o.size) === 'prey' && o.position.distanceToSquared(at) < F.preyRange ** 2) {
+            if (++count >= F.plenty) return 1;
+          }
+        }
       }
       return Math.min(1, count / F.plenty);
     };
@@ -685,6 +692,7 @@ export class Ecosystem {
       if (o === c || !o.alive) continue;
       const dx = c.position.x - o.position.x;
       const dz = c.position.z - o.position.z;
+      if (Math.abs(dx) >= range || Math.abs(dz) >= range) continue;
       const d = Math.hypot(dx, dz);
       if (d >= range) continue;
       // ぴったり重なっていたら、それぞれの向いている方へ分かれる
@@ -708,7 +716,8 @@ export class Ecosystem {
     const { sideways } = species;
     /** 進む向きに対する、体の向き */
     const aside = sideways ? (Math.PI / 2) * sideOf(c) : 0;
-    const ground = floorHeight(position.x, position.z) + footing(c);
+    const fromFloor = floorHeight(position.x, position.z);
+    const ground = fromFloor + footing(c);
     const grounded = position.y <= ground + 0.02;
     if (c.mode === 'flee') {
       c.fleeTime -= dt;
@@ -771,13 +780,14 @@ export class Ecosystem {
       c.goalTime = 0;
     }
     // 岸の斜面は登らない
-    const rise = floorHeight(position.x, position.z);
-    if (rise > this.levelled(species.height[1], position.x, position.z) && rise > floorHeight(fromX, fromZ)) {
+    let rise = floorHeight(position.x, position.z);
+    if (rise > fromFloor && rise > this.levelled(species.height[1], position.x, position.z)) {
+      rise = fromFloor;
       position.x = fromX;
       position.z = fromZ;
       c.goalTime = 0;
     }
-    const floor = floorHeight(position.x, position.z) + footing(c);
+    const floor = rise + footing(c);
     if (position.y < floor) {
       position.y = floor;
       velocity.y = 0;
@@ -857,12 +867,13 @@ export class Ecosystem {
     position.addScaledVector(velocity, dt).addScaledVector(c.flow, dt);
     // 岸や中州には乗り上げない
     const rise = floorHeight(position.x, position.z);
-    if (rise > waterAt(position.x, position.z) - 0.2 && rise > floorHeight(fromX, fromZ)) {
+    let surface = waterAt(position.x, position.z);
+    if (rise > surface - 0.2 && rise > floorHeight(fromX, fromZ)) {
       position.x = fromX;
       position.z = fromZ;
+      surface = waterAt(fromX, fromZ);
     }
     // 水面に沿って下る。滝では、流れに置いていかれて落ちる。沈んでいれば、浮かび上がる
-    const surface = waterAt(position.x, position.z);
     if (Math.abs(position.y - surface) <= AFLOAT) position.y = surface;
     else if (position.y < surface) position.y += 2 * dt;
     this.depart(c);
