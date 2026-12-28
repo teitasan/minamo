@@ -15,8 +15,8 @@ const open = createObstacles({ rocks: [], logs: [], weeds: [] });
 
 type Cover = (x: number, y: number, z: number) => boolean;
 
-function setup({ luck = 0, cover = (() => false) as Cover, obstacles = open, events = {} as GameEvents } = {}) {
-  const game = new Game(obstacles, cover, () => luck, events);
+function setup({ observing = false, luck = 0, cover = (() => false) as Cover, obstacles = open, events = {} as GameEvents } = {}) {
+  const game = new Game(obstacles, cover, () => luck, events, undefined, observing);
   // 捕食や追跡の距離・体長比を、開始体長の調整から独立させる
   game.size = 10;
   game.player.scale = 1;
@@ -407,4 +407,46 @@ test('毒のあるものを食べると、しばらく泳ぎが鈍り、力は�
   expect(game.player.cruiseSpeed).toBeLessThan(cruiseSpeed * 0.7);
   run(CONFIG.vitals.numbTime);
   expect(game.player.cruiseSpeed).toBeGreaterThan(cruiseSpeed * 0.95);
+});
+
+test('観察中は近くの小魚が逃げず、追尾しても噛みつけない', () => {
+  const normal = setup();
+  const startled = normal.put('minnow', 5, 0, 1);
+  normal.run(DT);
+  expect(startled.mode).toBe('flee');
+
+  const { game, put, run } = setup({ observing: true });
+  const fish = put('minnow', 5, 0, 1);
+  run(DT);
+  expect(fish.mode).not.toBe('flee');
+  expect(game.pointed).toBe(fish);
+  expect(game.toggleLock(0, 0)).toBe(true);
+  game.bite();
+  run(0.4);
+  expect(game.locked).toBe(fish);
+  expect(game.strikes).toBe(0);
+  expect(game.aimed).toBeNull();
+  expect(fish.alive).toBe(true);
+});
+
+test('観察中の天敵はプレイヤーを無視し、小魚を追う。小魚も天敵からは逃げる', () => {
+  const { game, hunter, put, run } = chasedBy({ observing: true }, 3);
+  expect(game.chaser).toBeNull();
+  const fish = put('minnow', 5, 0, -1);
+  hunter.senseTime = 0;
+  run(DT);
+  expect(hunter.target).toBe(fish);
+  expect(fish.mode).toBe('flee');
+  run(2);
+  expect(game.bites).toBe(0);
+});
+
+test('観察中は時間が進んでも空腹や成長がなく、ダッシュしても消耗しない', () => {
+  const { game, run } = setup({ observing: true });
+  const before = game.time;
+  run(4, { ...STILL, thrust: true, dash: true });
+  expect(game.time).not.toBe(before);
+  expect(game.size).toBe(10);
+  expect(game.vitals).toEqual(fullVitals());
+  expect(game.angler.lure).toBeNull();
 });

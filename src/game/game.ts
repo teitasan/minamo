@@ -162,6 +162,7 @@ export class Game {
     private readonly random: () => number,
     private readonly events: GameEvents = {},
     readonly lineage: Lineage = FIRST,
+    readonly observing = false,
   ) {
     this.player = new Swimmer(obstacles, (x, z, strength) => events.ripple?.(x, z, strength));
     this.player.scale = this.size / 10;
@@ -218,6 +219,7 @@ export class Game {
     return {
       position: this.player.pose.position,
       velocity: this.player.velocity,
+      observing: this.observing,
       get size() {
         return game.size;
       },
@@ -316,7 +318,7 @@ export class Game {
   }
 
   bite(): void {
-    this.biteWish = B.buffer;
+    if (!this.observing) this.biteWish = B.buffer;
   }
 
   /** 見ている方の相手を狙う。食べられない天敵も狙える。すでに狙っていれば外す。狙う相手がいなければ false */
@@ -389,7 +391,9 @@ export class Game {
     const { x, y, z } = player.pose.position;
     this.hidden = !player.airborne && this.cover(x, y, z);
 
-    if (!this.death && !this.next) {
+    if (this.observing) {
+      this.focus(dt, intent);
+    } else if (!this.death && !this.next) {
       const resting = this.hidden && player.velocity.length() < player.cruiseSpeed * 0.2;
       this.vitals = tick(this.vitals, dt, {
         spend: this.dashing ? CONFIG.swim.dashCostPerSecond / this.boost('store') : 0,
@@ -414,7 +418,7 @@ export class Game {
     this.moveKin(dt);
     // 追われているときと襲われない間は、投げ込ませない
     const calm = !this.death && !this.next && !this.guarded && this.courtship === 0 && this.safeTime <= 0 && !this.chaser;
-    this.angler.step(dt, player, this.size, { ...intent, dash: this.dashing }, calm);
+    if (!this.observing) this.angler.step(dt, player, this.size, { ...intent, dash: this.dashing }, calm);
     this.time = (this.time + dt / CONFIG.day.length) % 1;
     const sky = skyAt(this.time);
     this.rouseWait -= dt;
@@ -439,6 +443,11 @@ export class Game {
     return this.lungeTime > 0;
   }
 
+  private focus(dt: number, intent: SwimIntent): void {
+    this.holdLock(dt);
+    this.pointed = this.locked ?? this.seek(intent.lookYaw, intent.lookPitch);
+  }
+
   private hunt(dt: number, intent: SwimIntent): void {
     if (this.angler.fight) {
       this.aimed = this.pointed = this.locked = null;
@@ -446,8 +455,7 @@ export class Game {
       this.biteWait -= dt;
       return;
     }
-    this.holdLock(dt);
-    this.pointed = this.locked ?? this.seek(intent.lookYaw, intent.lookPitch);
+    this.focus(dt, intent);
     this.aimed = this.findTarget(intent);
     this.biteWait -= dt;
     this.biteWish -= dt;

@@ -14,7 +14,7 @@ export interface Frame {
   readonly x: number;
   readonly y: number;
   /** 噛みついたら食べられる確率。枠の色になる */
-  readonly chance: number;
+  readonly chance: number | null;
   /** 今噛みつけば届くか。届かないうちは薄くする */
   readonly reachable: boolean;
   /** 噛んだことのある相手の、残りの活力（0〜1）。まだ噛んでいなければ null */
@@ -215,7 +215,7 @@ export function createHud() {
       lock.hidden = !at;
       if (!at) return;
       lock.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
-      lock.style.setProperty('--line', edibilityColor(at.chance));
+      lock.style.setProperty('--line', at.chance === null ? '#d9fff7' : edibilityColor(at.chance));
       lock.classList.toggle('reachable', at.reachable);
       lockGauge.hidden = at.gauge === null;
       if (at.gauge !== null) lockLeft.style.width = percent(at.gauge * 100);
@@ -265,7 +265,7 @@ const START_LABEL: Record<Screen, string> = {
   over: 'もう一度',
 };
 
-export function createScreens(on: { start(): Promise<boolean>; dex(): void; fullscreen(): void }) {
+export function createScreens(on: { start(switchMode: boolean): Promise<boolean>; dex(): void; fullscreen(): void }) {
   const overlay = find('#overlay');
   const button = find('#start');
   const note = find('#note');
@@ -281,9 +281,9 @@ export function createScreens(on: { start(): Promise<boolean>; dex(): void; full
     // ボタンの間を押し損ねても、泳ぎ始めない
     if (target.closest('#extras')) return;
     // 結果を読んでいる間の誤クリックで始めないよう、終わった後はボタンだけで始める
-    if (document.body.dataset.screen === 'over' && !target.closest('#start')) return;
+    if (document.body.dataset.screen === 'over' && !target.closest('#start, #switch-mode')) return;
     note.textContent = '';
-    if (!(await on.start())) note.textContent = 'マウスを固定できませんでした。少し待って、もう一度クリックしてください。';
+    if (!(await on.start(!!target.closest('#switch-mode')))) note.textContent = 'マウスを固定できませんでした。少し待って、もう一度クリックしてください。';
   });
   return {
     show(screen: Screen) {
