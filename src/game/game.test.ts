@@ -455,5 +455,5 @@ test('観察中は時間が進んでも空腹や成長がなく、ダッシュ�
   expect(game.time).not.toBe(before);
   expect(game.size).toBe(10);
   expect(game.vitals).toEqual(fullVitals());
-  expect(game.angler.lure).toBeNull();
+  expect(game.anglers.every(({ lure }) => lure === null)).toBe(true);
 });

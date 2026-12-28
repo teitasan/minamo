@@ -139,7 +139,7 @@ export function createAnglerView(scene: THREE.Scene) {
       else glint.position.copy(bait.position);
       glint.quaternion.copy(camera.quaternion);
       const far = glint.position.distanceTo(camera.position);
-      glint.scale.setScalar(gleam >= 0 ? far * 0.035 * Math.sin((0.25 + (gleam / GLINT_RUN) * 0.75) * Math.PI) : bait.scale.x * 0.6 * (1 - reveal));
+      glint.scale.setScalar(gleam >= 0 ? far * 0.02 * Math.sin((0.25 + (gleam / GLINT_RUN) * 0.75) * Math.PI) : bait.scale.x * 0.6 * (1 - reveal));
     }
     const total = end.distanceTo(from);
     // 口元に近いほど区切りを細かくする

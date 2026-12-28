@@ -91,7 +91,7 @@ scene.add(fish.group, kinfolk.group, crumbs.points, gulp.points);
 const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 250);
 const sight = createSight(camera, scenery.sunward);
 const drawEcosystem = createEcosystemView(scene, shoals, sight);
-const drawAngler = createAnglerView(scene);
+const drawAnglers = Array.from({ length: CONFIG.angling.anglers }, () => createAnglerView(scene));
 const follow = new FollowCamera(camera, obstacles);
 const hud = createHud();
 const sound = createSound(() => ready && listen(0));
@@ -602,17 +602,16 @@ function draw(now: number) {
   sight.refresh();
   drawPlayer(drawn);
   drawKin(drawn);
-  const { lure } = game.angler;
   const eaten = swallow(drawn);
   creatures.length = carcasses.length = 0;
   for (const region of game.ecosystems) {
     for (const c of region.creatures) creatures.push(c);
     for (const c of region.carcasses) carcasses.push(c);
   }
-  if (lure) creatures.push(lure);
+  for (const { lure } of game.anglers) if (lure) creatures.push(lure);
   if (eaten) creatures.push(eaten);
   drawEcosystem(creatures, carcasses, alpha, drawn);
-  drawAngler(game.angler, pose, game.player.scale, camera, alpha, drawn);
+  for (const [i, draw] of drawAnglers.entries()) draw(game.anglers[i]!, pose, game.player.scale, camera, alpha, drawn);
   scenery.setSky(game.time, skyAt(game.time));
   scenery.brush(pose.position, 0.9 + 1.1 * game.player.scale, game.player.velocity);
   scenery.setCamera(camera.position);

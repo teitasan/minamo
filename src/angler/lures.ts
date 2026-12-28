@@ -19,27 +19,30 @@ export const LURES: readonly Lure[] = [
   {
     id: 'insect', name: 'バッタのルアー',
     note: '本物は気ままに漂う。まっすぐ岸へ、同じ拍子で跳ねるなら偽物。',
-    aimsAt: [0, 18], size: [4, 5], speed: 2.4,
+    aimsAt: [0, 30], size: [4, 5], speed: 2.4,
   },
   {
     id: 'minnow', name: 'オイカワのルアー',
     note: '本物は群れで泳ぐ。1匹だけで、進んでは止まるなら偽物。',
-    aimsAt: [0, 32], size: [7, 10], speed: 4.2,
+    aimsAt: [0, Infinity], size: [7, 10], speed: 4.2,
   },
   {
     id: 'shrimp', name: 'テナガエビのルアー',
     note: '本物は近づくと後ろへ跳ね、砂に潜る。逃げずに同じ拍子で跳ね続けるなら偽物。',
-    aimsAt: [0, 24], size: [5, 7.5], speed: 3.4,
+    aimsAt: [0, 45], size: [5, 7.5], speed: 3.4,
   },
   {
     id: 'hunter', name: 'ブルーギルのルアー',
-    note: '近づいても逃げないブルーギルはいない。慌てて噛まず、口元の糸が光らないか見ること。',
+    note: '近づいても逃げないブルーギルはいない。噛みつく前に目の前で待てば、口元の糸が一瞬光ることがある。',
     aimsAt: [28, Infinity], size: [16, 22], speed: 5,
   },
 ];
 
-/** プレイヤーの体長で狙ってくるルアーから、一つ選ぶ */
-export function chooseLure(playerSize: number, random: () => number): Lure {
-  const fits = LURES.filter(({ aimsAt: [min, max] }) => playerSize >= min && playerSize < max);
+/** プレイヤーの体長で狙ってくるルアーから、一つ選ぶ。その水にいない生き物に似せると、ひと目で見破られる */
+export function chooseLure(playerSize: number, random: () => number, lives: (id: SpeciesId) => boolean = () => true): Lure {
+  const local = LURES.filter(({ id }) => lives(id));
+  const pool = local.length > 0 ? local : LURES;
+  const aimed = pool.filter(({ aimsAt: [min, max] }) => playerSize >= min && playerSize < max);
+  const fits = aimed.length > 0 ? aimed : pool;
   return fits[Math.floor(random() * fits.length)]!;
 }

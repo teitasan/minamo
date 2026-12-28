@@ -94,7 +94,7 @@ export class Game {
   private rouseWait = 0;
   /** 相手の現れた水域 */
   courtArea: Area | null = null;
-  readonly angler: Angler;
+  readonly anglers: readonly Angler[];
   /** 今の時刻（0〜1）。0 が真夜中 */
   time: number = CONFIG.day.start;
   vitals: Vitals = fullVitals();
@@ -183,14 +183,14 @@ export class Game {
         left: (c) => this.handOver(area, c),
       }, area, this.player.current),
     }));
-    this.angler = new Angler(obstacles, random, {
+    this.anglers = Array.from({ length: CONFIG.angling.anglers }, () => new Angler(obstacles, random, {
       ripple: (x, z, strength) => events.ripple?.(x, z, strength),
       freed: (lure) => {
         this.safeTime = D.safeTime;
         events.freed?.(lure);
       },
       landed: () => this.die(null, true),
-    });
+    }));
     this.rouse();
   }
 
@@ -224,6 +224,11 @@ export class Game {
         return game.dashing || game.biteWait > 0;
       },
     };
+  }
+
+  /** 魚を掛けている釣り人。いなければ、一人目 */
+  get angler(): Angler {
+    return this.anglers.find((a) => a.fight || a.landed) ?? this.anglers[0]!;
   }
 
   /** プレイヤーのいる水域 */
@@ -260,7 +265,7 @@ export class Game {
 
   /** 別の場所へ一瞬で移す。追っ手も釣り人も親も、置いていく。調べものに使う */
   travel({ x, y, z }: Vector3, yaw: number): void {
-    this.angler.packUp();
+    for (const angler of this.anglers) angler.packUp();
     this.player.place(x, y, z, yaw);
     this.locked = this.pointed = this.aimed = this.prey = this.partner = this.parent = null;
     this.lungeTime = this.biteWish = this.courtship = this.guardTime = 0;
@@ -307,7 +312,7 @@ export class Game {
   /** 噛みつける相手。ルアーは獲物と見分けずに扱う */
   private *targets(): Generator<Creature> {
     for (const { ecosystem } of this.awake) yield* ecosystem.creatures;
-    if (this.angler.lure) yield this.angler.lure;
+    for (const { lure } of this.anglers) if (lure) yield lure;
   }
 
   bite(): void {
@@ -407,7 +412,13 @@ export class Game {
     this.moveKin(dt);
     // 追われているときと襲われない間は、投げ込ませない
     const calm = !this.death && !this.next && !this.guarded && this.courtship === 0 && this.safeTime <= 0 && !this.chaser;
-    if (!this.observing) this.angler.step(dt, player, this.size, { ...intent, dash: this.dashing }, calm);
+    if (!this.observing) {
+      const { fight } = this.angler;
+      for (const angler of this.anglers) {
+        const others = this.anglers.filter((a) => a !== angler && a.present).map((a) => a.foot);
+        angler.step(dt, player, this.size, { ...intent, dash: this.dashing }, calm && !fight, others);
+      }
+    }
     this.time = (this.time + dt / CONFIG.day.length) % 1;
     const sky = skyAt(this.time);
     this.rouseWait -= dt;
@@ -469,8 +480,10 @@ export class Game {
   }
 
   private snap(prey: Creature): void {
-    if (prey === this.angler.lure) {
-      const lure = this.angler.hook();
+    const angler = this.anglers.find((a) => a.lure === prey);
+    if (angler) {
+      const lure = angler.hook();
+      for (const other of this.anglers) if (other !== angler) other.recall();
       this.events.hooked?.(lure);
       return;
     }

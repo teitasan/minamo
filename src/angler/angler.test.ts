@@ -1,6 +1,5 @@
 import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
-import { fullVitals } from '../rules/vitals';
 import { CONFIG } from '../config';
 import { Game, type GameEvents } from '../game/game';
 import type { SwimIntent } from '../player/swimmer';
@@ -135,45 +134,75 @@ test('食いつくまでは本物の生き物として扱い、食いつくと�
   expect(angler.snagged).toBeNull();
 });
 
-test('糸は、噛みつきが届く手前まで近づいたときだけ、運がよければ一瞬光る', () => {
-  /** 泳ぎながら近づき、噛みつきが届くまでに光った時間を返す。光らなければ null */
-  const approach = (size: number, luck: number, dash: boolean): number | null => {
-    // 投げ込むまでは乱数を使い、その後は決まった運にする
+test('糸は、噛みつきが届く所まで寄って待ったときだけ、運がよければ一瞬光る', () => {
+  /** ルアーから、噛みつきの届く距離の share 倍だけ離れて待つ。6秒の間に光ったか */
+  const wait = (size: number, share: number, luck: number): boolean => {
     let fixed = false;
     const dice = seeded(5);
     const { game } = setup({ random: () => (fixed ? luck : dice()) });
     const { angler, player } = game;
     game.size = size;
-    game.angler.cast(player.pose.position, size);
+    player.scale = size / 10;
+    angler.cast(player.pose.position, size);
     fixed = true;
     const lure = angler.lure!;
-    const intent = { ...STILL, thrust: true, dash };
-    let seen: number | null = null;
     for (let t = 0; t < 6; t += DT) {
-      // 泳ぎが最高速に乗ってから届くよう、正面の少し先に置く
-      if (t === 0) lure.position.copy(player.pose.position).add(new Vector3(0, 0, 22 * player.scale ** 0.4));
-      const { x, y } = player.pose.position;
-      lure.position.set(x, y, lure.position.z);
-      lure.velocity.set(0, 0, 0);
-      const d = lure.position.distanceTo(player.pose.position);
-      if (d < biteReach(player.scale, lure.scale)) break;
-      if (angler.glint > 0) {
-        seen ??= t;
-        expect(d).toBeLessThan(biteReach(player.scale, lure.scale) + 5 * player.scale ** 0.4);
-      }
-      game.vitals = fullVitals();
-      game.step(DT, intent);
-      if (seen !== null && t - seen > 3) break;
-      if (lure.position.distanceTo(player.pose.position) < biteReach(player.scale, lure.scale)) return seen === null ? null : t - seen;
+      player.pose.position.copy(lure.position).add(new Vector3(0, 0, biteReach(player.scale, lure.scale) * share));
+      angler.step(DT, player, size, STILL, true);
+      if (angler.glint > 0) return true;
     }
-    return seen;
+    return false;
   };
   for (const size of [10, 25, 45]) {
-    expect(approach(size, 0.99, false)).toBeNull();
-    // ふつうに泳いでいれば、見てから止まれる。ダッシュで突っ込むと間に合わない
-    expect(approach(size, 0, false)).toBeGreaterThan(0.33);
-    expect(approach(size, 0, true)).toBeLessThan(0.28);
+    expect(wait(size, 1.2, 0)).toBe(false);
+    expect(wait(size, 0.8, 0)).toBe(true);
+    expect(wait(size, 0.8, 0.99)).toBe(false);
   }
+});
+
+test('狭い渓流でも、ルアーは15秒は水中にあり、そばに魚がいれば、もうしばらく粘る', () => {
+  const obstacles = createObstacles(createWorldLayout());
+  const [px, pz] = pointAt(110);
+  const soak = (seed: number, near: boolean): number | null => {
+    const { game } = setup({ obstacles, seed });
+    const { angler, player } = game;
+    if (!angler.cast(new Vector3(px, levelAt(110) - 5, pz), 45)) return null;
+    // 渓流にいない生き物には似せない
+    expect(angler.lure!.species.id).not.toBe('hunter');
+    let t = 0;
+    for (; angler.lure && t < 90; t += DT) {
+      player.pose.position.copy(angler.lure.position).add(new Vector3(0, near ? 8 : 200, 0));
+      angler.step(DT, player, 45, STILL, true);
+    }
+    return t;
+  };
+  let casts = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    const alone = soak(seed, false);
+    if (alone === null) continue;
+    casts++;
+    expect(alone).toBeGreaterThan(CONFIG.angling.soak);
+    expect(soak(seed, true)).toBeGreaterThan(alone + CONFIG.angling.teaseTime * 0.4);
+  }
+  expect(casts).toBeGreaterThan(3);
+});
+
+test('二人が離れた岸からルアーを出し、片方に掛かると、もう片方は引き上げる', () => {
+  const { game, run } = setup();
+  const [one, two] = game.anglers as [typeof game.angler, typeof game.angler];
+  const at = game.player.pose.position;
+  expect(one.cast(at, game.size)).toBe(true);
+  expect(two.cast(at, game.size, [one.foot])).toBe(true);
+  expect(one.foot.distanceTo(two.foot)).toBeGreaterThanOrEqual(CONFIG.angling.apart);
+  two.lure!.position.copy(at).add(new Vector3(0, 0, 1.5));
+  run(DT);
+  game.bite();
+  run(0.4);
+  expect(game.angler).toBe(two);
+  expect(two.fight).not.toBeNull();
+  // 掛かっている間は、新しく投げ込まれもしない
+  for (let t = 0; t < 12 && one.lure; t += DT) one.step(DT, game.player, game.size, STILL, false);
+  expect(one.lure).toBeNull();
 });
 
 test('エビのルアーは、水底から跳ねては沈みながら引かれる', () => {
@@ -231,7 +260,7 @@ test('引かれている間に逆へダッシュすれば、糸が切れてル�
   expect(game.death).toBeNull();
   // 直後にまた投げ込まれたり、襲われたりしない
   expect(game.safeTime).toBeGreaterThan(1);
-  expect(game.angler.wait).toBeGreaterThan(20);
+  for (const { wait } of game.anglers) expect(wait).toBeGreaterThan(8);
 });
 
 test('糸が岩にこすれると、逆らわなくても傷んでいく', () => {

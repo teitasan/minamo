@@ -22,7 +22,7 @@ const open = createObstacles({ rocks: [], logs: [], weeds: [] });
 
 function setup({ seed = 3, obstacles = open, lineage = FIRST as Lineage, events = {} as GameEvents } = {}) {
   const game = new Game(obstacles, () => false, seeded(seed), events, lineage);
-  game.angler.wait = Infinity;
+  for (const angler of game.anglers) angler.wait = Infinity;
   const run = (seconds: number, each?: () => void) => {
     for (let i = 0; i < seconds * 60; i++) {
       each?.();

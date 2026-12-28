@@ -6,7 +6,7 @@ import { createCreature, type Creature } from '../ecosystem/creature';
 import type { Swimmer, SwimIntent } from '../player/swimmer';
 import { biteReach } from '../rules/bite';
 import { noShake, shake, wearRate, type Shake } from '../rules/line';
-import { areaAt, settled, type Area } from '../world/areas';
+import { areaAt, settled, stockOf, type Area } from '../world/areas';
 import type { Obstacles } from '../world/obstacles';
 import { floorHeight, waterAt } from '../world/terrain';
 import { chooseLure, type Lure } from './lures';
@@ -63,13 +63,18 @@ export class Angler {
   wait: number;
   private kind: Lure | null = null;
   private lureTime = 0;
+  /** 引く秒数と止める秒数。寄せる距離に合わせて、投げ込むたびに決める */
+  private twitch: readonly [pull: number, rest: number] = [1, 1];
+  /** 引き上げ始めてからの秒数 */
+  private liftTime = 0;
   private depth = 0;
   private leaving = false;
-  /** プレイヤーが、噛みつきの届く手前まで来ているか */
+  /** プレイヤーが、噛みつきの届く所まで来ているか */
   private close = false;
   private shaking: Shake = noShake;
   private readonly offset = new Vector3();
   private readonly mouth = new Vector3();
+  private readonly away = new Vector3();
 
   constructor(
     private readonly obstacles: Obstacles,
@@ -123,6 +128,13 @@ export class Angler {
     player.carry(dt, this.mouth, 13);
   }
 
+  /** 泳がせているルアーを引き上げにかかる。ほかの釣り人に魚が掛かったときに使う */
+  recall(): void {
+    this.leaving = true;
+    // 糸を切って逃げた直後に、入れ替わりで投げ込まない
+    this.wait = Math.max(this.wait, A.wait[0]);
+  }
+
   /** 引き合いの力を、泳ぐ前の速度に足す */
   pull(dt: number, player: Swimmer): void {
     const { fight, offset, tip } = this;
@@ -136,21 +148,22 @@ export class Angler {
     if (lack > 0) player.velocity.addScaledVector(offset, Math.min(lack, force * dt));
   }
 
-  step(dt: number, player: Swimmer, size: number, intent: SwimIntent, calm: boolean): void {
+  /** others は、ほかの釣り人の足元 */
+  step(dt: number, player: Swimmer, size: number, intent: SwimIntent, calm: boolean, others: readonly Vector3[] = []): void {
     if (this.fight) {
       this.struggle(dt, this.fight, player, intent);
     } else if (this.lure) {
       this.retrieve(dt, this.lure, player);
     } else if (calm) {
       this.wait -= dt;
-      if (this.wait <= 0 && !this.cast(player.pose.position, size)) this.wait = 1;
+      if (this.wait <= 0 && !this.cast(player.pose.position, size, others)) this.wait = 1;
     }
   }
 
   // ---- ルアー ----
 
   /** near の近くへ投げ込む。よい場所がなければ false */
-  cast(near: Vector3, playerSize: number): boolean {
+  cast(near: Vector3, playerSize: number, others: readonly Vector3[] = []): boolean {
     const area = areaAt(near.x, near.z);
     if (!area.holds(near.x, near.z)) return false;
     for (let i = 0; i < 24; i++) {
@@ -161,15 +174,16 @@ export class Angler {
       const surface = waterAt(x, z);
       if (!area.holds(x, z) || Math.abs(area.share(x, z)[1]) > 0.5 - 16 / area.depth || floorHeight(x, z) > surface - 9 * area.shoaling) continue;
       if (!settled(x, z) || this.obstacles.solidDistance(x, surface - 3, z) < 2) continue;
-      if (!this.standNear(area, x, z)) continue;
-      this.kind = chooseLure(playerSize, this.random);
+      if (!this.standNear(area, x, z, others)) continue;
+      this.kind = chooseLure(playerSize, this.random, (id) => stockOf(area, speciesOf(id)).population > 0);
       const species = speciesOf(this.kind.id);
       // どの体長で食いついても、一口で飲み込める大きさにする
       const largest = playerSize / (CONFIG.size.swallowRatio + 0.05);
       const lure = createCreature(species, Math.min(this.between(...this.kind.size), largest), -1, new Vector3(x, surface, z), this.random);
       lure.yaw = lure.previousYaw = Math.atan2(this.tip.x - x, this.tip.z - z);
       this.lure = lure;
-      this.lureTime = 0;
+      this.lureTime = this.liftTime = 0;
+      this.twitch = this.rhythm(Math.hypot(this.tip.x - x, this.tip.z - z) - A.retrieveUntil);
       this.leaving = this.close = false;
       const bed = floorHeight(x, z);
       this.depth = species.motion === 'bottom' ? bed : clamp(near.y + this.between(-3, 3), Math.min(bed + 3, surface - 1.5), surface - 1.5 - 1.5 * area.shoaling);
@@ -179,12 +193,22 @@ export class Angler {
     return false;
   }
 
+  /** run だけ寄せるのに、短くても soak 秒かかる引き方。引く速さは変えず、引きを小さく、間を長くする */
+  private rhythm(run: number): readonly [pull: number, rest: number] {
+    const [pull, rest] = A.twitch;
+    const { speed } = this.kind!;
+    const natural = (run / (speed * pull)) * (pull + rest);
+    if (natural >= A.soak) return [pull, rest];
+    const long = MathUtils.lerp(A.longRest, rest, natural / A.soak);
+    return [Math.max(0.2, (run * long) / (A.soak * speed - run)), long];
+  }
+
   /** 糸の長さが足りる、一番近い岸に立つ。なければ false */
-  private standNear(area: Area, x: number, z: number): boolean {
+  private standNear(area: Area, x: number, z: number, others: readonly Vector3[]): boolean {
     let nearest = Infinity;
     for (const { tip, foot } of shoresNear(area, x, z, (min, max) => this.between(min, max))) {
       const d = Math.hypot(tip[0] - x, tip[1] - z);
-      if (d < A.minLine || d >= nearest) continue;
+      if (d < A.minLine || d >= nearest || others.some((o) => Math.hypot(o.x - foot[0], o.z - foot[1]) < A.apart)) continue;
       nearest = d;
       this.tip.set(tip[0], waterAt(...tip) + A.tipHeight, tip[1]);
       this.foot.set(foot[0], floorHeight(...foot), foot[1]);
@@ -202,20 +226,28 @@ export class Angler {
     const before = this.lureTime;
     this.lureTime += dt;
     offset.set(tip.x - position.x, 0, tip.z - position.z);
-    if (offset.length() < A.retrieveUntil) this.leaving = true;
+    const arrived = offset.length() < A.retrieveUntil;
+    if (arrived) {
+      const near = position.distanceTo(player.pose.position) < A.teaseRange;
+      if (this.lureTime > A.soak + (near ? A.teaseTime : 0)) this.leaving = true;
+    }
+    // 岩に引っかかったままなら、諦めて引き上げる
+    if (this.lureTime > A.longest) this.leaving = true;
     offset.normalize();
 
-    const [pullTime, restTime] = A.twitch;
+    const [pullTime, restTime] = this.twitch;
     const cycle = pullTime + restTime;
     const pulling = this.lureTime % cycle < pullTime;
     const tugged = Math.floor(before / cycle) !== Math.floor(this.lureTime / cycle);
     const floating = c.species.motion === 'surface';
     const sunken = c.species.motion === 'bottom';
     // 引き上げるときは、その場から真上へ持ち上げる
-    const speed = this.leaving ? 1.5 : pulling ? this.kind!.speed : 0;
+    const speed = this.leaving ? 1.5 : pulling ? this.kind!.speed * (arrived ? A.teasePace : 1) : 0;
+    const [slow, gain, most] = A.liftSpeed;
+    if (this.leaving) this.liftTime += dt;
     velocity.x = damp(velocity.x, offset.x * speed, A.snap, dt);
     velocity.z = damp(velocity.z, offset.z * speed, A.snap, dt);
-    if (this.leaving) velocity.y = damp(velocity.y, 6, 4, dt);
+    if (this.leaving) velocity.y = damp(velocity.y, Math.min(most, slow + gain * this.liftTime), 4, dt);
     else if (floating) velocity.y = 0;
     // 水底に着いてからは、引かれるたびに跳ねて、また沈む
     else if (sunken) velocity.y = tugged && position.y < floorHeight(position.x, position.z) + 0.5 ? 6 : damp(velocity.y, -5, 2.5, dt);
@@ -225,8 +257,11 @@ export class Angler {
     if (!floating) {
       position.y = Math.max(position.y, floorHeight(position.x, position.z) + (sunken ? 0.12 * c.scale : 1.5));
       const gap = obstacles.solidDistance(position.x, position.y, position.z) - 0.8;
-      // 岩や流木に掛からないよう、上へ逃がす
-      if (gap < 0) position.y += Math.min(-gap, 6 * dt);
+      // 岩や流木に掛からないよう、面から離しながら、上へ乗り越えさせる
+      if (gap < 0) {
+        position.addScaledVector(obstacles.normal(position, this.away), Math.min(-gap, 12 * dt));
+        velocity.y = Math.max(velocity.y, 3);
+      }
     }
 
     const flat = Math.hypot(velocity.x, velocity.z);
@@ -246,10 +281,10 @@ export class Angler {
     this.gleam(dt, c, player, tugged);
   }
 
-  /** 噛みつきが届く手前まで近づかれると、ときどき糸が光る */
+  /** 噛みつきが届く所まで近づかれると、ときどき糸が光る */
   private gleam(dt: number, c: Creature, player: Swimmer, tugged: boolean): void {
     this.glint = Math.max(0, this.glint - dt);
-    const range = biteReach(player.scale, c.scale) + CONFIG.swim.speed * player.scale ** CONFIG.swim.speedGrowth * A.glintLead;
+    const range = biteReach(player.scale, c.scale);
     const d = c.position.distanceTo(player.pose.position);
     const near = d < range;
     if (near && (!this.close || tugged) && this.glint === 0 && this.random() < A.glintChance) this.glint = A.glintTime;
