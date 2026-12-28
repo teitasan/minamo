@@ -41,8 +41,8 @@ export interface Voyage<K extends string> {
   wake(species: Species): void;
   /** 水面を破って出る。後ろの画面が見え、触れるようになったら終わる */
   finish(): Promise<void>;
-  /** 準備が続けられなくなったことを伝える */
-  fail(message: string): void;
+  /** 準備が続けられなくなったことを伝える。detail は、写して人に渡せるエラーの中身 */
+  fail(message: string, detail: string): void;
 }
 
 /** 絵の細かさの上限（画素） */
@@ -223,11 +223,25 @@ export function createLoadingScreen(host = document.querySelector<HTMLElement>('
         return made;
       },
       wake: (species) => scene.obey({ kind: 'wake', dweller: dwellerOf(species) }),
-      fail(message) {
+      fail(message, detail) {
         clearInterval(telling);
         tip.hidden = true;
         stage.role = 'alert';
         stage.textContent = message;
+        const report = make('pre', 'report', detail);
+        const copy = make('button', 'copy', 'エラーをコピー');
+        copy.type = 'button';
+        copy.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(detail);
+            copy.textContent = 'コピーしました';
+          } catch {
+            // クリップボードを使わせてもらえないときは、選んで古い方式で写す。それも断られたら、手で写してもらう
+            getSelection()?.selectAllChildren(report);
+            copy.textContent = document.execCommand('copy') ? 'コピーしました' : '選択しました。⌘C か Ctrl+C でコピーできます';
+          }
+        });
+        stage.after(report, copy);
       },
       async finish() {
         clearInterval(telling);

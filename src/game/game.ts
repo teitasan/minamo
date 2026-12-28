@@ -10,18 +10,19 @@ import { findWater, Kin } from '../family/kin';
 import { Swimmer, type SwimIntent } from '../player/swimmer';
 import { biteChance, biteDamage, biteReach } from '../rules/bite';
 import { skyAt } from '../rules/day';
-import { eat, fullEnergy, hurt, isDead, spend, tick, type Energy } from '../rules/energy';
 import { grow, growthTo } from '../rules/growth';
-import { boost, canCourt, FIRST, inherit, isGrown, openTraits, TRAITS, type Lineage, type Trait } from '../rules/lineage';
+import { boost, born, canCourt, FIRST, inherit, isGrown, nourish, type Lineage, type Physique, type Trait } from '../rules/lineage';
 import { areaAt, areaOf, AREAS, type Area } from '../world/areas';
 import { createCurrent } from '../world/current';
 import { relationTo } from '../rules/size';
+import { feed, fillOf, fullVitals, hurt, isDead, spend, tick, type Vitals } from '../rules/vitals';
 import type { Obstacles } from '../world/obstacles';
 
 const B = CONFIG.bite;
 const D = CONFIG.danger;
 const F = CONFIG.family;
 const L = CONFIG.lock;
+const V = CONFIG.vitals;
 
 const G = CONFIG.growth;
 const GROWTH = growthTo(G.playerLimit, CONFIG.size.playerStart, G.playerPeak, G.playerTime);
@@ -38,6 +39,8 @@ export interface Death {
 export interface GameEvents {
   /** プレイヤーが食べた */
   ate?(prey: Creature): void;
+  /** 毒のあるものを食べて、体が痺れた */
+  numbed?(): void;
   /** 噛みついたが逃げられた */
   escaped?(prey: Creature): void;
   /** プレイヤーが噛まれた */
@@ -57,7 +60,7 @@ export interface GameEvents {
   /** 相手のそばにいるが、まだ子を残せない。hungry なら腹が足りず、でなければ体が小さい */
   refused?(hungry: boolean): void;
   /** 子を残した */
-  bred?(gift: Trait): void;
+  bred?(next: Lineage): void;
   /** 親が稚魚のそばを離れた */
   parted?(): void;
   died?(death: Death): void;
@@ -96,7 +99,11 @@ export class Game {
   readonly angler: Angler;
   /** 今の時刻（0〜1）。0 が真夜中 */
   time: number = CONFIG.day.start;
-  energy: Energy = fullEnergy();
+  vitals: Vitals = fullVitals();
+  /** 食べてきたもので変わっていく体 */
+  physique: Physique;
+  /** 毒で痺れている残り時間 */
+  numbTime = 0;
   /** 時間がたっても腹が減らない。負荷などを調べるときに使う */
   sated = false;
   /** 体長（cm）。見た目と動きの大きさは、これに少し遅れて追いつく */
@@ -153,13 +160,13 @@ export class Game {
   ) {
     this.player = new Swimmer(obstacles, (x, z, strength) => events.ripple?.(x, z, strength));
     this.player.scale = this.size / 10;
-    this.player.power = boost(lineage, 'swim');
+    this.physique = born(lineage);
     this.player.current = createCurrent(obstacles, cover);
     const home = areaOf(lineage.home);
     this.player.place(...home.start);
     if (lineage.parentSize) {
       this.nest.copy(this.player.pose.position);
-      this.parent = this.createKin(home, lineage.parentSize, this.nest.clone().add(new Vector3(F.guardRadius, 0, 0)), null);
+      this.parent = this.createKin(home, lineage.parentSize, this.nest.clone().add(new Vector3(F.guardRadius, 0, 0)));
       this.guardTime = F.guardTime;
     }
     this.habitats = AREAS.map((area) => ({
@@ -264,9 +271,14 @@ export class Game {
     return this.awake.find(({ ecosystem }) => ecosystem.creatures.includes(c)) ?? this.habitat;
   }
 
-  /** 噛みつくときの体の大きさ。口が大きいほど、大きな獲物を飲み込める */
+  /** 身についた力の効き目 */
+  private boost(trait: Trait): number {
+    return boost(this.physique, trait);
+  }
+
+  /** 噛みつくときの体の大きさ。噛む力が強いほど、大きな獲物を食べられる */
   get jaw(): number {
-    return this.size * boost(this.lineage, 'jaw');
+    return this.size * this.boost('bite');
   }
 
   /** 親がそばで守っているか */
@@ -329,7 +341,7 @@ export class Game {
       const cosine = to.dot(aim);
       if (cosine < L.coneCosine) continue;
       // 中央に近いほど優先し、同じくらいなら近い相手を選ぶ。群れの中で名前が跳び回らないよう、いまの相手を少し優先する
-      const score = Math.acos(Math.min(1, cosine)) + d * 0.012 - (c === this.pointed ? L.keep : 0);
+      const score = Math.acos(Math.min(1, cosine)) + d * L.farness - (c === this.pointed ? L.keep : 0);
       if (score < bestScore && this.clearTo(c)) {
         bestScore = score;
         best = c;
@@ -357,9 +369,12 @@ export class Game {
     const { player } = this;
     const intent: SwimIntent = this.death || this.next
       ? { ...wish, ...IDLE }
-      : { ...wish, dash: wish.dash && !this.energy.exhausted };
+      : { ...wish, dash: wish.dash && !this.vitals.exhausted };
     this.dashing = intent.dash && !intent.brake && !player.airborne;
     this.safeTime -= dt;
+    this.numbTime -= dt;
+    player.power = this.boost('swim') * (this.numbTime > 0 ? V.numbSpeed : 1);
+    player.spring = this.boost('leap');
     this.angler.pull(dt, player);
     if (this.death?.landed) this.angler.haul(dt, player);
     else player.step(dt, intent);
@@ -369,20 +384,20 @@ export class Game {
 
     if (!this.death && !this.next) {
       const resting = this.hidden && player.velocity.length() < player.cruiseSpeed * 0.2;
-      this.energy = tick(this.energy, dt, {
-        spend: this.dashing ? CONFIG.swim.dashCostPerSecond : 0,
+      this.vitals = tick(this.vitals, dt, {
+        spend: this.dashing ? CONFIG.swim.dashCostPerSecond / this.boost('store') : 0,
         // 噛みつきの合間は回復させず、連打すると息切れするようにする
         recovery: this.biteWait > 0 ? 0 : resting ? CONFIG.energy.hiddenRest : 1,
-        hunger: this.sated ? 0 : CONFIG.energy.hungerPerSecond / boost(this.lineage, 'belly'),
+        hunger: this.sated ? 0 : CONFIG.energy.hungerPerSecond / this.boost('store'),
       });
-      this.size = grow(this.size, GROWTH, this.energy.max, dt);
+      this.size = grow(this.size, GROWTH, this.vitals.belly, dt);
       if (!this.crowned && this.size >= PEAK_SIZE) {
         this.crowned = true;
         this.events.crowned?.();
       }
       this.hunt(dt, intent);
       this.court(dt);
-      if (isDead(this.energy)) this.die(null);
+      if (isDead(this.vitals)) this.die(null);
     }
     this.moveKin(dt);
     // 追われているときと襲われない間は、投げ込ませない
@@ -431,8 +446,8 @@ export class Game {
       this.strikes++;
       this.prey = this.aimed;
       // 息切れ中は飛び出せず、口の届く相手だけに噛みつける
-      if (!this.energy.exhausted) this.player.lunge(B.lungeTime, this.prey?.position ?? null);
-      this.energy = spend(this.energy, B.cost);
+      if (!this.vitals.exhausted) this.player.lunge(B.lungeTime, this.prey?.position ?? null);
+      this.vitals = spend(this.vitals, B.cost / this.boost('store'));
     }
     if (this.lungeTime <= 0) return;
     this.lungeTime -= dt;
@@ -464,8 +479,14 @@ export class Game {
     }
     prey.alive = false;
     this.catches++;
-    this.energy = eat(this.energy, this.size, prey.size, CONFIG.energy.mealPower);
+    const { id, gives } = prey.species;
+    const fill = fillOf(this.size, prey.size);
+    this.vitals = feed(this.vitals, fill);
+    this.physique = nourish(this.physique, id, gives === 'poison' ? null : gives, fill);
     this.events.ate?.(prey);
+    if (gives !== 'poison') return;
+    this.numbTime = V.numbTime;
+    this.events.numbed?.();
   }
 
   private touches(c: Creature): boolean {
@@ -502,8 +523,8 @@ export class Game {
 
   // ---- 命をつなぐ ----
 
-  private createKin(area: Area, size: number, at: Vector3, gift: Trait | null): Kin {
-    return new Kin(area, this.obstacles, this.random, size, at, gift, {
+  private createKin(area: Area, size: number, at: Vector3): Kin {
+    return new Kin(area, this.obstacles, this.random, size, at, {
       splash: (x, z, strength) => this.events.ripple?.(x, z, strength),
       leapt: (kin) => this.events.leapt?.(kin),
     });
@@ -516,18 +537,13 @@ export class Game {
     return AREAS.filter((a) => a.zone !== zone && a.roomy).reduce((near, a) => (a.gap(x, z) < near.gap(x, z) ? a : near));
   }
 
-  /** 大人になったら、違う力を持つ相手を、よその水域に置く。生まれた水域では出会えず、旅に出ることになる */
+  /** 大人になったら、相手をよその水域に置く。生まれた水域では出会えず、旅に出ることになる */
   private meetMates(): void {
     const area = (this.courtArea ??= this.abroad());
-    const open = openTraits(this.lineage);
-    const gifts = open.length > 0 ? open : [...TRAITS];
     for (let i = 0; i < F.mates; i++) {
-      // 1匹は、その水域で育った魚らしい力を持つ
-      const own = i === 0 && area.gift ? gifts.indexOf(area.gift) : -1;
-      const [gift] = gifts.splice(own >= 0 ? own : Math.floor(this.random() * gifts.length), 1);
       const size = F.mateSize[0] + (F.mateSize[1] - F.mateSize[0]) * this.random();
       const at = findWater(area, this.obstacles, this.random, size / 16, this.player.pose.position, F.mateDistance);
-      if (gift && at) this.mates.push(this.createKin(area, size, at, gift));
+      if (at) this.mates.push(this.createKin(area, size, at));
     }
   }
 
@@ -543,21 +559,20 @@ export class Game {
     this.refuseWait -= dt;
     const { position } = this.player.pose;
     const near = this.angler.fight ? undefined : this.mates.find((m) => m.position.distanceTo(position) < F.courtRange * (m === this.partner ? 1.4 : 1));
-    if (near && !canCourt(this.size, this.energy.max) && this.refuseWait <= 0) {
+    if (near && !canCourt(this.size, this.vitals.belly) && this.refuseWait <= 0) {
       this.refuseWait = 8;
       this.events.refused?.(isGrown(this.size));
     }
-    this.partner = near && canCourt(this.size, this.energy.max) ? near : null;
+    this.partner = near && canCourt(this.size, this.vitals.belly) ? near : null;
     if (!this.partner) {
       this.courtship = Math.max(0, this.courtship - dt / F.courtTime);
       return;
     }
     this.courtship += dt / F.courtTime;
     if (this.courtship < 1) return;
-    const gift = this.partner.gift!;
-    this.next = inherit(this.lineage, gift, this.size, this.area.id);
+    this.next = inherit(this.lineage, this.physique, this.size, this.area.id);
     this.aimed = this.pointed = this.locked = null;
-    this.events.bred?.(gift);
+    this.events.bred?.(this.next);
   }
 
   private moveKin(dt: number): void {
@@ -581,11 +596,11 @@ export class Game {
     if (this.death) return;
     this.bites++;
     // 育ちきっていない天敵は、顎も小さい
-    this.energy = hurt(this.energy, by.species.damage * Math.min(1, by.size / by.species.size[0]) * (by.angry ? D.angryBite : 1));
+    this.vitals = hurt(this.vitals, (by.species.damage * Math.min(1, by.size / by.species.size[0]) * (by.angry ? D.angryBite : 1)) / this.boost('guard'));
     this.safeTime = D.safeTime;
     this.player.push(by.position, D.knockback);
     this.events.bitten?.(by);
-    if (isDead(this.energy)) this.die(by.species);
+    if (isDead(this.vitals)) this.die(by.species);
   }
 
   private die(by: Species | null, landed = false): void {

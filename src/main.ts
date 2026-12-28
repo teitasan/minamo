@@ -19,7 +19,7 @@ import { BassMotion } from './creatures/blackbass/motion';
 import { VIEWS } from './creatures/plans';
 import { createStudio, type Portrait } from './creatures/portraits';
 import type { Shoal } from './creatures/shoal';
-import { SPECIES, type SpeciesId } from './creatures/species';
+import { SPECIES, speciesOf, type SpeciesId } from './creatures/species';
 import type { Creature } from './ecosystem/creature';
 import type { Carcass } from './ecosystem/food';
 import { createSight } from './ecosystem/sight';
@@ -29,13 +29,13 @@ import { describe, TRAIT_WORDS } from './family/words';
 import { Game, type GameEvents } from './game/game';
 import type { Pose, SwimIntent } from './player/swimmer';
 import { skyAt } from './rules/day';
-import { fullEnergy } from './rules/energy';
-import { FIRST } from './rules/lineage';
+import { canCourt, FIRST, forteOf, stapleOf } from './rules/lineage';
+import { fullVitals } from './rules/vitals';
 import { addCatch, addLure, parseRecords, reach, reachGeneration, RECORDS_KEY, type Records } from './rules/records';
 import { createAtlas } from './ui/atlas';
 import { createDebug } from './ui/debug';
 import { createDex } from './ui/dex';
-import { createHud, createScreens, type Frame, type KinLabel, type NameTag } from './ui/hud';
+import { createHud, createScreens, type Frame, type KinLabel, type NameTag, type Breath } from './ui/hud';
 import { batches } from './ui/loading/progress';
 import { byDepth } from './ui/loading/screen';
 import { createMinimap } from './ui/minimap';
@@ -154,10 +154,14 @@ const events: GameEvents = {
     minimap.ping(kin.position.x, kin.position.z);
   },
   refused: (hungry) => hud.say(hungry ? '腹が減っていて、寄り添えない' : 'まだ体が小さい'),
-  bred(gift) {
-    remember(reachGeneration(records, game.next!.generation));
+  numbed: () => hud.say('毒だ　体が痺れる', 'bad'),
+  bred(next) {
+    remember(reachGeneration(records, next.generation));
     if (game.catches > 0) remember(reach(records, game.size));
-    hud.announce(`子を残した　${TRAIT_WORDS[gift].name}を受け継ぐ`);
+    const forte = forteOf(next);
+    const staple = stapleOf(next);
+    hud.announce(forte ? `子を残した　${TRAIT_WORDS[forte].name}が伝わる` : '子を残した');
+    if (staple) hud.say(`いちばん食べてきたのは　${speciesOf(staple).name}`, 'good');
   },
   parted: () => hud.say('親が離れていった'),
   died({ by, landed }) {
@@ -231,7 +235,6 @@ function begin(lineage = FIRST) {
   hud.clear();
   minimap.clear();
   hud.dawn(0);
-  hud.family(describe(game.lineage));
   area = game.area;
   game.player.interpolate(1, pose);
   follow.snap(target());
@@ -246,6 +249,7 @@ const input = createInput(renderer.domElement, {
   cruise: () => hud.say('自動で前進（W か S で止まる）'),
   lockChange(locked) {
     playing = locked;
+    if (!locked) screens.physique(game.physique, game.lineage, `${describe(game.lineage)}　${game.size.toFixed(1)} cm`);
     invalidate();
     sound.setPlaying(locked);
     if (locked && game.death) begin();
@@ -266,7 +270,7 @@ if (fullscreen.possible) screens.offerFullscreen();
 
 const debug = createDebug(renderer, (on) => {
   game.sated = on;
-  if (on && !game.death) game.energy = fullEnergy();
+  if (on && !game.death) game.vitals = fullVitals();
 });
 
 createAtlas({
@@ -357,7 +361,8 @@ const loop = createFixedLoop((dt) => {
     hud.dawn(THREE.MathUtils.smoothstep(dawnTime, DAWN_PAUSE - 1.4, DAWN_PAUSE - 0.2));
     if (dawnTime > DAWN_PAUSE) {
       begin(game.next);
-      hud.announce(`${game.lineage.generation}代目　しばらくは親のそばが安全だ`);
+      hud.announce(describe(game.lineage));
+      hud.say('しばらくは親のそばが安全だ');
     }
   }
 });
@@ -454,6 +459,23 @@ function bearingTo(point: THREE.Vector3): number {
   return Math.atan2(view.x, view.z > 0 ? Math.min(up, -Math.abs(view.z) * 0.5) : up);
 }
 
+/** スタミナを出す所。弧は、後ろから見た体にかからない大きさにする */
+function breathOf(): Breath | null {
+  if (game.death || game.next) return null;
+  const { scale } = game.player;
+  const away = camera.position.distanceTo(pose.position);
+  view.copy(pose.position).project(camera);
+  if (view.z > 1) return null;
+  const pixels = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / away;
+  return {
+    x: ((view.x + 1) / 2) * innerWidth,
+    y: ((1 - view.y) / 2) * innerHeight,
+    radius: THREE.MathUtils.clamp(scale * 0.36 * pixels, 48, 96),
+    stamina: game.vitals.stamina,
+    exhausted: game.vitals.exhausted,
+  };
+}
+
 function drawTug() {
   const { fight, tip, warning } = game.angler;
   if (!fight) return hud.tug(null);
@@ -470,7 +492,7 @@ function drawTug() {
     reeling: fight.reeling,
     warning,
     rubbing: fight.rubbing,
-    exhausted: game.energy.exhausted,
+    exhausted: game.vitals.exhausted,
     wear: fight.wear,
     left: Math.max(0, fight.distance - CONFIG.angling.landDistance) / 10,
   });
@@ -486,7 +508,7 @@ function labelKin(): KinLabel | null {
     const d = mate.position.distanceTo(position);
     if (d < best) [near, best] = [mate, d];
   }
-  if (!near?.gift) return null;
+  if (!near) return null;
   near.body.interpolate(alpha, kinPose);
   view.copy(kinPose.position);
   view.y += near.body.scale * 0.35;
@@ -495,13 +517,14 @@ function labelKin(): KinLabel | null {
   return {
     x: ((view.x + 1) / 2) * innerWidth,
     y: ((1 - view.y) / 2) * innerHeight,
-    text: near === game.partner ? '寄り添っている' : TRAIT_WORDS[near.gift].look,
+    text: near === game.partner ? '寄り添っている' : '仲間',
     progress: near === game.partner ? game.courtship : 0,
   };
 }
 
 function drawSigns() {
   drawTug();
+  hud.breath(breathOf());
   hud.kin(labelKin());
   const { locked, pointed, chaser, death } = game;
   hud.name(pointed && !death && !game.next ? nameFor(pointed) : null);
@@ -587,7 +610,7 @@ function draw(now: number) {
   scenery.setSky(game.time, skyAt(game.time));
   scenery.brush(pose.position, 0.9 + 1.1 * game.player.scale, game.player.velocity);
   scenery.setCamera(camera.position);
-  hud.update(game.energy, game.size, game.hidden, drawn);
+  hud.update(game.vitals, canCourt(game.size, game.vitals.belly), game.hidden, drawn);
   renderer.render(scene, camera);
   if (!playing) return;
   drawSigns();

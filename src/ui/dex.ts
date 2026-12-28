@@ -1,5 +1,6 @@
 import { LURES, type Lure } from '../angler/lures';
 import type { Portrait } from '../creatures/portraits';
+import { gainOf } from '../family/words';
 import { KINDS, SPECIES, type Kind, type Species, type SpeciesId } from '../creatures/species';
 import type { Records } from '../rules/records';
 
@@ -11,7 +12,7 @@ export function createDex(portraits: ReadonlyMap<SpeciesId, Portrait>, lurePortr
   const total = dialog.querySelector<HTMLElement>('#dex-total')!;
 
   /** count がなければ、まだ見つけていないものとして影絵だけを見せる */
-  function card(portrait: Portrait, name: string, note: string, missing: string, count: string | null): HTMLLIElement {
+  function card(portrait: Portrait, name: string, note: string, missing: string, count: string | null, gain = ''): HTMLLIElement {
     const item = document.createElement('li');
     const image = document.createElement('img');
     image.src = count ? portrait.color : portrait.shadow;
@@ -27,12 +28,19 @@ export function createDex(portraits: ReadonlyMap<SpeciesId, Portrait>, lurePortr
       line.textContent = count;
       item.append(line);
     }
+    if (count && gain) {
+      const line = document.createElement('p');
+      line.className = 'gain';
+      line.textContent = gain;
+      item.append(line);
+    }
     return item;
   }
 
-  function speciesCard({ id, name, note }: Species): HTMLLIElement {
+  function speciesCard(species: Species): HTMLLIElement {
+    const { id, name, note } = species;
     const entry = records().eaten[id];
-    return card(portraits.get(id)!, name, note, 'まだ食べていない', entry ? `${entry.count}匹　最大 ${entry.largest.toFixed(1)} cm` : null);
+    return card(portraits.get(id)!, name, note, 'まだ食べていない', entry ? `${entry.count}匹　最大 ${entry.largest.toFixed(1)} cm` : null, gainOf(species));
   }
 
   function lureCard({ id, name, note }: Lure): HTMLLIElement {

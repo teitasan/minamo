@@ -1,7 +1,6 @@
 import type { Vector3 } from 'three';
 import { CONFIG } from '../config';
 import type { Species, SpeciesId } from '../creatures/species';
-import type { Trait } from '../rules/lineage';
 import { fallAt, MAIN, slanted, type Course } from './river/course';
 import { BROOK, CANAL, DRAIN } from './river/branches';
 import { branchSpotOf, riverAt, spotOf } from './river/map';
@@ -44,8 +43,6 @@ export interface Area {
   readonly roomy: boolean;
   /** 住む種。なければ、種のデータにある数（池の値）を使う */
   readonly stock: Partial<Record<SpeciesId, Stock>> | null;
-  /** ここで出会う相手が持っていることの多い力 */
-  readonly gift: Trait | null;
   /** 幅と長さの中の割合（-0.5〜0.5）が指す、世界の場所 */
   place(u: number, v: number): readonly [x: number, z: number];
   /** そこから、まっすぐ泳いで行ける範囲。長さの中の割合で返す。川は曲がり、滝で途切れるので、遠くは含めない */
@@ -83,7 +80,6 @@ export const POND: Area = {
   width, depth, shoaling: 1,
   start: [0, waterLevel * 0.6, 0],
   stock: null,
-  gift: null,
   place: (u, v) => [u * width, v * depth],
   within: () => EVERYWHERE,
   linked: () => true,
@@ -169,7 +165,6 @@ export const LAKE: Area = {
   width: 330, depth: 400, shoaling: 1.2,
   start: [fromLake(68, -738)[0], LAKE_LEVEL - 16, fromLake(68, -738)[1]],
   stock: LAKE_STOCK,
-  gift: 'belly',
   place: (u, v) => [LAKE_AT.x + u * 330, LAKE_AT.z + v * 400],
   within(_x, z, span = SPAN) {
     const at = clamp((z - LAKE_AT.z) / 400, ...EVERYWHERE);
@@ -201,7 +196,7 @@ export const LAKE: Area = {
 const OVERLAP = 12;
 
 /** 川の、from から to までの水域。course は、本流か、そこへつながるほかの流れ */
-function reach(id: AreaId, zone: Reach, name: string, from: number, to: number, shoaling: number, stock: Area['stock'], gift: Trait | null, course: Course = MAIN): Area {
+function reach(id: AreaId, zone: Reach, name: string, from: number, to: number, shoaling: number, stock: Area['stock'], course: Course = MAIN): Area {
   const { halfAt, levelAt, floorOf, pointAt, poolAround } = course;
   const main = course === MAIN;
   const [center, long] = [(from + to) / 2, to - from];
@@ -217,7 +212,7 @@ function reach(id: AreaId, zone: Reach, name: string, from: number, to: number, 
   const find = main ? spotOf : (x: number, z: number) => branchSpotOf(course, x, z);
   const spot = (x: number, z: number) => find(x, z) ?? ([Infinity, Infinity] as const);
   return {
-    id, zone, name, roomy: zone !== 'brook', width: half * 2, depth: long, shoaling, stock, gift,
+    id, zone, name, roomy: zone !== 'brook', width: half * 2, depth: long, shoaling, stock,
     start: [pointAt(start)[0], levelAt(start) - deepest * 0.4, pointAt(start)[1]],
     place(u, v) {
       const s = center + v * long;
@@ -276,14 +271,14 @@ const [R, U, M, D] = [
   [UPPER_END[1] - 100, 2060, 2440, 2830, BROAD.from + 20], [BROAD.to, 4200, 4620, 5060, 5470, TIDE.from],
 ];
 const E = [TIDE.from, 6270, LENGTH - 24];
-const cut = (at: number[], zone: Exclude<Reach, 'basin' | 'brook'>, name: string, shoaling: number, stocks: readonly Area['stock'][], gift: Trait): Area[] =>
-  at.slice(1).map((to, i) => reach(`${zone}${i + 1}`, zone, name, at[i]!, to, shoaling, stocks[i % stocks.length]!, gift));
+const cut = (at: number[], zone: Exclude<Reach, 'basin' | 'brook'>, name: string, shoaling: number, stocks: readonly Area['stock'][]): Area[] =>
+  at.slice(1).map((to, i) => reach(`${zone}${i + 1}`, zone, name, at[i]!, to, shoaling, stocks[i % stocks.length]!));
 
-export const RAVINE = cut(R!, 'ravine', '渓流', 0.42, RAVINE_STOCKS, 'swim');
-export const UPSTREAM = cut(U!, 'upstream', '上流', 0.62, [UPPER_STOCK], 'swim');
-export const MIDSTREAM = cut(M!, 'midstream', '中流', 0.85, [MID_STOCK], 'swim');
-export const BASIN: Area = reach('basin', 'basin', '池', M!.at(-1)!, D![0]!, 1.05, BASIN_STOCK, 'swim');
-export const DOWNSTREAM = cut(D!, 'downstream', '下流', 1, [LOW_STOCK], 'jaw');
+export const RAVINE = cut(R!, 'ravine', '渓流', 0.42, RAVINE_STOCKS);
+export const UPSTREAM = cut(U!, 'upstream', '上流', 0.62, [UPPER_STOCK]);
+export const MIDSTREAM = cut(M!, 'midstream', '中流', 0.85, [MID_STOCK]);
+export const BASIN: Area = reach('basin', 'basin', '池', M!.at(-1)!, D![0]!, 1.05, BASIN_STOCK);
+export const DOWNSTREAM = cut(D!, 'downstream', '下流', 1, [LOW_STOCK]);
 
 /** 河口。広く浅い干潟と、一筋の深み。エビとカニが多く、海から来る魚と、川を下ってきた大物が集まる */
 const TIDE_STOCK: Area['stock'] = {
@@ -292,7 +287,7 @@ const TIDE_STOCK: Area['stock'] = {
   minnow: some(60, 92, 4), dace: some(6, 10), moroko: some(14, 22, 2), redfin: some(18, 27, 2), goby: some(12, 18), crucian: some(8, 12, 1),
   hunter: some(8, 12), bass: some(6, 9), barbel: some(5, 7), carp: some(3, 5), eel: some(4, 6), catfish: some(2, 3), taimen: some(3, 5),
 };
-export const ESTUARY = cut(E, 'estuary', '河口', 0.55, [TIDE_STOCK], 'jaw');
+export const ESTUARY = cut(E, 'estuary', '河口', 0.55, [TIDE_STOCK]);
 
 /** 小川。浅く細く、大きな魚は入ってこない。小さな生き物の隠れ家 */
 const BROOK_STOCK: Area['stock'] = {
@@ -300,7 +295,7 @@ const BROOK_STOCK: Area['stock'] = {
   marshshrimp: some(20, 30), streamcrab: some(9, 13), nativecrayfish: some(4, 6), treefrog: some(5, 7), tadpole: some(12, 18, 1), newt: some(3, 5), salamander: some(2, 3),
   ricefish: some(18, 27, 2), fatminnow: some(8, 12), goby: some(5, 8), loach: some(6, 9),
 };
-export const BROOKLET: Area = reach('brook', 'brook', '小川', 5, 300, 0.12, BROOK_STOCK, 'swim', BROOK);
+export const BROOKLET: Area = reach('brook', 'brook', '小川', 5, 300, 0.12, BROOK_STOCK, BROOK);
 
 const FARM_STOCK: Area['stock'] = {
   insect: some(18), acrida: some(5), darter: some(6), goldenring: some(1), mayfly: some(5), firefly: some(7), strider: some(10), earthworm: some(7),
@@ -328,7 +323,7 @@ export const FARM: Area = {
   id: 'farm', zone: 'farm', name: '田んぼ', roomy: false,
   width: PADDY.maxX - PADDY.minX, depth: FARM_LONG, shoaling: 0.15,
   start: [CANAL.pointAt(150)[0], FARM_LEVEL - 4, CANAL.pointAt(150)[1]],
-  stock: FARM_STOCK, gift: 'belly',
+  stock: FARM_STOCK,
   place(u, v) {
     const at = (v + 0.5) * FARM_LONG;
     if (at < LEAD_IN) return CANAL.pointAt(DITCH.from + at, u * 1.8 * CANAL.halfAt(DITCH.from + at));
@@ -381,7 +376,7 @@ export const MARSH: Area = {
   id: 'marsh', zone: 'marsh', name: '沼', roomy: true,
   width: MARSH_WIDE, depth: MARSH_LONG, shoaling: 0.36,
   start: [HOLE.x, MARSH_LEVEL - 6, HOLE.z],
-  stock: MARSH_STOCK, gift: 'jaw',
+  stock: MARSH_STOCK,
   place(u, v) {
     const [x, z] = [MARSH_AT.x + u * MARSH_WIDE, MARSH_AT.z + v * MARSH_LONG];
     // 箱の角は、川や陸にかかる。そこを指したら、深みのまわりに置く
@@ -423,7 +418,7 @@ const OUTLET_STOCK: Area['stock'] = {
   minnow: some(40, 60, 3), dace: some(10, 15), sweetfish: some(12, 18), hunter: some(5, 8), bass: some(2, 3),
   fatminnow: some(5, 8), redfin: some(8, 12, 1), goby: some(6, 9), loach: some(4, 6), bitterling: some(8, 12, 1), crucian: some(4, 6, 1), cherrysalmon: some(3, 5),
 };
-export const OUTFLOW: Area = reach('outlet', 'midstream', '湖から出る川', DOOR, JOINED, 0.6, OUTLET_STOCK, 'swim', OUTLET);
+export const OUTFLOW: Area = reach('outlet', 'midstream', '湖から出る川', DOOR, JOINED, 0.6, OUTLET_STOCK, OUTLET);
 
 /** 本流の水域。上流から順に並ぶ */
 const RIVER = [...RAVINE, ...UPSTREAM, ...MIDSTREAM, BASIN, ...DOWNSTREAM, ...ESTUARY];

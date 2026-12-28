@@ -1,7 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { Swimmer } from '../player/swimmer';
-import type { Trait } from '../rules/lineage';
 import { settled, type Area } from '../world/areas';
 import type { Obstacles } from '../world/obstacles';
 import { floorHeight, waterAt } from '../world/terrain';
@@ -50,8 +49,6 @@ export class Kin {
     private readonly random: () => number,
     readonly size: number,
     at: Vector3,
-    /** 子に伝える力。親は持たない */
-    readonly gift: Trait | null,
     private readonly events: KinEvents,
   ) {
     this.body = new Swimmer(obstacles, (x, z, strength) => events.splash(x, z, strength));

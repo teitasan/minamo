@@ -1,14 +1,19 @@
-import { TRAITS, type Lineage, type Trait } from '../rules/lineage';
+import { speciesOf, type Species } from '../creatures/species';
+import { stapleOf, type Lineage, type Trait } from '../rules/lineage';
 
-/** 力の呼び名と、相手を見たときの印象 */
-export const TRAIT_WORDS: Readonly<Record<Trait, { readonly name: string; readonly look: string }>> = {
-  swim: { name: '速い泳ぎ', look: '泳ぎが速そう' },
-  jaw: { name: '大きな口', look: '口が大きい' },
-  belly: { name: '腹持ちの良さ', look: '腹持ちが良さそう' },
+/** 力の呼び名と、図鑑での言い方 */
+export const TRAIT_WORDS: Readonly<Record<Trait, { readonly name: string; readonly gain: string }>> = {
+  bite: { name: '噛む力', gain: '食べると、噛む力がつく' },
+  guard: { name: '丈夫さ', gain: '食べると、体が丈夫になる' },
+  swim: { name: '泳ぎ', gain: '食べると、泳ぎが速くなる' },
+  store: { name: '蓄え', gain: '食べると、蓄えが増える' },
+  leap: { name: '跳ぶ力', gain: '食べると、高く跳べるようになる' },
 };
 
-/** 血筋の様子を一行で表す */
-export function describe({ generation, traits }: Lineage): string {
-  const gifts = TRAITS.filter((t) => traits[t] > 0).map((t) => `${TRAIT_WORDS[t].name}${traits[t]}`);
-  return [`${generation}代目`, ...gifts].join('　');
+export const gainOf = ({ gives }: Species): string => (gives === 'poison' ? '毒がある。食べると、体が痺れる' : TRAIT_WORDS[gives].gain);
+
+/** 何代目で、何を食べてきた一族か。初代にはまだ呼び名がない */
+export function describe(line: Lineage): string {
+  const staple = stapleOf(line);
+  return `${line.generation}代目${staple ? `　${speciesOf(staple).name}食いの一族` : ''}`;
 }

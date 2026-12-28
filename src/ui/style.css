@@ -9,21 +9,28 @@ canvas { position: fixed; inset: 0; display: block; }
 #debug pre { margin: 0; font: inherit; font-size: 13px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 #debug canvas { position: static; width: 360px; height: 80px; margin-top: 8px; }
 
-#family { margin-bottom: 4px; font-size: 14px; color: #cfeee5; }
-#size { margin-bottom: 6px; font-size: 17px; font-variant-numeric: tabular-nums; }
-#gauge { position: relative; width: 260px; height: 10px; border-radius: 5px; overflow: hidden; background: #08282b80; }
-#gauge div { position: absolute; inset: 0 auto 0 0; border-radius: 5px; }
-#gauge-max { background: #d9f2e64d; }
+/* 自分の様子。右下の地図と対になる円で、泳いでいる間は数字も文字も出さない */
+#self { display: block; width: clamp(96px, 15vmin, 134px); overflow: visible; }
+#self circle { fill: #08282b66; }
+#self-fish { fill: #cfeee5; fill-rule: evenodd; transition: fill 0.6s; }
+#self-fish path + path { fill: #f2fbf8; fill-opacity: 0.55; }
+/* 大人で、腹も満ちていて、子を残せる */
+#self-fish.ready { fill: #ffe08a; }
+#self :is(#health, #belly) path { fill: none; stroke: #08282b99; stroke-width: 8.5; stroke-linecap: round; }
+#self #health path + path { stroke: #f0a08c; stroke-width: 5; transition: stroke-dasharray 0.25s; }
+#self #belly path + path { stroke: #d8c98c; stroke-width: 5; }
+/* 目印より上で、育っている間 */
+#self #belly.fed #belly-full { stroke: #cfe08a; }
+#self #belly.starving #belly-full { stroke: #ffb08a; }
 /* 食べて伸びた分 */
-#gauge #gauge-gain { border-radius: 0 5px 5px 0; background: #fff3b0; opacity: 0; }
-#gauge-current { background: #bdf06a; }
-/* 最大値がここより長ければ育つ */
-#gauge #gauge-fed { width: 2px; border-radius: 0; background: #08282bcc; }
-#size.growing::after { content: "成長中"; margin-left: 10px; font-size: 13px; color: #dcff9e; }
-#gauge.exhausted #gauge-current { background: #ff6a55; }
-#gauge.exhausted { animation: blink 0.5s steps(2, jump-none) infinite; }
-@keyframes blink { from { background: #08282b80; } to { background: #b5392c; } }
-#gauge.starving #gauge-max { background: #ffb08a80; }
+#self #belly #belly-gain { stroke: #fff3b0; stroke-linecap: butt; }
+#belly-fed { stroke: #08282b; stroke-width: 2; }
+#self .mark { fill: #cfe08a; stroke: #08282b99; stroke-width: 4; paint-order: stroke; }
+#self .mark:nth-last-child(2) { fill: #f0a08c; }
+/* 危ないときは、残っている所と印だけを光らせる。減った所まで光らせると、満タンに見える */
+#self #health.failing path + path { animation: gasp 0.5s steps(2, jump-none) infinite; }
+:is(#health.failing ~ .mark:nth-last-child(2), #belly.empty ~ .mark:last-child) { animation: alarm 0.5s steps(2, jump-none) infinite; }
+@keyframes alarm { to { fill: #ff4433; } }
 body:is([data-screen="start"], [data-screen="over"]) :is(#hud, #map), body:not([data-screen="playing"]) :is(.sign, .label) { display: none; }
 
 #feed { position: absolute; left: 0; bottom: 100%; margin-bottom: 10px; white-space: nowrap; }
@@ -48,6 +55,15 @@ body:is([data-screen="start"], [data-screen="over"]) :is(#hud, #map), body:not([
 .label > div { width: 90px; height: 5px; margin: 5px 0 0 -45px; border-radius: 3px; overflow: hidden; background: #08282b99; }
 .label > div > div { height: 100%; background: #ffe08a; }
 .sign { position: fixed; z-index: 1; box-sizing: border-box; border-radius: 50%; pointer-events: none; }
+/* スタミナ。目を離さず見られるよう、魚のすぐ下に、4分の1の円弧で出す。使っている間と戻るまでの間だけ */
+#stamina { left: -80px; top: -80px; width: 160px; height: 160px; overflow: visible; opacity: 0; transition: opacity 0.35s; }
+#stamina.used { opacity: 1; transition-duration: 0.1s; }
+#stamina path { fill: none; stroke: #08282b99; stroke-width: 8; stroke-linecap: round; }
+#stamina path + path { stroke: #fff3b0; stroke-width: 4.5; }
+#stamina.low path + path { stroke: #ffb14a; }
+#stamina.exhausted path + path { stroke: #ffa394; }
+#stamina.exhausted path + path { animation: gasp 0.5s steps(2, jump-none) infinite; }
+@keyframes gasp { to { stroke: #ff4433; } }
 /* 狙っている相手に重ねる、四隅だけの枠 */
 #lock {
   --line: #f2fbf8d9; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 0;
@@ -90,11 +106,22 @@ body:not([data-screen="playing"]) :is(#fight, #banner) { display: none; }
 }
 body:is([data-screen="playing"], [data-screen="map"]) #overlay { display: none; }
 h1 { margin: 0; font-size: 52px; font-weight: 300; letter-spacing: 0.12em; }
+/* 一時停止では、力の一覧が入る分だけ題名を譲る */
+body[data-screen="pause"] h1 { display: none; }
 body:not([data-screen="over"]) #result, body[data-screen="over"] :is(#controls, h1) { display: none; }
 #result { text-align: center; }
 #result p { margin: 8px 0 0; }
 #result #final-size { font-size: 52px; font-weight: 300; font-variant-numeric: tabular-nums; }
 #result :is(#best, #crown, #final-line) { color: #dcff9e; }
+/* 一時停止と結果の画面で見る、身についた力。濃い所が親から受け継いだ分 */
+#physique { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; }
+#physique h2 { flex-basis: 100%; text-align: center; font-size: 16px; }
+#physique p { margin: 0 0 5px; font-size: 13px; color: #cfeee5; }
+#physique div { width: 104px; }
+#physique div div { position: relative; height: 7px; border-radius: 4px; overflow: hidden; background: #08282b80; }
+#physique i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: #dcff9e; }
+#physique i + i { background: #6fb98f; }
+body:not([data-screen="pause"], [data-screen="over"]) #physique { display: none; }
 h2 { margin: 0; font-size: 24px; font-weight: 500; }
 dl { display: grid; grid-template-columns: auto auto; gap: 8px 20px; margin: 0; font-size: 15px; }
 dt { text-align: right; color: #bfe9dd; }
@@ -121,6 +148,7 @@ button:focus-visible { outline: 3px solid #bdf06a; outline-offset: 3px; }
 #dex img { display: block; width: 100%; aspect-ratio: 2; }
 #dex li h4 { margin: 10px 14px 4px; font-size: 16px; font-weight: 500; }
 #dex li p { margin: 0 14px; font-size: 13px; line-height: 1.6; }
+#dex .gain { margin-top: 4px; color: #fff3b0; }
 #dex .count { margin-top: 6px; color: #dcff9e; font-variant-numeric: tabular-nums; }
 /* 川全体の地図。画面いっぱいに広げる */
 #atlas { box-sizing: border-box; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: #26342c; color: #f2fbf8; outline: none; }

@@ -72,6 +72,8 @@ export class Swimmer {
   scale = 1;
   /** 泳ぐ速さの倍率 */
   power = 1;
+  /** 跳ぶ高さの倍率。跳んでいる間は軽くなり、空中で動ける幅も同じだけ広がる */
+  spring = 1;
   /** 体がすべて水から出ているか */
   airborne = false;
   /** 乾いた岸に着いてから水に戻るまで。跳ねて地面を離れている間も含む */
@@ -194,7 +196,7 @@ export class Swimmer {
         this.propel(dt * (1 - exposed), intent);
       }
     }
-    this.velocity.y -= C.gravity * (this.ashore ? 1 : exposed) * dt;
+    this.velocity.y -= C.gravity * (this.ashore ? 1 : exposed / this.spring) * dt;
     this.pose.position.addScaledVector(this.velocity, dt);
     this.ride(dt);
     this.collide();
@@ -325,8 +327,8 @@ export class Swimmer {
     wish.normalize();
     const growth = this.scale ** C.speedGrowth;
     // すでにその向きへ速く動いていれば足さない。跳ぶ勢いより速くはならない
-    const room = C.airSpeed * growth - this.velocity.dot(wish);
-    if (room > 0) this.velocity.addScaledVector(wish, Math.min(room, C.airAccel * growth * dt));
+    const room = C.airSpeed * this.spring * growth - this.velocity.dot(wish);
+    if (room > 0) this.velocity.addScaledVector(wish, Math.min(room, C.airAccel * this.spring * growth * dt));
   }
 
   /** 岸では着地してから身を曲げ、一度だけ地面を蹴る。空中で再加速しない */

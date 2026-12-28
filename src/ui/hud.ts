@@ -1,7 +1,11 @@
 import { CONFIG } from '../config';
-import type { Energy } from '../rules/energy';
+import { TRAIT_WORDS } from '../family/words';
+import { TRAITS, type Lineage, type Physique } from '../rules/lineage';
+import type { Vitals } from '../rules/vitals';
 import { edibilityColor } from './edibility';
 import { GaugeGrowth } from './gaugeGrowth';
+import { unpack } from './loading/outline';
+import { SILHOUETTES } from './loading/silhouettes';
 
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 
@@ -22,6 +26,17 @@ export interface NameTag {
   readonly x: number;
   readonly y: number;
   readonly text: string;
+}
+
+/** 主人公の下に出すスタミナ */
+export interface Breath {
+  /** 魚の真ん中 */
+  readonly x: number;
+  readonly y: number;
+  /** 弧の半径（px） */
+  readonly radius: number;
+  readonly stamina: number;
+  readonly exhausted: boolean;
 }
 
 /** 同じ種の相手に添える札 */
@@ -60,20 +75,22 @@ function advise({ reeling, warning, rubbing, exhausted }: Tug): string {
 export type Tone = 'good' | 'plain' | 'bad';
 
 export function createHud() {
-  const gauge = find('#gauge');
-  const max = find('#gauge-max');
-  const gain = find('#gauge-gain');
-  const current = find('#gauge-current');
+  const health = find('#health');
+  const healthLeft = find('#health path + path');
+  const belly = find('#belly');
+  const full = find('#belly-full');
+  const gain = find('#belly-gain');
+  const stamina = find('#stamina');
+  const staminaLeft = find('#stamina path + path');
   /** 遊びが変わるたびに作り直す */
   let growth: GaugeGrowth | null = null;
-  const size = find('#size');
+  const fish = find('#self-fish');
   const feed = find('#feed');
   const weeds = find('#weeds');
   const danger = find('#danger');
   const flash = find('#flash');
   const sense = find('#sense');
   const dawn = find('#dawn');
-  const family = find('#family');
   const name = find('#name');
   const nameText = find('#name p');
   const kin = find('#kin');
@@ -90,20 +107,31 @@ export function createHud() {
   const line = find('#line div');
   const shore = find('#shore');
   const percent = (value: number) => `${(value / CONFIG.energy.cap) * 100}%`;
-  find('#gauge-fed').style.left = percent(CONFIG.growth.fedAt);
+  /** 弧を、from から to（0〜100）まで塗る。長さがないときは、線の丸い端も残さない */
+  const fill = (arc: HTMLElement, to: number, from = 0) => {
+    arc.style.strokeDasharray = `0 ${from.toFixed(2)} ${(to - from).toFixed(2)} 200`;
+    arc.style.visibility = to - from > 0.05 ? 'visible' : 'hidden';
+  };
+  // 外形と、明るい所だけを重ねる
+  for (const lines of unpack(SILHOUETTES.player).slice(0, 2)) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', lines.map((line) => `M${line.join(' ')}Z`).join(''));
+    fish.append(path);
+  }
   return {
-    update(energy: Energy, cm: number, hidden: boolean, dt: number) {
-      growth ??= new GaugeGrowth(energy.max);
-      growth.update(energy.max, dt);
-      max.style.width = percent(growth.shown);
-      gain.style.left = percent(growth.from);
-      gain.style.width = percent(growth.shown - growth.from);
+    /** ready は、子を残せる体か */
+    update(vitals: Vitals, ready: boolean, hidden: boolean, dt: number) {
+      fill(healthLeft, vitals.health);
+      health.classList.toggle('failing', vitals.health < 25 && vitals.health > 0);
+      growth ??= new GaugeGrowth(vitals.belly);
+      growth.update(vitals.belly, dt);
+      fill(full, growth.shown);
+      fill(gain, growth.shown, growth.from);
       gain.style.opacity = growth.glow.toFixed(2);
-      current.style.width = percent(Math.min(energy.current, growth.shown));
-      gauge.classList.toggle('exhausted', energy.exhausted && energy.max > 0);
-      gauge.classList.toggle('starving', energy.max < 25);
-      size.textContent = `${cm.toFixed(1)} cm`;
-      size.classList.toggle('growing', energy.max > CONFIG.growth.fedAt);
+      belly.classList.toggle('fed', vitals.belly > CONFIG.growth.fedAt);
+      belly.classList.toggle('starving', vitals.belly < 25);
+      belly.classList.toggle('empty', vitals.belly <= 0 && vitals.health > 0);
+      fish.classList.toggle('ready', ready);
       weeds.style.opacity = hidden ? '1' : '0';
     },
     /** 短い知らせを出す。しばらくすると消える */
@@ -124,10 +152,6 @@ export function createHud() {
       flash.getAnimations().forEach((a) => a.cancel());
       flash.animate([{ opacity: 0.75 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
     },
-    /** 血筋の様子を、体長の上に出す */
-    family(text: string) {
-      family.textContent = text;
-    },
     /** 同じ種の相手が跳ねた側の縁を光らせる。angle は上が 0、右回り */
     sense(angle: number) {
       sense.style.setProperty('--angle', `${angle.toFixed(3)}rad`);
@@ -145,6 +169,20 @@ export function createHud() {
       if (kinText.textContent !== at.text) kinText.textContent = at.text;
       kinBar.style.visibility = at.progress > 0 ? 'visible' : 'hidden';
       kinProgress.style.width = `${at.progress * 100}%`;
+    },
+    /** スタミナを魚の下に出す。満タンのときは消える */
+    breath(at: Breath | null) {
+      const { cap } = CONFIG.energy;
+      stamina.classList.toggle('used', !!at && at.stamina < cap);
+      if (!at) return;
+      const share = (at.stamina / cap) * 100;
+      // 弧の半径は、index.html の絵の中では 60
+      stamina.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) scale(${(at.radius / 60).toFixed(3)})`;
+      staminaLeft.style.strokeDasharray = `${share.toFixed(1)} 200`;
+      // 空のときに、線の丸い端だけが残らないようにする
+      staminaLeft.style.visibility = share > 0 ? 'visible' : 'hidden';
+      stamina.classList.toggle('low', share < 30);
+      stamina.classList.toggle('exhausted', at.exhausted);
     },
     /** 見ている方の生き物の名前を、体の上に出す */
     name(at: NameTag | null) {
@@ -192,6 +230,7 @@ export function createHud() {
       this.frame(null);
       this.name(null);
       this.tug(null);
+      this.breath(null);
       this.kin(null);
       banner.getAnimations().forEach((a) => a.cancel());
     },
@@ -240,6 +279,24 @@ export function createScreens(on: { start(): Promise<boolean>; dex(): void; full
     },
     fullscreen(full: boolean) {
       find('#fullscreen').textContent = full ? '元の大きさに戻す' : 'フルスクリーン';
+    },
+    /** 身についた力を、一時停止と結果の画面に出す */
+    physique({ traits }: Physique, line: Lineage, title: string) {
+      const heading = document.createElement('h2');
+      heading.textContent = title;
+      find('#physique').replaceChildren(heading, ...TRAITS.map((trait) => {
+        const item = document.createElement('div');
+        const name = document.createElement('p');
+        name.textContent = TRAIT_WORDS[trait].name;
+        const bar = document.createElement('div');
+        for (const level of [traits[trait], line.traits[trait]]) {
+          const part = document.createElement('i');
+          part.style.width = `${level}%`;
+          bar.append(part);
+        }
+        item.append(name, bar);
+        return item;
+      }));
     },
     result(cause: string, size: number, catches: number, best: boolean, crowned: boolean, line: string) {
       find('#cause').textContent = cause;

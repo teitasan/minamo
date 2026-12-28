@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { checkInstances } from './culling';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { num } from '../../creatures/fish/glsl';
 import { patch } from '../../creatures/fish/light';
 import { seeded, type Rock } from '../layout';

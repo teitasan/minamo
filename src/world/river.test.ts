@@ -231,13 +231,14 @@ test('早瀬は、小さいうちはダッシュしないとさかのぼれず�
 });
 
 /** 滝の下から助走して跳び、上の水面に入れるか。助走の長さと角度を変えて試す */
-function leaps(size: number, { from, to }: (typeof FALLS)[number]): boolean {
+function leaps(size: number, { from, to }: (typeof FALLS)[number], spring = 1): boolean {
   for (const back of [6, 10, 15, 20]) {
     for (const pitch of [0.7, 0.9, 1.1, 1.25]) {
       for (const n of [-0.4, 0, 0.4]) {
         const s = new Swimmer(obstacles);
         s.current = current;
         s.scale = size / 10;
+        s.spring = spring;
         const start = to + back * (0.6 + 0.4 * s.scale);
         const across = n * halfAt(start);
         const [x, z] = pointAt(start, across);
@@ -255,12 +256,14 @@ function leaps(size: number, { from, to }: (typeof FALLS)[number]): boolean {
   return false;
 }
 
-test('滝は二つだけ。中ほどの滝は始めの大きさで跳び越えられ、一番上の大滝は、大人にならないと越えられない', () => {
+test('滝は二つだけ。中ほどの滝は始めの大きさで跳び越えられ、一番上の大滝は、育たないと越えられないが、跳ぶ力があれば早く越えられる', () => {
   expect(FALLS).toHaveLength(2);
   const [key, middle] = FALLS;
   expect(leaps(CONFIG.size.playerStart, middle!)).toBe(true);
   expect(leaps(CONFIG.size.playerStart, key!)).toBe(false);
   expect(leaps(CONFIG.family.adultSize, key!)).toBe(true);
+  expect(leaps(28, key!)).toBe(false);
+  expect(leaps(28, key!, 1 + CONFIG.heritage.effects.leap)).toBe(true);
 });
 
 test('流れの中で跳んでも、運ばれていた勢いは急に消えない', () => {

@@ -1,6 +1,6 @@
 import { CONFIG } from '../config';
 
-/** 活力ゲージ。max は空腹と耐久、current はスタミナ。max が 0 で死亡。 */
+/** プレイヤー以外の生き物の活力ゲージ（プレイヤーは vitals.ts）。max は空腹と耐久、current はスタミナ。max が 0 で死亡。 */
 export interface Energy {
   readonly max: number;
   readonly current: number;
@@ -38,6 +38,5 @@ export const hurt = (e: Energy, damage: number): Energy =>
 export const feed = (e: Energy, amount: number): Energy =>
   settle(e.max + amount, e.current, e.exhausted);
 
-/** 獲物を食べる。power が大きいほど、体に対して小さな獲物では戻りが少ない */
-export const eat = (e: Energy, selfSize: number, preySize: number, power = 1): Energy =>
-  feed(e, E.mealRestore * (preySize / selfSize) ** power);
+/** 獲物を食べる。大きな獲物ほど多く戻る */
+export const eat = (e: Energy, selfSize: number, preySize: number): Energy => feed(e, E.mealRestore * (preySize / selfSize));

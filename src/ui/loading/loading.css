@@ -20,6 +20,10 @@
 #loading .words { left: clamp(22px, 5vw, 76px); bottom: clamp(24px, 7vh, 68px); max-width: min(31em, 100vw - 140px); }
 #loading h2 { font-size: clamp(34px, 5.4vh, 54px); font-weight: 300; letter-spacing: 0.12em; }
 #loading .stage { margin: 8px 0 0; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
+/* 止まったときのエラー。body で止めている文字の選択を、ここだけ許す */
+#loading :is(.stage[role="alert"], .report) { user-select: text; }
+#loading .report { max-height: 9.5em; margin: 14px 0; padding: 10px 14px; overflow: auto; border-radius: 8px; background: #06282bb3; font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; text-shadow: none; cursor: text; }
+#loading .copy { padding: 9px 22px; font-size: 14px; text-shadow: none; }
 #loading .tip { min-height: 5.6em; margin-top: 26px; font-size: 15px; line-height: 1.75; word-break: auto-phrase; text-wrap: balance; }
 #loading .tip.fresh { animation: loading-tip 0.9s ease-out; }
 #loading .tip h3 { margin: 0; font-size: 16px; font-weight: 500; }

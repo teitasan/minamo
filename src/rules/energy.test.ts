@@ -35,10 +35,3 @@ test('食べると最大値が戻るが、上限は超えない', () => {
   expect(eat(hurt(fullEnergy(), 60), 10, 8).max).toBeCloseTo(88);
   expect(eat(fullEnergy(), 10, 8).max).toBe(100);
 });
-
-test('比の指数が大きいほど、小物では腹が膨れない', () => {
-  const hungry = hurt(fullEnergy(), 90);
-  const gain = (prey: number, power: number) => eat(hungry, 40, prey, power).max - hungry.max;
-  expect(gain(40, 1.5)).toBeCloseTo(gain(40, 1));
-  expect(gain(8, 1.5)).toBeLessThan(gain(8, 1) * 0.5);
-});

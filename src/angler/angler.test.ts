@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
+import { fullVitals } from '../rules/vitals';
 import { CONFIG } from '../config';
 import { Game, type GameEvents } from '../game/game';
 import type { SwimIntent } from '../player/swimmer';
@@ -108,11 +109,11 @@ test('ルアーに食いつくと、腹は膨れずに針に掛かる。引き�
   expect(LURES.map((l) => l.id)).toContain(hooked);
   expect(game.angler.fight).not.toBeNull();
   expect(game.catches).toBe(0);
-  expect(game.energy.max).toBeLessThan(100);
-  const { current } = game.energy;
+  expect(game.vitals.belly).toBeLessThan(100);
+  const { stamina } = game.vitals;
   game.bite();
   run(0.2);
-  expect(game.energy.current).toBeGreaterThanOrEqual(current);
+  expect(game.vitals.stamina).toBeGreaterThanOrEqual(stamina);
 });
 
 test('食いつくまでは本物の生き物として扱い、食いつくと正体が分かり、糸が切れると外れる', () => {
@@ -160,7 +161,7 @@ test('糸は、噛みつきが届く手前まで近づいたときだけ、運�
         seen ??= t;
         expect(d).toBeLessThan(biteReach(player.scale, lure.scale) + 5 * player.scale ** 0.4);
       }
-      game.energy = { max: 100, current: 100, exhausted: false };
+      game.vitals = fullVitals();
       game.step(DT, intent);
       if (seen !== null && t - seen > 3) break;
       if (lure.position.distanceTo(player.pose.position) < biteReach(player.scale, lure.scale)) return seen === null ? null : t - seen;

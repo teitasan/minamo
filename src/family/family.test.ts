@@ -5,7 +5,9 @@ import { speciesOf } from '../creatures/species';
 import { createCreature } from '../ecosystem/creature';
 import { Game, type GameEvents } from '../game/game';
 import type { SwimIntent } from '../player/swimmer';
-import { FIRST, inherit, type Lineage } from '../rules/lineage';
+import { born, FIRST, inherit, type Lineage } from '../rules/lineage';
+import { fullVitals } from '../rules/vitals';
+import { describe } from './words';
 import { areaAt } from '../world/areas';
 import { createWorldLayout, seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
@@ -28,7 +30,7 @@ function setup({ seed = 3, obstacles = open, lineage = FIRST as Lineage, events 
   return { game, run };
 }
 
-test('大人になると、違う力を持つ相手がよその水域に現れ、泳ぎ回って、ときどき跳ねる', () => {
+test('大人になると、相手がよその水域に現れ、泳ぎ回って、ときどき跳ねる', () => {
   for (let seed = 1; seed <= 6; seed++) {
     const leaps = new Set<unknown>();
     const { game, run } = setup({ seed, obstacles: world, events: { leapt: (kin) => leaps.add(kin) } });
@@ -37,7 +39,6 @@ test('大人になると、違う力を持つ相手がよその水域に現れ�
     game.size = F.adultSize;
     run(DT);
     expect(game.mates).toHaveLength(F.mates);
-    expect(new Set(game.mates.map((m) => m.gift)).size).toBe(F.mates);
     for (const m of game.mates) {
       const { x, z } = m.position;
       expect(Math.hypot(x - game.player.pose.position.x, z - game.player.pose.position.z)).toBeGreaterThan(F.mateDistance - 1);
@@ -47,7 +48,7 @@ test('大人になると、違う力を持つ相手がよその水域に現れ�
     const travelled = game.mates.map((m) => ({ m, from: m.position.clone(), far: 0 }));
     run(40, () => {
       // 腹が満ちていると、近くへ来た相手と寄り添ってしまう
-      game.energy = { max: 60, current: 60, exhausted: false };
+      game.vitals = { ...fullVitals(), belly: 60 };
       for (const t of travelled) {
         t.far = Math.max(t.far, t.m.position.distanceTo(t.from));
         deepest = Math.min(deepest, world.solidDistance(t.m.position.x, t.m.position.y, t.m.position.z));
@@ -59,9 +60,10 @@ test('大人になると、違う力を持つ相手がよその水域に現れ�
   }
 });
 
-test('腹が満ちた大人が寄り添い続けると、相手の力を受け継いだ次の世代に替わる', () => {
+test('腹が満ちた大人が寄り添い続けると、食べて身についた力を受け継いだ次の世代に替わる', () => {
   const { game, run } = setup();
   game.size = F.adultSize + 1;
+  game.physique = { traits: { ...FIRST.traits, guard: 40 }, diet: { crayfish: 40 }, eaten: 0 };
   run(DT);
   const mate = game.mates[0]!;
   mate.body.place(3, game.player.pose.position.y, 3);
@@ -70,7 +72,8 @@ test('腹が満ちた大人が寄り添い続けると、相手の力を受け�
   expect(game.next).toBeNull();
   run(F.courtTime);
   expect(game.next).toMatchObject({ generation: 2 });
-  expect(game.next!.traits[mate.gift!]).toBe(1);
+  expect(game.next!.traits.guard).toBeCloseTo(40 * CONFIG.heritage.passed);
+  expect(describe(game.next!)).toBe('2代目　アメリカザリガニ食いの一族');
   expect(game.next!.parentSize).toBeCloseTo(game.size);
 });
 
@@ -96,7 +99,7 @@ test('腹が減っていると寄り添えず、そのことが知らされる',
   const { game, run } = setup({ events: { refused: (hungry) => refusals.push(hungry) } });
   game.size = F.adultSize + 1;
   run(DT);
-  game.energy = { max: 50, current: 50, exhausted: false };
+  game.vitals = { ...fullVitals(), belly: 50 };
   game.mates[0]!.body.place(3, game.player.pose.position.y, 3);
   run(2);
   expect(refusals).toEqual([true]);
@@ -110,7 +113,7 @@ test('力尽きると、その代で終わる。寄り添っていた相手と�
   game.mates[0]!.body.place(3, game.player.pose.position.y, 3);
   run(F.courtTime * 0.5);
   expect(game.partner).not.toBeNull();
-  game.energy = { max: 0.001, current: 0, exhausted: true };
+  game.vitals = { health: 0.001, belly: 0, stamina: 0, exhausted: true };
   run(F.courtTime * 2);
   expect(game.death).not.toBeNull();
   expect(game.next).toBeNull();
@@ -118,14 +121,14 @@ test('力尽きると、その代で終わる。寄り添っていた相手と�
 
 test('稚魚は、親のそばにいる間は襲われず、親が離れると襲われる', () => {
   let parted = 0;
-  const { game, run } = setup({ lineage: inherit(FIRST, 'swim', 45), events: { parted: () => parted++ } });
+  const { game, run } = setup({ lineage: inherit(FIRST, born(FIRST), 45), events: { parted: () => parted++ } });
   game.safeTime = 0;
   const at = new Vector3(0, 0, 9).add(game.player.pose.position);
   const hunter = createCreature(speciesOf('apex'), 40, -1, at, seeded(5));
   hunter.senseTime = 0;
   const hungry = () => {
     hunter.energy = { max: 40, current: 40, exhausted: false };
-    game.energy = { max: 100, current: 100, exhausted: false };
+    game.vitals = fullVitals();
     // 落ちてきた虫に気を取られないよう、片付けておく
     for (const c of game.ecosystem.creatures) if (c !== hunter) c.alive = false;
   };
@@ -145,14 +148,25 @@ test('稚魚は、親のそばにいる間は襲われず、親が離れると�
   expect(game.bites).toBeGreaterThan(0);
 });
 
-test('受け継いだ力は、泳ぐ速さ、食べられる相手、腹の減り方に効く', () => {
-  const plain = setup();
-  let line = FIRST;
-  for (const gift of ['swim', 'jaw', 'belly'] as const) line = inherit(line, gift, 45);
-  const gifted = setup({ lineage: { ...line, parentSize: null } });
-  expect(gifted.game.player.cruiseSpeed).toBeGreaterThan(plain.game.player.cruiseSpeed * 1.05);
-  expect(gifted.game.jaw).toBeGreaterThan(plain.game.jaw * 1.05);
-  plain.run(30);
-  gifted.run(30);
-  expect(gifted.game.energy.max).toBeGreaterThan(plain.game.energy.max + 1);
+test('受け継いだ力は、泳ぐ速さ、跳ぶ高さ、食べられる相手、傷の深さ、腹の減り方に効く', () => {
+  const wounded = (lineage: Lineage) => {
+    const { game, run } = setup({ lineage });
+    run(30);
+    const { belly } = game.vitals;
+    game.safeTime = 0;
+    const hunter = createCreature(speciesOf('hunter'), game.size * 2, -1, new Vector3(0, 0, 5).add(game.player.pose.position), seeded(5));
+    hunter.senseTime = 0;
+    hunter.energy = { max: 60, current: 60, exhausted: false };
+    game.ecosystem.creatures.push(hunter);
+    for (let i = 0; i < 20 && !game.bites; i++) run(0.2);
+    expect(game.bites).toBe(1);
+    return { game, belly, wound: 100 - game.vitals.health };
+  };
+  const plain = wounded(FIRST);
+  const gifted = wounded({ ...FIRST, traits: { bite: 100, guard: 100, swim: 100, store: 100, leap: 100 } });
+  expect(gifted.game.player.cruiseSpeed).toBeGreaterThan(plain.game.player.cruiseSpeed * 1.15);
+  expect(gifted.game.player.spring).toBeCloseTo(1.5);
+  expect(gifted.game.jaw).toBeGreaterThan(plain.game.jaw * 1.2);
+  expect(gifted.belly).toBeGreaterThan(plain.belly + 3);
+  expect(gifted.wound).toBeLessThan(plain.wound * 0.75);
 });

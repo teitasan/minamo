@@ -6,7 +6,7 @@ import { createCreature } from '../ecosystem/creature';
 import type { SwimIntent } from '../player/swimmer';
 import { seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
-import { fullEnergy } from '../rules/energy';
+import { fullVitals } from '../rules/vitals';
 import { Game, type GameEvents } from './game';
 
 const DT = 1 / 60;
@@ -43,16 +43,18 @@ test('主人公は体長20cmで始まり、初期描画の縮尺も一致する'
   expect(game.player.scale).toBe(2);
 });
 
-test('正面の小さな獲物に飛びかかって食べると、活力の最大値が戻る', () => {
+test('正面の小さな獲物に飛びかかって食べると、腹が膨れて、その生き物の力がつく', () => {
   const { game, put, run } = setup();
   run(60);
-  const before = game.energy.max;
+  const before = game.vitals.belly;
   put('insect', 5, 0.5, 1.7);
   run(DT);
   game.bite();
   run(0.4);
   expect(game.catches).toBe(1);
-  expect(game.energy.max).toBeGreaterThan(before + 10);
+  expect(game.vitals.belly).toBeGreaterThan(before + 4);
+  expect(game.physique.traits.leap).toBeGreaterThan(0);
+  expect(game.physique.diet.insect).toBeGreaterThan(0);
 });
 
 test('体は満たされている間だけ、時間をかけて育つ', () => {
@@ -91,7 +93,7 @@ test('食べられない大きな魚にも、噛みつけばゲージを削れ�
     // 逃げも襲いもさせず、噛み続ける
     apex.position.copy(game.player.pose.position).add(new Vector3(0, 0, 2.5));
     apex.velocity.set(0, 0, 0);
-    game.energy = { max: 100, current: 100, exhausted: false };
+    game.vitals = fullVitals();
     apex.mode = 'wander';
     apex.target = null;
     game.bite();
@@ -123,10 +125,10 @@ test('大きな天敵は噛まれると襲い返してくる。小さな魚は�
   expect(game.chaser).toBe(apex);
   expect(game.bites).toBe(0);
   // 怒った相手に噛まれると、ふつうに襲われたときより深手になる
-  const { max } = game.energy;
+  const { health } = game.vitals;
   run(3);
   expect(game.bites).toBe(1);
-  expect(max - game.energy.max).toBeGreaterThan(speciesOf('apex').damage * 1.4);
+  expect(health - game.vitals.health).toBeGreaterThan(speciesOf('apex').damage * 1.4);
   expect(game.death).toBeNull();
   expect(apex.angry).toBe(false);
 
@@ -158,18 +160,18 @@ test('噛みつきは連打しても間隔が空き、回復より多く活力�
     run(DT);
   }
   // 3秒で6回分
-  expect(game.energy.current).toBeLessThan(100 - CONFIG.bite.cost * 5);
-  expect(game.energy.current).toBeGreaterThan(100 - CONFIG.bite.cost * 7);
+  expect(game.vitals.stamina).toBeLessThan(100 - CONFIG.bite.cost * 5);
+  expect(game.vitals.stamina).toBeGreaterThan(100 - CONFIG.bite.cost * 7);
 });
 
-test('天敵に噛まれると最大値が減り、しばらく襲われない', () => {
+test('天敵に噛まれると体力が減り、しばらく襲われない', () => {
   let bites = 0;
   const { game, put, run } = setup({ events: { bitten: () => bites++ } });
   put('hunter', 20, 0, 5);
   run(1.5);
   expect(bites).toBe(1);
-  expect(game.energy.max).toBeGreaterThan(60);
-  expect(game.energy.max).toBeLessThan(65);
+  expect(game.vitals.health).toBeGreaterThan(60);
+  expect(game.vitals.health).toBeLessThan(66);
   put('hunter', 20, 2, 2);
   run(1);
   expect(bites).toBe(1);
@@ -194,21 +196,23 @@ test('腹が減らないようにすると、時間がたっても飢えない�
   game.sated = true;
   run(180);
   expect(game.death).toBeNull();
-  expect(game.energy).toEqual(fullEnergy());
+  expect(game.vitals).toEqual(fullVitals());
   // 3分の間に育っているので、それを襲う大きさにする
   put('hunter', game.size * 2, 0, 5);
   run(3);
   expect(game.bites).toBeGreaterThan(0);
-  expect(game.energy.max).toBeLessThan(fullEnergy().max);
+  expect(game.vitals.health).toBeLessThan(fullVitals().health);
 });
 
 test('死因を伝え、死んだ後は操作も襲撃も受けない', () => {
   const deaths: (string | undefined)[] = [];
   const died: GameEvents['died'] = ({ by }) => deaths.push(by?.id);
   const starved = setup({ events: { died } });
-  starved.run(180);
+  starved.run(100 / CONFIG.energy.hungerPerSecond + CONFIG.vitals.starveTime * 0.5);
+  expect(starved.game.death).toBeNull();
+  starved.run(CONFIG.vitals.starveTime * 0.6);
   const eaten = setup({ events: { died } });
-  eaten.game.energy = { max: 20, current: 20, exhausted: false };
+  eaten.game.vitals = { ...fullVitals(), health: 20 };
   eaten.put('hunter', 20, 0, 5);
   eaten.run(3);
   eaten.game.bite();
@@ -228,6 +232,18 @@ test('右クリックで画面の中央に近い相手を狙い、もう一度�
   expect(near.alive).toBe(true);
   game.toggleLock(0, 0);
   expect(game.locked).toBeNull();
+});
+
+test('手前に外れた魚がいても、画面の中央に見えている魚を狙う。中央から大きく外れた魚は狙わない', () => {
+  const { game, put, run } = setup();
+  const near = put('minnow', 6, 1.2, 5);
+  const far = put('minnow', 6, 0, 18);
+  run(DT);
+  expect(game.pointed).toBe(far);
+  far.alive = near.alive = false;
+  put('minnow', 6, 8, 9);
+  run(DT);
+  expect(game.pointed).toBeNull();
 });
 
 test('名前を出す相手は右クリックで狙う相手と同じで、似た所に並ぶ間は替わらない', () => {
@@ -374,4 +390,21 @@ test('食べられない天敵も狙えるが、噛みつきは近くの獲物�
   run(0.3);
   expect(game.chaser).toBe(apex);
   expect(game.locked).toBeNull();
+});
+
+test('毒のあるものを食べると、しばらく泳ぎが鈍り、力はつかない', () => {
+  let numbed = 0;
+  const { game, put, run } = setup({ events: { numbed: () => numbed++ } });
+  const { cruiseSpeed } = game.player;
+  put('newt', 8, 0, 1.7);
+  run(DT);
+  for (let i = 0; i < 20 && !game.catches; i++) {
+    game.bite();
+    run(CONFIG.bite.cooldown + DT);
+  }
+  expect(numbed).toBe(1);
+  expect(game.physique.traits).toEqual(game.lineage.traits);
+  expect(game.player.cruiseSpeed).toBeLessThan(cruiseSpeed * 0.7);
+  run(CONFIG.vitals.numbTime);
+  expect(game.player.cruiseSpeed).toBeGreaterThan(cruiseSpeed * 0.95);
 });
