@@ -1,6 +1,8 @@
 import { lakeLimbs, lakeRocks, lakeWeeds } from './lake/place';
 import { pondLimbs, pondRocks, pondWeeds } from './pond/place';
-import { outletLimbs, outletRocks, outletWeeds, riverLimbs, riverRocks, riverWeeds } from './river/place';
+import { brookLimbs, brookRocks, brookWeeds, ditchLimbs, outletLimbs, outletRocks, outletWeeds, riverLimbs, riverRocks, riverWeeds } from './river/place';
+import { farmLimbs, farmWeeds } from './farm/place';
+import { marshLimbs, marshWeeds } from './marsh/place';
 import { floorHeight } from './terrain';
 
 export interface Rock {
@@ -22,8 +24,8 @@ export interface Limb {
   readonly kind: 'trunk' | 'branch' | 'root' | 'stump';
 }
 
-/** ribbon はセキショウモ、pondweed はササバモ、hornwort はマツモ、reed はヨシ */
-export type WeedKind = 'ribbon' | 'pondweed' | 'hornwort' | 'reed';
+/** ribbon はセキショウモ、pondweed はササバモ、hornwort はマツモ、reed はヨシ、rice は稲 */
+export type WeedKind = 'ribbon' | 'pondweed' | 'hornwort' | 'reed' | 'rice';
 
 export interface WeedPatch {
   readonly x: number;
@@ -93,16 +95,16 @@ export function createOutlet(seed: number): Layout {
   return { rocks: outletRocks(between), limbs, logs: solidParts(limbs), weeds: outletWeeds(between) };
 }
 
-/** 池と川と湖を合わせた、すべての置き場所 */
+/** 小川、用水路と田んぼと排水路、沼の置き場所 */
+export function createLowland(seed: number): Layout {
+  const random = seeded(seed);
+  const between = (min: number, max: number) => min + (max - min) * random();
+  const limbs = [...brookLimbs(between), ...marshLimbs(between), ...ditchLimbs(), ...farmLimbs()];
+  return { rocks: brookRocks(between), limbs, logs: solidParts(limbs), weeds: [...brookWeeds(between), ...marshWeeds(between), ...farmWeeds()] };
+}
+
+/** すべての水を合わせた置き場所 */
 export function createWorldLayout(): Layout {
-  const pond = createLayout(7);
-  const river = createRiver(21);
-  const lake = createLake(33);
-  const outlet = createOutlet(34);
-  return {
-    rocks: [...pond.rocks, ...river.rocks, ...lake.rocks, ...outlet.rocks],
-    limbs: [...pond.limbs, ...river.limbs, ...lake.limbs, ...outlet.limbs],
-    logs: [...pond.logs, ...river.logs, ...lake.logs, ...outlet.logs],
-    weeds: [...pond.weeds, ...river.weeds, ...lake.weeds, ...outlet.weeds],
-  };
+  const parts = [createLayout(7), createRiver(21), createLake(33), createOutlet(34), createLowland(35)];
+  return { rocks: parts.flatMap((p) => p.rocks), limbs: parts.flatMap((p) => p.limbs), logs: parts.flatMap((p) => p.logs), weeds: parts.flatMap((p) => p.weeds) };
 }

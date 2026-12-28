@@ -2,6 +2,7 @@ import { CONFIG } from '../config';
 import { smoothMin } from './noise';
 import { MOUTH_BOX, mouthFloor } from './pond/mouth';
 import { pondFloor } from './pond/shape';
+import { heldBySand } from './estuary/sea';
 import { sample, tileAt } from './river/map';
 
 const { width, depth, waterLevel, landHeight } = CONFIG.world;
@@ -9,8 +10,9 @@ const { width, depth, waterLevel, landHeight } = CONFIG.world;
 /** 池と、その周りの陸。川は、ここには入ってこない */
 export const nearPond = (x: number, z: number): boolean => x < 84 && Math.abs(z) < 100;
 
-/** 池の四方の岸より外へ出さない。川の岸は、登りきれない高さになっている */
+/** 池の四方の岸と、河口の砂州より外へ出さない。川の岸は、登りきれない高さになっている */
 export function confine(position: { x: number; z: number }): void {
+  heldBySand(position);
   if (!nearPond(position.x, position.z) || position.x > width / 2) return;
   position.x = Math.max(position.x, -width / 2 + 1.5);
   position.z = Math.min(depth / 2 - 1.5, Math.max(1.5 - depth / 2, position.z));

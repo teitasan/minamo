@@ -1,14 +1,16 @@
+import { SLUICES, sluiceGap } from '../farm/shape';
 import type { Limb, Rock, WeedKind, WeedPatch } from '../layout';
 import { bow } from '../limb';
-import { bendAt, halfAt, levelAt, MAIN, poolAround, type Course } from './course';
+import { bendAt, halfAt, levelAt, MAIN, pondAt, poolAround, tideAt, upperAt, type Course } from './course';
+import { BROOK, CANAL, DRAIN } from './branches';
 import { DOOR, JOINED, JOIN_SPAN, OUTLET } from './outlet';
-import { BOULDERS, LOGS, MOUTH_SPAN, MID_END, RAVINE_END, STEPS, TURNS } from './plan';
+import { BOULDERS, BROAD, BROOK_SPAN, INTAKE_SPAN, LENGTH, LOGS, MARSH_SPAN, MOUTH_SPAN, MID_END, RAVINE_END, STEPS, TIDE, TURNS, UPPER_END } from './plan';
 
 type Between = (min: number, max: number) => number;
 type Point = readonly [x: number, y: number, z: number];
 
-/** 池の口の前と、湖からの川が合流する所。右の岸がない */
-const opens = (s: number) => [MOUTH_SPAN, JOIN_SPAN].some(([from, to]) => s > from && s < to);
+/** ほかの水とつながり、岸の途切れる所。右の岸は入り江の口と用水路と沼、左の岸は湖からの川と小川 */
+const opens = (s: number, side: number): boolean => (side < 0 ? [MOUTH_SPAN, INTAKE_SPAN, MARSH_SPAN] : [JOIN_SPAN, BROOK_SPAN]).some(([from, to]) => s > from && s < to);
 /** 上流から下流へ、間を少しずつ変えながら進む */
 function* along(from: number, to: number, stride: number, between: Between): Generator<number> {
   for (let s = from + stride * between(0.2, 0.8); s < to; s += stride * between(0.6, 1.4)) yield s;
@@ -74,13 +76,20 @@ export function riverRocks(between: Between): Rock[] {
       put(s, between(-0.82, 0.82) * halfAt(s), between(0.7, 2.6), { sunk: 0.3 });
     }
   }
+  // 上流は岩が多い。岸の足元には、谷の斜面から落ちた石が並ぶ
+  for (const s of along(RAVINE_END[0] + 60, UPPER_END[1], 6.5, between)) {
+    if (between(0, 1) > upperAt(s) + 0.15) continue;
+    const side = between(0, 1) < 0.5 ? -1 : 1;
+    if (between(0, 1) < 0.55 && !opens(s, side)) put(s, side * halfAt(s) * between(0.78, 1.04), between(1.6, 4.6));
+    else put(s, between(-0.8, 0.8) * halfAt(s), between(0.9, 3.4), { sunk: 0.34 });
+  }
   // 中流と下流の、ところどころの石。えぐれる側の岸の足元には、大きな石が残る
-  for (const s of along(RAVINE_END[1], MID_END[0], 34, between)) put(s, between(-0.7, 0.7) * halfAt(s), between(0.9, 3.2), { sunk: 0.4 });
-  for (const s of along(RAVINE_END[1] + 40, 4500, 58, between)) {
-    if (Math.abs(bendAt(s)) < 0.4 || opens(s)) continue;
+  for (const s of along(RAVINE_END[1], MID_END[0], 34, between)) if (pondAt(s) < 0.5) put(s, between(-0.7, 0.7) * halfAt(s), between(0.9, 3.2), { sunk: 0.4 });
+  for (const s of along(RAVINE_END[1] + 40, TIDE.from - 130, 58, between)) {
+    if (Math.abs(bendAt(s)) < 0.4 || opens(s, bendAt(s))) continue;
     put(s, Math.sign(bendAt(s)) * halfAt(s) * between(0.62, 0.86), between(1.8, 4.8), { sunk: 0.38 });
   }
-  for (const s of along(MID_END[0], 4540, 95, between)) put(s, between(-0.6, 0.6) * halfAt(s), between(1, 3), { sunk: 0.5 });
+  for (const s of along(MID_END[0], TIDE.from - 90, 95, between)) put(s, between(-0.6, 0.6) * halfAt(s), between(1, 3), { sunk: 0.5 });
   return rocks;
 }
 
@@ -154,9 +163,13 @@ function limbLayer({ floorOf, halfAt, levelAt, pointAt }: Course, between: Betwe
 export function riverLimbs(between: Between): Limb[] {
   const { limbs, at, fell, lay } = limbLayer(MAIN, between);
   for (const [s, n, long, way] of LOGS) fell(s, n, long, way, long * 0.032 + 0.25);
-  for (const s of along(RAVINE_END[1] + 60, 4480, 120, between)) {
+  for (const s of along(RAVINE_END[1] + 60, TIDE.from - 150, 120, between)) {
     if (Math.abs(bendAt(s)) < 0.35) continue;
     lay(s, Math.sign(bendAt(s)) * halfAt(s) * between(0.05, 0.6), between(9, 19), between(0.5, 1.15), between(-0.5, 0.5), between(0.2, 2.6));
+  }
+  // 池に流れ込んで、底に沈んだ木
+  for (const [s, n, long, way] of [[3318, 58, 22, 0.5], [3420, 40, 17, -0.9], [3486, -34, 24, 0.3], [3570, 12, 20, 1.2], [3655, -58, 18, -0.4], [3690, 30, 21, 0.2]] as const) {
+    lay(s, n, long, between(0.8, 1.4), way, between(0.4, 3));
   }
   // 渓流に掛かった木。両岸の岩に支えられ、半分は水に浸かる
   for (const [s, slant] of [[158, 0.3], [262, -0.4], [612, 0.25]] as const) {
@@ -180,7 +193,7 @@ export function outletLimbs(between: Between): Limb[] {
 }
 
 /** 川の水草。流れの緩い、日の届く深さに、深さの順の帯で茂る */
-function weedLayer({ shareAt, bendAt, floorOf, halfAt, levelAt, pointAt }: Course, between: Between, [from, to, stride]: readonly [number, number, number], open: (s: number) => boolean): WeedPatch[] {
+function weedLayer({ shareAt, bendAt, floorOf, halfAt, levelAt, pointAt }: Course, between: Between, [from, to, stride]: readonly [number, number, number], open: (s: number, side: number) => boolean): WeedPatch[] {
   const weeds: WeedPatch[] = [];
   /** 岸から真ん中へ向かって、深さが want になる所を探す */
   const seek = (s: number, side: number, want: number): number | null => {
@@ -191,7 +204,7 @@ function weedLayer({ shareAt, bendAt, floorOf, halfAt, levelAt, pointAt }: Cours
     const n = seek(s, side, want);
     if (n === null) return;
     const [x, z] = pointAt(s, n);
-    if (n < 0 && open(s)) return;
+    if (open(s, side)) return;
     weeds.push({ x, z, radius, kind });
   };
   for (const s of along(from, to, stride, between)) {
@@ -213,6 +226,178 @@ function weedLayer({ shareAt, bendAt, floorOf, halfAt, levelAt, pointAt }: Cours
   }
   return weeds;
 }
-export const riverWeeds = (between: Between): WeedPatch[] => weedLayer(MAIN, between, [RAVINE_END[1] + 40, 4540, 21], opens);
+export const riverWeeds = (between: Between): WeedPatch[] => [
+  ...weedLayer(MAIN, between, [RAVINE_END[1] + 40, BROAD.from + 40, 21], opens), ...basinWeeds(between),
+  ...weedLayer(MAIN, between, [BROAD.to + 40, TIDE.from - 90, 21], opens), ...tideWeeds(between),
+];
+
+/** 池の水草。両岸に沿って、浅い方からヨシ、葉の広い沈水植物、セキショウモと、すむ深さの順に帯になる。流れの通らない側ほど濃い */
+function basinWeeds(between: Between): WeedPatch[] {
+  const { outAt, floorOf, pointAt } = MAIN;
+  const weeds: WeedPatch[] = [];
+  for (const side of [-1, 1]) {
+    const thick = side < 0 ? 0.92 : 0.72;
+    for (const [stride, low, high, small, large, kind] of [
+      [9.5, 0.4, 2.6, 3.8, 5.8, 'reed'], [17, 5.4, 9, 3.6, 5, 'pondweed'], [21, 7, 14, 3.6, 5.4, 'ribbon'], [30, 6, 12, 3.2, 4.4, 'hornwort'],
+    ] as const) {
+      for (const s of along(BROAD.from + 40, BROAD.to - 40, stride, between)) {
+        const [want, radius] = [between(low, high), between(small, large)];
+        if (between(0, 1) > thick || opens(s, side)) continue;
+        let n = side * halfAt(s);
+        while (Math.abs(n) > 20 && (outAt(s, n) > 0 || levelAt(s) - floorOf(s, n) < want)) n -= side;
+        if (Math.abs(n) <= 20) continue;
+        const [x, z] = pointAt(s, n);
+        weeds.push({ x, z, radius, kind });
+      }
+    }
+  }
+  return weeds;
+}
 /** 湖から流れ出る川の水草。増水が少なく水が澄んでいるので、本流より茂る */
 export const outletWeeds = (between: Between): WeedPatch[] => weedLayer(OUTLET, between, [DOOR + 12, JOINED - 12, 11], () => false);
+
+/** 河口の水草。干潟の高い所と岸はヨシ原になる。塩気のある泥には、沈水植物は少ない */
+function tideWeeds(between: Between): WeedPatch[] {
+  const { floorOf, pointAt } = MAIN;
+  const weeds: WeedPatch[] = [];
+  for (let i = 0; i < 900 && weeds.length < 120; i++) {
+    const s = between(TIDE.from + 60, LENGTH - 90);
+    const n = between(-1, 1) * halfAt(s);
+    const deep = levelAt(s) - floorOf(s, n);
+    if (tideAt(s) < 0.3 || deep < -1 || deep > 2.7) continue;
+    const [x, z] = pointAt(s, n);
+    const radius = between(3.6, 6);
+    if (weeds.some((w) => Math.hypot(w.x - x, w.z - z) < (w.radius + radius) * 0.72)) continue;
+    // 島と岸のまわりに固まり、開けた干潟には広がらない
+    const shore = halfAt(s) - Math.abs(n);
+    if (shore > 16 && deep > 1.2 && between(0, 1) < 0.85) continue;
+    weeds.push({ x, z, radius, kind: 'reed' });
+  }
+  for (const s of along(TIDE.from + 40, LENGTH - 200, 44, between)) {
+    for (let n = halfAt(s) - 4; n > 0; n -= 1) {
+      if (levelAt(s) - floorOf(s, n) < between(5, 8)) continue;
+      const [x, z] = pointAt(s, n);
+      weeds.push({ x, z, radius: between(3.4, 5), kind: 'ribbon' });
+      break;
+    }
+  }
+  return weeds;
+}
+
+// ---- 小川 ----
+
+/** 小川の口の奥の、石の並ぶ所 */
+const SILL = 263;
+/** 小川の岩。瀬に石が集まり、湧き水の溜まりを大きな石が囲む */
+export function brookRocks(between: Between): Rock[] {
+  const { rocks, put } = rockLayer(BROOK, between);
+  for (const [s, n, r] of BROOK.plan.boulders) put(s, n, r, { sunk: 0.34 });
+  for (const s of along(36, 126, 3.4, between)) put(s, between(-0.9, 0.9) * BROOK.halfAt(s), between(0.35, 1), { sunk: 0.34 });
+  for (const s of along(126, 300, 17, between)) put(s, (between(0, 1) < 0.5 ? -1 : 1) * BROOK.halfAt(s) * between(0.6, 0.95), between(0.5, 1.2), { sunk: 0.42 });
+  // 口を入った所に、石が横一列に残る。間は狭く、大人の魚の体は通らない
+  const half = BROOK.halfAt(SILL);
+  const count = Math.ceil((half * 2 + 2.4) / 2.85);
+  for (let i = 0; i <= count; i++) {
+    const n = (i - count / 2) * 2.85;
+    const s = SILL + 1.1 * Math.sin(i * 2.3);
+    const [x, z] = BROOK.pointAt(s, n);
+    const tall = 1.6 + 0.25 * Math.sin(i * 4.1);
+    rocks.push({ center: [x, Math.max(BROOK.floorOf(s, n), BROOK.levelAt(s) - 2.4) + tall * 0.62, z], radii: [1.02, tall, 1.02], yaw: i * 1.7 });
+  }
+  for (const [s, side, r] of [[2, -0.6, 2.2], [1, 0.55, 2.6], [11, 0.95, 1.9], [14, -0.98, 2.3], [24, 0.92, 1.6]] as const) put(s, side * BROOK.halfAt(s), r, { sunk: 0.34 });
+  return rocks;
+}
+/** 小川に張り出した根と、落ちた枝 */
+export function brookLimbs(between: Between): Limb[] {
+  const { limbs, at, lay } = limbLayer(BROOK, between);
+  for (const [s, side] of [[134, -1], [160, 1], [184, 1], [203, -1], [246, 1]] as const) {
+    const half = BROOK.halfAt(s);
+    const [x, , z] = at(s, side * (half + 1.4));
+    // えぐられた岸から、水の中へ垂れる根
+    for (let i = 0; i < 6; i++) {
+      const [ex, ey, ez] = at(s + between(-6, 6), side * half * between(0.55, 0.9), 0.1);
+      limbs.push(bow([x + between(-2, 2), BROOK.levelAt(s) + between(0.8, 1.7), z + between(-2, 2)], [ex, ey, ez], [between(0.2, 0.34), 0.07], [0, between(0.3, 0.9), 0], 5, 'root'));
+    }
+  }
+  for (const [s, n, long, way] of [[20, 4, 7, 2.2], [150, -1, 8, 0.4], [214, 1.5, 7, -0.3], [268, -3, 9, 0.7]] as const) lay(s, n, long, between(0.28, 0.5), way, between(0.1, 0.8));
+  return limbs;
+}
+/** 小川の草。口はヨシ、曲がりは流れになびくセキショウモ、湧き水の溜まりには葉の細かな草 */
+export function brookWeeds(between: Between): WeedPatch[] {
+  const weeds: WeedPatch[] = [];
+  const grow = (s: number, n: number, radius: number, kind: WeedKind) => {
+    const [x, z] = BROOK.pointAt(s, n * BROOK.halfAt(s));
+    weeds.push({ x, z, radius, kind });
+  };
+  for (const s of along(286, 326, 7, between)) for (const side of [-1, 1]) grow(s, side * between(0.55, 0.95), between(2.4, 3.6), 'reed');
+  for (const s of along(128, 262, 13, between)) grow(s, between(-0.5, 0.5), between(1.4, 2.2), 'ribbon');
+  for (const [s, n] of [[8, 0.5], [17, -0.6], [25, 0.3]] as const) grow(s, n, 2.2, 'hornwort');
+  return weeds;
+}
+
+// ---- 用水路と排水路 ----
+
+/** 水路の両岸の土を留める、杭と横木。人が作った所なので、間を揃えて並べる */
+export function ditchLimbs(): Limb[] {
+  const limbs: Limb[] = [];
+  const POST = 7.5;
+  /** 水路の壁の傾き（course.ts の depthOf と揃える） */
+  const WALL = 2.3;
+  for (const [course, from, to] of [
+    // 田へ分ける水口の所では、土留めが途切れる
+    [CANAL, 22, 278], [DRAIN, 26, 172],
+  ] as const) {
+    const { floorOf, halfAt, levelAt, pointAt } = course;
+    const open = (s: number, side: number) => {
+      const spot = pointAt(s, side * halfAt(s));
+      return SLUICES.some((sluice) => sluiceGap(...spot, sluice) < sluice[2] + 1.2);
+    };
+    for (const side of [-1, 1] as const) {
+      // 土の壁の傾きに沿わせて、深いほど内側に置く
+      const at = (s: number, up: number, out: number): Point => {
+        const [x, z] = pointAt(s, side * (halfAt(s) - Math.max(0, -up) / WALL + out));
+        return [x, levelAt(s) + up, z];
+      };
+      for (let s = from; s < to; s += POST) {
+        if (open(s, side)) continue;
+        const bed = floorOf(s, side * halfAt(s) * 0.4) - levelAt(s) - 0.4;
+        limbs.push({ points: [at(s, bed, -0.75), at(s, bed / 2, -0.75), at(s, 1.5 + 0.35 * Math.sin(s * 7.3), -0.75)], radii: [0.42, 0.4, 0.36], kind: 'branch' });
+      }
+      for (let s = from; s < to; s += POST * 2) {
+        const next = Math.min(to, s + POST * 2);
+        // 水口に掛かる段は、水口の深さだけ空ける
+        const gap = [s, (s + next) / 2, next].some((t) => open(t, side)) || open(s + POST / 2, side) || open(s + POST * 1.5, side);
+        for (let up = 0.7; up > floorOf(s, 0) - levelAt(s) + 0.6; up -= 1.12) {
+          if (gap && up > -4.4) continue;
+          limbs.push({ points: [at(s - 0.3, up, 0.1), at((s + next) / 2, up, 0.1), at(next + 0.3, up, 0.1)], radii: [0.54, 0.6, 0.52], kind: 'branch' });
+        }
+      }
+    }
+  }
+  // 池から水を取る水門。太い柱の間に、横板を落とし込んで水を加減する。下は開いていて、くぐれる
+  const gate = (course: Course, s: number, boards: readonly number[]) => {
+    const half = course.halfAt(s) + 0.3;
+    const level = course.levelAt(s);
+    const post = (n: number, ds: number, top: number, r: number) => {
+      const [x, z] = course.pointAt(s + ds, n);
+      limbs.push({ points: [[x, level - 9, z], [x, level - 2, z], [x, level + top, z]], radii: [r, r, r * 0.95], kind: 'trunk' });
+    };
+    const beam = (up: number, over: number, r: number, ds = 0) => {
+      const ends = [-1, 0, 1].map((k): Point => {
+        const [x, z] = course.pointAt(s + ds, k * (half + over));
+        return [x, level + up, z];
+      });
+      limbs.push({ points: ends, radii: [r, r, r], kind: 'trunk' });
+    };
+    for (const side of [-1, 1]) {
+      post(side * half, -0.8, 6.4, 0.75);
+      post(side * half, 0.9, 6.2, 0.62);
+    }
+    beam(6.2, 2, 0.7);
+    beam(3.4, 1.2, 0.42);
+    for (const up of boards) beam(up, 0, 0.62);
+  };
+  gate(CANAL, 24, [1.7, 0.6, -0.5, -1.6]);
+  gate(DRAIN, 164, [1.9, 0.8]);
+  return limbs;
+}

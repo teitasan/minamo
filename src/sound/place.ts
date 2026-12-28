@@ -1,6 +1,8 @@
 import { CONFIG } from '../config';
 import { pointAt, slanted } from '../world/river/course';
+import { inFarm } from '../world/farm/shape';
 import { inLake } from '../world/lake/shape';
+import { inMarsh } from '../world/marsh/shape';
 import { riverAt, spotOf } from '../world/river/map';
 import { STEPS } from '../world/river/plan';
 
@@ -19,7 +21,7 @@ const STILL: Place = { riffle: 0, fall: 0, source: [0, 0] };
 /** 川の中の場所が、瀬か淵か、滝の音がどれだけ届くか */
 export function placeAt(x: number, z: number): Place {
   const [spot, near] = [spotOf(x, z), riverAt(x, z)];
-  if (!spot || !near || inLake(x, z)) return STILL;
+  if (!spot || !near || inLake(x, z) || inMarsh(x, z) || inFarm(x, z)) return STILL;
   const [s, n] = spot;
   const water = near.course.levelAt(near.s) - near.course.floorOf(near.s, 0);
   const riffle = Math.min(1, Math.max(0, (DEEP - water) / (DEEP - SHALLOW)));

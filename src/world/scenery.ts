@@ -22,8 +22,12 @@ import { createMotes } from './motes';
 import type { Sky } from '../rules/day';
 import { batches } from '../ui/loading/progress';
 import { createObstacles } from './obstacles';
-import { shareAt } from './river/course';
-import { riverTiles, spotOf } from './river/map';
+import { SEAWARD } from './estuary/sea';
+import { farmShare } from './farm/shape';
+import { marshShare } from './marsh/shape';
+import { BROOK } from './river/branches';
+import { shareAt, tideAt, upperAt } from './river/course';
+import { branchSpotOf, riverTiles, spotOf } from './river/map';
 import { lakeShare } from './lake/shape';
 import { nearPond, waterAt } from './terrain';
 import { createWater } from './water';
@@ -45,8 +49,8 @@ const SUN_LOW = new THREE.Color(1.7, 0.75, 0.28);
 const MOON = new THREE.Color(0.42, 0.55, 0.85);
 const AIR_FOG_DENSITY = 0.006;
 /** 水の濁りと色合い。渓流は澄み、下流ほど濁って緑がかる。池と中流を 1 とする */
-const CLEAR = { ravine: 0.86, low: 1.18, lake: 0.84 } as const;
-const HUE = { ravine: new THREE.Color(0.96, 1.04, 1.1), low: new THREE.Color(1.12, 1, 0.8), lake: new THREE.Color(0.9, 1.02, 1.1) } as const;
+const CLEAR = { ravine: 0.86, low: 1.18, lake: 0.84, brook: 0.8, tide: 1.1, farm: 1.5, marsh: 1.75 } as const;
+const HUE = { ravine: new THREE.Color(0.96, 1.04, 1.1), low: new THREE.Color(1.12, 1, 0.8), lake: new THREE.Color(0.9, 1.02, 1.1), brook: new THREE.Color(0.98, 1.04, 1.04), tide: new THREE.Color(1.02, 1.04, 0.98), farm: new THREE.Color(1.62, 1.08, 0.62), marsh: new THREE.Color(1.75, 1.04, 0.46) } as const;
 
 type Clock = { value: number };
 
@@ -66,11 +70,16 @@ export interface Scenery {
   setCamera(position: THREE.Vector3): void;
 }
 
+const { smoothstep } = THREE.MathUtils;
+
 /** part は、重い仕事を一つずつ進める。終わるたびに、画面を動かす間を置く */
 export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.Scene, layout: Layout, part: <T>(work: () => T) => Promise<T> = async (work) => work()): Promise<Scenery> {
   const waterColor = new THREE.Color(fogColor);
   const skyColor = new THREE.Color(TONES.sky[0]);
   const deepColor = new THREE.Color(TONES.deep[0]);
+  /** 場所の色を付ける前の、深い水の色 */
+  const baseDeep = deepColor.clone();
+  const sea = { value: new THREE.Vector3(...SEAWARD, 0) };
   const direction = new THREE.Vector3(0, 1, 0);
   const beam = SUN_HIGH.clone();
   const glow: Clock = { value: 1 };
@@ -97,7 +106,7 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
   });
   const waves = createWaves(renderer);
   const outside = { value: 0 };
-  const water = createWater({ direction, color: beam, sky: skyColor, deep: deepColor, glow, above: outside }, waves);
+  const water = createWater({ direction, color: beam, sky: skyColor, deep: deepColor, glow, sea, above: outside }, waves);
   const surfaces = paintSurfaces(renderer);
   const light = { time, glow, web: { value: waves.web }, mottle: { value: surfaces.mottle } };
   const eye = { value: new THREE.Vector3() };
@@ -106,7 +115,7 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
   const mover = createMover();
   const lilies = createLilies({ ...light, mover, eye }, CONFIG.world.width);
   const ground = createGroundMaterial(surfaces, light);
-  const beds: Bed[] = [lilies, createPlumes(time, glow), createPlunges(time, glow), lasting([water.pond, ...water.falls, ...createPondFloor(ground, obstacles)])];
+  const beds: Bed[] = [lilies, createPlumes(time, glow), createPlunges(time, glow), lasting([water.pond, water.offshore, ...water.falls, ...createPondFloor(ground, obstacles)])];
   for (const share of batches(tiles, Math.ceil(tiles.length / CONFIG.loading.river))) {
     beds.push(await part(() => lasting(share.flatMap((tile) => [createRiverFloor(tile, ground, obstacles), water.river(tile)]).filter((mesh) => mesh !== null))));
   }
@@ -119,7 +128,7 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
     if (group) scene.add(group);
     else scene.add(...meshes);
   }
-  const dome = createDome({ uTime: time, uSky: { value: skyColor }, uSunDirection: { value: direction }, uSunColor: { value: beam }, uGlow: glow });
+  const dome = createDome({ uTime: time, uSky: { value: skyColor }, uSunDirection: { value: direction }, uSunColor: { value: beam }, uGlow: glow, uSea: sea });
   const inWater = new THREE.Vector3(0, 1, 0);
   const shafts = createShafts({
     toward: { value: inWater }, color: { value: beam }, time, web: light.web, canopy: { value: lilies.canopy }, span: CONFIG.world.width,
@@ -154,10 +163,10 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
     setSky(now, sky) {
       const { altitude, light, twilight } = sky;
       tint(waterColor, TONES.water, sky);
-      tint(deepColor, TONES.deep, sky);
+      tint(baseDeep, TONES.deep, sky);
       tint(skyColor, TONES.sky, sky);
       tint(ambient.color, TONES.ambient, sky);
-      const { smoothstep, lerp } = THREE.MathUtils;
+      const { lerp } = THREE.MathUtils;
       ambient.intensity = lerp(0.85, 1.75, light);
       // 太陽が沈みきって暗くなってから、反対側の月に入れ替える
       const day = smoothstep(altitude, -0.02, 0.25);
@@ -194,13 +203,26 @@ export async function createScenery(renderer: THREE.WebGLRenderer, scene: THREE.
       fog.color.copy(above ? skyColor : waterColor);
       fog.near = above ? AIR_FOG_DENSITY : fogDensity;
       fog.far = surface;
-      const spot = above || nearPond(x, z) ? null : spotOf(x, z);
+      deepColor.copy(baseDeep);
+      const spot = nearPond(x, z) ? null : spotOf(x, z);
+      sea.value.z = spot ? smoothstep(spot[0], 5750, 6420) : 0;
       if (!spot) return;
       // 湖では、そばの川の性格に代えて、湧き水の澄んだ色にする
       const lake = lakeShare(x, z);
-      const [ravine, , low] = shareAt(spot[0]).map((share) => share * (1 - lake)) as [number, number, number];
-      fog.near *= 1 + (CLEAR.ravine - 1) * ravine + (CLEAR.low - 1) * low + (CLEAR.lake - 1) * lake;
-      fog.color.multiply(hue.setScalar(1).lerp(HUE.ravine, ravine).lerp(HUE.low, low).lerp(HUE.lake, lake));
+      const [marsh, farm] = [marshShare(x, z), farmShare(x, z)];
+      // 濁った水は、水の上から見た色も、見上げた水面に映る色も変わる
+      deepColor.multiply(hue.setScalar(1).lerp(HUE.farm, farm * 0.7).lerp(HUE.marsh, marsh * 0.8));
+      if (above) return;
+      const tide = tideAt(spot[0]);
+      const at = branchSpotOf(BROOK, x, z);
+      const brook = at ? smoothstep(at[0], 326, 296) * smoothstep(Math.abs(at[1]), BROOK.halfAt(at[0]) + 12, BROOK.halfAt(at[0]) + 4) : 0;
+      const own = (1 - lake) * (1 - marsh) * (1 - farm) * (1 - tide) * (1 - brook);
+      const [steep, , low] = shareAt(spot[0]).map((share) => share * own) as [number, number, number];
+      // 上流も、渓流に近い澄んだ水
+      const ravine = steep + 0.6 * upperAt(spot[0]) * own;
+      fog.near *= 1 + (CLEAR.ravine - 1) * ravine + (CLEAR.low - 1) * low + (CLEAR.lake - 1) * lake
+        + (CLEAR.marsh - 1) * marsh + (CLEAR.farm - 1) * farm + (CLEAR.tide - 1) * tide + (CLEAR.brook - 1) * brook;
+      fog.color.multiply(hue.setScalar(1).lerp(HUE.ravine, ravine).lerp(HUE.low, low).lerp(HUE.lake, lake).lerp(HUE.brook, brook).lerp(HUE.tide, tide).lerp(HUE.farm, farm).lerp(HUE.marsh, marsh));
     },
   };
 }

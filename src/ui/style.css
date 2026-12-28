@@ -44,6 +44,7 @@ body:is([data-screen="start"], [data-screen="over"]) :is(#hud, #map), body:not([
 /* 同じ種の相手に添える、どんな相手かと寄り添いの進み具合 */
 .label { position: fixed; z-index: 1; left: 0; top: 0; pointer-events: none; text-shadow: 0 1px 4px #0b3436cc; }
 .label p { width: max-content; margin: 0; font-size: 15px; color: #ffeeb8; transform: translate(-50%, -100%); }
+#name p { font-size: 14px; color: #f2fbf8; }
 .label > div { width: 90px; height: 5px; margin: 5px 0 0 -45px; border-radius: 3px; overflow: hidden; background: #08282b99; }
 .label > div > div { height: 100%; background: #ffe08a; }
 .sign { position: fixed; z-index: 1; box-sizing: border-box; border-radius: 50%; pointer-events: none; }

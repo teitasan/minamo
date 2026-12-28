@@ -47,7 +47,9 @@ export function mixOf(scene: Scene): Record<Loop, number> {
   const { zone, dashing, reeling, riffle, fall, depth } = scene;
   const out = depth < 0;
   const near = nearness(scene);
-  const ravine = zone === 'ravine', pond = zone === 'pond' || zone === 'lake', mid = zone === 'midstream', low = zone === 'downstream';
+  const ravine = zone === 'ravine', pond = zone === 'pond' || zone === 'lake' || zone === 'basin', mid = zone === 'midstream' || zone === 'upstream' || zone === 'brook';
+  // 田んぼと沼は流れが止まり、カエルがよく鳴く
+  const still = zone === 'farm' || zone === 'marsh', low = zone === 'downstream' || zone === 'estuary';
   const hours = hoursOf(scene.light);
   const land = low ? 0 : near;
   // 川の音は、深く潜っても少し残る
@@ -61,7 +63,7 @@ export function mixOf(scene: Scene): Record<Loop, number> {
     mountain_stream_kajika: ravine ? Math.sqrt(1 - hours.day ** 2) * stream : 0,
     waterfall_1: ravine ? fall * mix(0.45, 1, near) : 0,
     pond_kingfisher: pond ? near : 0,
-    frog_pond_b: pond ? near : 0,
+    frog_pond_b: still ? 1.25 * near : pond ? near : 0,
     // 低く厚い c を土台にし、浅い瀬では明るい a を重ねる。下流はほとんど c だけ
     river_stream_a: ravine ? hours.day * calm * stream : mid || low ? riffle * stream : 0,
     river_stream_c: mid || low ? (1 - 0.25 * riffle) * stream * (low ? 0.7 : 1) : 0,

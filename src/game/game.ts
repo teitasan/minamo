@@ -127,6 +127,8 @@ export class Game {
   dashing = false;
   /** 噛みつけば飛びかかる相手 */
   aimed: Creature | null = null;
+  /** 見ている方にいる相手。右クリックで狙えるのも、画面に名前を出すのも、この相手 */
+  pointed: Creature | null = null;
   /** 狙い続けている相手。カメラが追い、噛みつくときも優先する */
   locked: Creature | null = null;
   private lockLost = 0;
@@ -251,7 +253,7 @@ export class Game {
   travel({ x, y, z }: Vector3, yaw: number): void {
     this.angler.packUp();
     this.player.place(x, y, z, yaw);
-    this.locked = this.aimed = this.prey = this.partner = this.parent = null;
+    this.locked = this.pointed = this.aimed = this.prey = this.partner = this.parent = null;
     this.lungeTime = this.biteWish = this.courtship = this.guardTime = 0;
     this.safeTime = Math.max(this.safeTime, D.startSafeTime);
     this.rouse();
@@ -304,28 +306,36 @@ export class Game {
       this.locked = null;
       return true;
     }
-    if (this.death || this.angler.fight) return false;
+    this.locked = this.pointed = this.seek(lookYaw, lookPitch);
+    this.lockLost = 0;
+    return this.locked !== null;
+  }
+
+  /** 見ている方の相手を選ぶ */
+  private seek(lookYaw: number, lookPitch: number): Creature | null {
+    if (this.death || this.next || this.angler.fight) return null;
     const { position } = this.player.pose;
     // 画面の中央に見えているものを選べるよう、カメラのあたりから測る
     const aim = directionOf(lookYaw, lookPitch, this.aim);
     const eye = this.eye.copy(position).addScaledVector(aim, -CONFIG.camera.distance * this.player.scale ** CONFIG.camera.distanceGrowth);
+    const range = L.range * this.player.scale ** B.rangeGrowth;
+    let best: Creature | null = null;
     let bestScore = Infinity;
     for (const c of this.targets()) {
       if (!isExposed(c)) continue;
       const d = c.position.distanceTo(position);
-      if (d > L.range * this.player.scale ** B.rangeGrowth || !this.clearTo(c)) continue;
+      if (d > range) continue;
       const to = this.offset.subVectors(c.position, eye).normalize();
       const cosine = to.dot(aim);
       if (cosine < L.coneCosine) continue;
-      // 中央に近いほど優先し、同じくらいなら近い相手を選ぶ
-      const score = Math.acos(Math.min(1, cosine)) + d * 0.012;
-      if (score < bestScore) {
+      // 中央に近いほど優先し、同じくらいなら近い相手を選ぶ。群れの中で名前が跳び回らないよう、いまの相手を少し優先する
+      const score = Math.acos(Math.min(1, cosine)) + d * 0.012 - (c === this.pointed ? L.keep : 0);
+      if (score < bestScore && this.clearTo(c)) {
         bestScore = score;
-        this.locked = c;
+        best = c;
       }
     }
-    this.lockLost = 0;
-    return this.locked !== null;
+    return best;
   }
 
   private clearTo(c: Creature): boolean {
@@ -404,12 +414,13 @@ export class Game {
 
   private hunt(dt: number, intent: SwimIntent): void {
     if (this.angler.fight) {
-      this.aimed = this.locked = null;
+      this.aimed = this.pointed = this.locked = null;
       this.biteWish = this.lungeTime = 0;
       this.biteWait -= dt;
       return;
     }
     this.holdLock(dt);
+    this.pointed = this.locked ?? this.seek(intent.lookYaw, intent.lookPitch);
     this.aimed = this.findTarget(intent);
     this.biteWait -= dt;
     this.biteWish -= dt;
@@ -502,7 +513,7 @@ export class Game {
   private abroad(): Area {
     const { x, z } = this.player.pose.position;
     const { zone } = this.area;
-    return AREAS.filter((a) => a.zone !== zone).reduce((near, a) => (a.gap(x, z) < near.gap(x, z) ? a : near));
+    return AREAS.filter((a) => a.zone !== zone && a.roomy).reduce((near, a) => (a.gap(x, z) < near.gap(x, z) ? a : near));
   }
 
   /** 大人になったら、違う力を持つ相手を、よその水域に置く。生まれた水域では出会えず、旅に出ることになる */
@@ -545,7 +556,7 @@ export class Game {
     if (this.courtship < 1) return;
     const gift = this.partner.gift!;
     this.next = inherit(this.lineage, gift, this.size, this.area.id);
-    this.aimed = this.locked = null;
+    this.aimed = this.pointed = this.locked = null;
     this.events.bred?.(gift);
   }
 
@@ -579,7 +590,7 @@ export class Game {
 
   private die(by: Species | null, landed = false): void {
     this.death = { by, landed };
-    this.aimed = this.locked = null;
+    this.aimed = this.pointed = this.locked = null;
     this.angler.quit();
     this.events.died?.(this.death);
   }

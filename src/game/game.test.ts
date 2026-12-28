@@ -230,6 +230,25 @@ test('右クリックで画面の中央に近い相手を狙い、もう一度�
   expect(game.locked).toBeNull();
 });
 
+test('名前を出す相手は右クリックで狙う相手と同じで、似た所に並ぶ間は替わらない', () => {
+  const { game, put, run } = setup();
+  const first = put('minnow', 7, 0.3, 14);
+  const second = put('minnow', 7, -0.8, 14);
+  game.safeTime = 10;
+  run(DT);
+  expect(game.pointed).toBe(first);
+  second.position.x = -0.1;
+  first.position.x = 0.4;
+  run(DT);
+  expect(game.pointed).toBe(first);
+  first.position.x = 5;
+  second.position.x = 0;
+  run(DT);
+  expect(game.pointed).toBe(second);
+  game.toggleLock(0, 0);
+  expect(game.locked).toBe(second);
+});
+
 test('狙った相手は、近くに別の獲物がいても優先して噛みつき、食べたら外れる', () => {
   const { game, put, run } = setup();
   const target = put('minnow', 7, 0, 1.8);

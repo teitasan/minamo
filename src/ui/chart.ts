@@ -1,4 +1,5 @@
 import { CONFIG } from '../config';
+import { SEA_LEVEL, seaFloor, seaInshore } from '../world/estuary/sea';
 import { floorHeight, waterAt } from '../world/terrain';
 
 /** 地図の色分け。円い地図と、川全体の地図で同じ色を使う */
@@ -20,7 +21,8 @@ function colorAt(depth: number, out: number[]): void {
 const water = [0, 0, 0];
 /** 世界の場所の色を、画素に書く。soft は、岸の線がぎざぎざしないよう水ぎわで混ぜる高さの幅。水が見えていれば true */
 export function paint(pixels: Uint8ClampedArray, i: number, x: number, z: number, soft: number): boolean {
-  const above = floorHeight(x, z) - waterAt(x, z);
+  // 沖は、描く区画がなくても海にする
+  const above = seaInshore(x, z) > 0 ? seaFloor(x, z) - SEA_LEVEL : floorHeight(x, z) - waterAt(x, z);
   colorAt(-above / CONFIG.world.waterLevel, water);
   const dry = Math.min(1, Math.max(0, above / soft + 0.5));
   for (let v = 0; v < 3; v++) pixels[i + v] = water[v]! + (LAND[v]! - water[v]!) * dry;

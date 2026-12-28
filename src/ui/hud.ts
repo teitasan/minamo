@@ -17,6 +17,13 @@ export interface Frame {
   readonly gauge: number | null;
 }
 
+/** 見ている方の生き物の名前。x と y は、文字の下の真ん中 */
+export interface NameTag {
+  readonly x: number;
+  readonly y: number;
+  readonly text: string;
+}
+
 /** 同じ種の相手に添える札 */
 export interface KinLabel {
   readonly x: number;
@@ -67,6 +74,8 @@ export function createHud() {
   const sense = find('#sense');
   const dawn = find('#dawn');
   const family = find('#family');
+  const name = find('#name');
+  const nameText = find('#name p');
   const kin = find('#kin');
   const kinText = find('#kin p');
   const kinBar = find('#kin > div');
@@ -137,6 +146,17 @@ export function createHud() {
       kinBar.style.visibility = at.progress > 0 ? 'visible' : 'hidden';
       kinProgress.style.width = `${at.progress * 100}%`;
     },
+    /** 見ている方の生き物の名前を、体の上に出す */
+    name(at: NameTag | null) {
+      const fresh = name.hidden && !!at;
+      name.hidden = !at;
+      if (!at) return;
+      name.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      if (!fresh && nameText.textContent === at.text) return;
+      nameText.textContent = at.text;
+      nameText.getAnimations().forEach((a) => a.cancel());
+      nameText.animate([{ opacity: 0 }, { opacity: 1 }], 160);
+    },
     frame(at: Frame | null) {
       lock.hidden = !at;
       if (!at) return;
@@ -170,6 +190,7 @@ export function createHud() {
       feed.replaceChildren();
       this.warn(0, 0);
       this.frame(null);
+      this.name(null);
       this.tug(null);
       this.kin(null);
       banner.getAnimations().forEach((a) => a.cancel());

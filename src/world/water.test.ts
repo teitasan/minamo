@@ -5,7 +5,7 @@ import { createWater } from './water';
 function setup() {
   const light = {
     direction: new Vector3(), color: new Color(), sky: new Color(), deep: new Color(),
-    glow: { value: 1 }, above: { value: 0 },
+    glow: { value: 1 }, sea: { value: new Vector3() }, above: { value: 0 },
   };
   const water = createWater(light, { web: new Texture(), slope: new Texture(), render() {} });
   const { uniforms } = water.pond.material as ShaderMaterial;

@@ -9,6 +9,9 @@ import type { Obstacles } from '../obstacles';
 import type { Ground } from '../pond/ground';
 import { halfAt, pointAt } from '../river/course';
 import { LAKE_BOX, lakeInshore } from '../lake/shape';
+import { FARM_BOX, farmInshore } from '../farm/shape';
+import { MARSH_BOX, marshInshore } from '../marsh/shape';
+import { BROOK, CANAL, DRAIN } from '../river/branches';
 import { OUTLET } from '../river/outlet';
 import { LENGTH } from '../river/plan';
 import { floorHeight, nearPond, waterAt } from '../terrain';
@@ -17,9 +20,12 @@ import { glowUniforms, LEVEL_HEAD, SCENE_LOOK, type Glow } from './ground';
 import { borrow, giveReach, REACH_HEAD, thinning, type Bed, type Eye, type Reach } from './reach';
 
 /** 池に置く数に対する、川に置く数 */
-const RIVER_SHARE = 14;
+const RIVER_SHARE = 22;
 const LAKE_SHARE = 3.6;
-const OUTLET_SHARE = 0.9;
+const OUTLET_SHARE = 1.1;
+const BROOK_SHARE = 0.55;
+const MARSH_SHARE = 1.5;
+const FARM_SHARE = 0.5;
 /** 落ちた物が留まれる、一番急な傾き */
 const STEEPEST = 1.3;
 const { reach } = CONFIG.view;
@@ -170,10 +176,18 @@ export function createDebris({ eye, ...light }: Glow & { readonly eye: Eye }, ob
       const s = 4 + random() * (LENGTH - 24);
       return pointAt(s, (random() * 2 - 1) * halfAt(s));
     });
-    drop(count * OUTLET_SHARE, () => {
-      const s = random() * OUTLET.plan.length;
-      return OUTLET.pointAt(s, (random() * 2 - 1) * OUTLET.halfAt(s));
-    });
+    for (const [share, course] of [[OUTLET_SHARE, OUTLET], [BROOK_SHARE, BROOK], [FARM_SHARE * 0.4, CANAL], [FARM_SHARE * 0.3, DRAIN]] as const) {
+      drop(count * share, () => {
+        const s = random() * course.plan.length;
+        return course.pointAt(s, (random() * 2 - 1) * course.halfAt(s));
+      });
+    }
+    for (const [share, box, inshore] of [[MARSH_SHARE, MARSH_BOX, marshInshore], [FARM_SHARE, FARM_BOX, farmInshore]] as const) {
+      drop(count * share, () => {
+        const [x, z] = [box.minX + random() * (box.maxX - box.minX), box.minZ + random() * (box.maxZ - box.minZ)];
+        return inshore(x, z) > 0 ? [x, z] : [0, 1e4];
+      });
+    }
     // 湖では、目の届く浅い所に多く、沖の深みにはまばらに置く
     drop(count * LAKE_SHARE, () => {
       const [x, z] = [LAKE_BOX.minX + random() * (LAKE_BOX.maxX - LAKE_BOX.minX), LAKE_BOX.minZ + random() * (LAKE_BOX.maxZ - LAKE_BOX.minZ)];

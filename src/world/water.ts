@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { WAVE_TILE } from './caustics';
 import { surfaceFlow } from './current';
+import { bySea, HORIZON, SEA_BOX, SEA_LEVEL, seaInshore, surfAt } from './estuary/sea';
 import { FALL_LOOK, fallSheets, fallZone } from './look/falls';
 import { SKY_LOOK } from './look/sky';
 import type { Waves } from './look/waves';
 import { foamAt } from './river/course';
-import { CELL as GRID, shown, SIDE, TILE, type Tile } from './river/map';
+import { CELL as GRID, shown, SIDE, TILE, tileAt, type Tile } from './river/map';
 import { floorHeight, nearPond, waterAt } from './terrain';
 
 const { waterLevel } = CONFIG.world;
@@ -169,6 +170,8 @@ export interface Water {
   readonly pond: THREE.Mesh;
   /** 川の1区画の水面。水がなければ null */
   river(tile: Tile): THREE.Mesh | null;
+  /** 区画の先の、沖の海 */
+  readonly offshore: THREE.Mesh;
   /** 滝の水面 */
   readonly falls: readonly THREE.Mesh[];
   /** 水面に輪を広げる。虫の落下、ジャンプ、フェーズ2のルアーの着水で共通に使う。strength は 0〜1 */
@@ -183,6 +186,8 @@ export interface WaterLight {
   readonly sky: THREE.Color;
   readonly deep: THREE.Color;
   readonly glow: { value: number };
+  /** 海の開ける向きと、そばに来た度合い */
+  readonly sea: { value: THREE.Vector3 };
   /** カメラが水の上なら 1 */
   readonly above: { value: number };
 }
@@ -201,6 +206,7 @@ export function createWater(light: WaterLight, waves: Waves): Water {
     uSky: { value: light.sky },
     uDeep: { value: light.deep },
     uGlow: light.glow,
+    uSea: light.sea,
     uAbove: light.above,
     uSlope: { value: waves.slope },
     uWeb: { value: waves.web },
@@ -251,6 +257,17 @@ export function createWater(light: WaterLight, waves: Waves): Water {
     pond: sheet(-POND_EDGE, -POND_EDGE, Math.round((SEAM + POND_EDGE) / CELL * 2), Math.round((POND_EDGE * 4) / CELL), CELL / 2, () => waterLevel,
       (i, j) => [-POND_EDGE + (j * CELL) / 2, -POND_EDGE + (i * CELL) / 2, 0, -1], () => true)!,
     falls: fallSheets().map((geometry) => new THREE.Mesh(geometry, material)),
+    offshore: (() => {
+      const [x, z] = [SEA_BOX.minX, SEA_BOX.minZ].map((v) => (Math.floor(v / TILE) - 2) * TILE) as [number, number];
+      const [nx, nz] = [Math.ceil((SEA_BOX.maxX - x) / TILE) + 2, Math.ceil((SEA_BOX.maxZ + HORIZON - z) / TILE)];
+      const mesh = sheet(x, z, nx, nz, TILE, () => SEA_LEVEL, (i, j) => [x + i * TILE, z + j * TILE, 0, 0], (i, j) => {
+        const [cx, cz] = [x + (i + 0.5) * TILE, z + (j + 0.5) * TILE];
+        return !tileAt(cx, cz) && seaInshore(cx, cz) > 0;
+      })!;
+      // 区画の外では、水面の高さを測れない。平らな海とする
+      (mesh.geometry.getAttribute('aFlow').array as Float32Array).fill(0);
+      return mesh;
+    })(),
     river(tile) {
       const { level, floor } = tile;
       // 段のある区画だけ、網目を細かくする
@@ -269,8 +286,11 @@ export function createWater(light: WaterLight, waves: Waves): Water {
       return sheet(tile.x, tile.z, count, count, GRID * skip, heightAt, (i, j) => {
         const k = index(i, j);
         const [s, n] = [tile.s[k]!, tile.n[k]!];
-        // 湖から流れ出る川の水面は、その川の線に沿って筋が流れる
-        if (tile.outlet && tile.outlet.speed[k]! > 0) return [tile.outlet.n[k]!, tile.outlet.s[k]!, 0, 0];
+        // 本流のほかの流れの水面は、その線に沿って筋が流れる
+        for (const branch of tile.branches) if (branch.speed[k]! > 0) return [branch.n[k]!, branch.s[k]!, 0, 0];
+        const [x, z] = [tile.x + i * skip * GRID, tile.z + j * skip * GRID];
+        // 波打ち際は、白く砕ける
+        if (bySea(x, z) && level[k] === Math.fround(SEA_LEVEL)) return [n, s, surfAt(x, z), 0];
         return [n, s, foamAt(s, n), fallZone(s, n)];
       }, (i, j) => {
         const [x, z] = [tile.x + i * skip * GRID, tile.z + j * skip * GRID];

@@ -2,6 +2,7 @@ import { MathUtils } from 'three';
 import { CONFIG } from '../config';
 import type { Area } from '../world/areas';
 import { LAKE_LEVEL, LAKE_SHORE, lakeInshore } from '../world/lake/shape';
+import { MARSH_LEVEL, MARSH_SHORE, marshInshore } from '../world/marsh/shape';
 import { riverAt } from '../world/river/map';
 import { floorHeight } from '../world/terrain';
 
@@ -48,7 +49,9 @@ function riverShores(x: number, z: number, between: Between): Shore[] {
         if (floorHeight(...foot) < surface + 1) continue;
         // 遠浅の岸では、竿先が水に届かない
         const tip = pointAt(at, side * (out - ROD));
-        if (floorHeight(...tip) < surface - 0.5) shores.push({ foot, tip });
+        // 川がふくらんだ池では、向こう岸からは届かない
+        const near = Math.hypot(foot[0] - x, foot[1] - z) < CONFIG.angling.minLine + 26;
+        if (floorHeight(...tip) < surface - 0.5 && (near || halfAt(at) < 70)) shores.push({ foot, tip });
         break;
       }
     }
@@ -56,22 +59,35 @@ function riverShores(x: number, z: number, between: Between): Shore[] {
   return shores;
 }
 
-/** 湖の岸。沖は広く、岸から遠い所には投げ込めない */
-function lakeShores(x: number, z: number, between: Between): Shore[] {
+/** 囲まれた水の岸 */
+interface Rim {
+  readonly shore: readonly (readonly [x: number, z: number])[];
+  readonly level: number;
+  inshore(x: number, z: number): number;
+}
+/** 湖と沼の岸。沖は広く、岸から遠い所には投げ込めない */
+function rimShores({ shore, level, inshore }: Rim, x: number, z: number, between: Between): Shore[] {
   const shores: Shore[] = [];
-  for (const [sx, sz] of LAKE_SHORE) {
+  for (const [sx, sz] of shore) {
     if (Math.hypot(sx - x, sz - z) > CONFIG.angling.minLine + 26 || between(0, 1) < 0.5) continue;
-    const [dx, dz] = [lakeInshore(sx + 6, sz) - lakeInshore(sx - 6, sz), lakeInshore(sx, sz + 6) - lakeInshore(sx, sz - 6)];
+    const [dx, dz] = [inshore(sx + 6, sz) - inshore(sx - 6, sz), inshore(sx, sz + 6) - inshore(sx, sz - 6)];
     const steep = Math.hypot(dx, dz) || 1;
     const place = (out: number) => [sx - (dx / steep) * out, sz - (dz / steep) * out] as const;
     for (let out = -6; out < 14; out += 0.5) {
-      if (floorHeight(...place(out)) < LAKE_LEVEL + 1) continue;
-      if (floorHeight(...place(out - ROD)) < LAKE_LEVEL - 0.5) shores.push({ foot: place(out), tip: place(out - ROD) });
+      if (floorHeight(...place(out)) < level + 1) continue;
+      if (floorHeight(...place(out - ROD)) < level - 0.5) shores.push({ foot: place(out), tip: place(out - ROD) });
       break;
     }
   }
   return shores;
 }
 
-export const shoresNear = (area: Area, x: number, z: number, between: Between): Shore[] =>
-  area.id === 'pond' ? pondShores(x, z, between) : area.id === 'lake' ? lakeShores(x, z, between) : riverShores(x, z, between);
+const LAKE_RIM: Rim = { shore: LAKE_SHORE, level: LAKE_LEVEL, inshore: lakeInshore };
+const MARSH_RIM: Rim = { shore: MARSH_SHORE, level: MARSH_LEVEL, inshore: marshInshore };
+
+export function shoresNear({ zone }: Area, x: number, z: number, between: Between): Shore[] {
+  // 小川と田んぼは狭く、釣り人は来ない
+  if (zone === 'brook' || zone === 'farm') return [];
+  if (zone === 'pond') return pondShores(x, z, between);
+  return zone === 'lake' ? rimShores(LAKE_RIM, x, z, between) : zone === 'marsh' ? rimShores(MARSH_RIM, x, z, between) : riverShores(x, z, between);
+}

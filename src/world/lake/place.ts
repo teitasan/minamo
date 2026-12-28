@@ -1,7 +1,7 @@
 import type { Limb, Rock, WeedKind, WeedPatch } from '../layout';
 import { bow } from '../limb';
 import { alongPath } from '../noise';
-import { DROWNED, drownedAt, INFLOWS, ISLETS, LAKE_LEVEL, LAKE_SHORE, lakeFloor, lakeInshore, marshAt, mouthAt, REEF, SHOAL, VALLEY } from './shape';
+import { DROWNED, drownedAt, INFLOWS, ISLETS, LAKE_LEVEL, LAKE_SHORE, fromLake, lakeFloor, lakeInshore, marshAt, mouthAt, REEF, SHOAL, toLake, VALLEY } from './shape';
 
 type Between = (min: number, max: number) => number;
 type Point = readonly [x: number, y: number, z: number];
@@ -34,7 +34,7 @@ export function lakeRocks(between: Between): Rock[] {
     rocks.push({ center: [x, Math.min(lakeFloor(x, z), low + radii[1] * 0.35) + radii[1] * (1 - 2 * sunk), z], radii, yaw: between(0, Math.PI * 2) });
   };
   // 浅根。大岩が寄り集まり、すき間が隠れ場になる
-  for (const [dx, dz, r] of [[-3, -16, 7.5], [9, -5, 6], [-10, 4, 6.8], [3, 13, 8], [-6, 26, 5.2], [14, 18, 4.6], [-15, -10, 4.2], [12, -22, 5], [-2, -31, 4]] as const) put(SHOAL.x + dx, SHOAL.z + dz, r, { sunk: 0.36, flat: 0.85 });
+  for (const [dx, dz, r] of [[-3, -16, 7.5], [9, -5, 6], [-10, 4, 6.8], [3, 13, 8], [-6, 26, 5.2], [14, 18, 4.6], [-15, -10, 4.2], [12, -22, 5], [-2, -31, 4]] as const) put(SHOAL.x - dx, SHOAL.z + dz, r, { sunk: 0.36, flat: 0.85 });
   for (let i = 0; i < 22; i++) {
     const [angle, out] = [between(0, Math.PI * 2), between(0.5, 1.5)];
     put(SHOAL.x + Math.cos(angle) * SHOAL.wide * out, SHOAL.z + Math.sin(angle) * SHOAL.long * out, between(1, 3.4));
@@ -49,7 +49,7 @@ export function lakeRocks(between: Between): Rock[] {
   // 岸に沿う石。北の山ぎわほど大きい
   LAKE_SHORE.forEach(([x, z], i) => {
     if (i % 2 || marshAt(x, z) > 0.4 || mouthAt(x, z) > 0.2) return;
-    const steep = z < -860 ? 1 : 0;
+    const steep = toLake(x, z)[1] < -860 ? 1 : 0;
     const spot = seek([x, z], between(0.5, steep ? 12 : 5));
     if (spot && between(0, 1) < 0.45 + steep * 0.4) put(...spot, between(0.8, 2.4 + steep * 2.6));
   });
@@ -111,8 +111,8 @@ export function lakeLimbs(between: Between): Limb[] {
     for (let k = 3; k <= 9; k++) if (trunk.points[k]![1] < LAKE_LEVEL - 1) branch(trunk.points[k]!, way + (k % 2 ? 1 : -1) * between(0.5, 1.1), long * between(0.14, 0.27), thick * 0.3, between(-0.15, 0.6));
   }
   // 沖へ流れて沈んだ丸太
-  for (const [x, z, way, long] of [[-26, -740, 0.8, 20], [68, -770, 2.1, 17], [14, -590, 1.4, 15], [96, -660, 0.3, 14], [-52, -840, 2.6, 18]] as const) {
-    const [ex, ez] = [x + Math.sin(way) * long, z + Math.cos(way) * long];
+  for (const [lx, lz, way, long] of [[-26, -740, 0.8, 20], [68, -770, 2.1, 17], [14, -590, 1.4, 15], [96, -660, 0.3, 14], [-52, -840, 2.6, 18]] as const) {
+    const [[x, z], [ex, ez]] = [fromLake(lx, lz), fromLake(lx + Math.sin(way) * long, lz + Math.cos(way) * long)];
     limbs.push(bow([x, lakeFloor(x, z) + 0.4, z], [ex, lakeFloor(ex, ez) + between(0.6, 2.4), ez], [between(0.8, 1.3), 0.6], [0, between(-0.2, 0.3), 0], 6, 'trunk'));
   }
   return limbs;
@@ -128,7 +128,7 @@ export function lakeWeeds(between: Between): WeedPatch[] {
   };
   LAKE_SHORE.forEach((at, i) => {
     const [marsh, drowned, mouth] = [marshAt(...at), drownedAt(...at), mouthAt(...at)];
-    if (at[1] < -868) {
+    if (toLake(...at)[1] < -868) {
       // 山ぎわは日が当たらず、棚もない
       if (i % 5 === 0) grow(at, between(5, 9), between(3, 4), 'ribbon');
       return;
@@ -140,16 +140,16 @@ export function lakeWeeds(between: Between): WeedPatch[] {
   });
   // 湿地の奥へ、とぎれとぎれに続くヨシと水草
   for (let i = 0; i < 90 && weeds.length < 150; i++) {
-    const [x, z] = [-8 + between(-60, 60), -552 + between(-34, 40)];
+    const [x, z] = fromLake(-8 + between(-60, 60), -552 + between(-34, 40));
     const deep = LAKE_LEVEL - lakeFloor(x, z);
     if (marshAt(x, z) < 0.3 || deep < 1 || weeds.some((w) => Math.hypot(w.x - x, w.z - z) < w.radius + 3.5)) continue;
     weeds.push({ x, z, radius: between(3.4, 5.4), kind: deep < 4 ? 'reed' : i % 3 ? 'pondweed' : 'hornwort' });
   }
   // 口の小島のまわり
   for (const [x, z, , long] of ISLETS) {
-    weeds.push({ x: x - 5, z: z - long * 0.5, radius: 4, kind: 'reed' }, { x: x - 4.5, z: z + long * 0.5, radius: 4.2, kind: 'reed' });
+    weeds.push({ x: x + 5, z: z - long * 0.5, radius: 4, kind: 'reed' }, { x: x + 4.5, z: z + long * 0.5, radius: 4.2, kind: 'reed' });
   }
   // 浅根の頂に生える、流れのいらない草
-  for (const [dx, dz] of [[-12, -22], [8, 4], [-4, 20], [16, 30]] as const) weeds.push({ x: SHOAL.x + dx, z: SHOAL.z + dz, radius: 4.4, kind: 'ribbon' });
+  for (const [dx, dz] of [[-12, -22], [8, 4], [-4, 20], [16, 30]] as const) weeds.push({ x: SHOAL.x - dx, z: SHOAL.z + dz, radius: 4.4, kind: 'ribbon' });
   return weeds;
 }

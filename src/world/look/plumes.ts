@@ -6,6 +6,7 @@ import { INLET, SPRINGS } from '../pond/shape';
 import { floorHeight } from '../terrain';
 import { seeded } from '../layout';
 import { FALLS, halfAt, levelAt, pointAt, straight } from '../river/course';
+import { BROOK } from '../river/branches';
 import { wayOf } from '../river/map';
 import { STEPS } from '../river/plan';
 import type { Bed } from './reach';
@@ -57,6 +58,10 @@ export function createPlumes(time: { value: number }, glow: { value: number }): 
   const clouds = [grains(from, seed, way, material)];
   [from, seed, way] = [[], [], []];
   LAKE_SPRINGS.forEach(boil);
+  clouds.push(grains(from, seed, way, material));
+  // 小川の始まりの、湧き水の溜まり
+  [from, seed, way] = [[], [], []];
+  for (const [s, n, r] of [[9, -2, 2.4], [15, 3.5, 1.8]] as const) boil([...BROOK.pointAt(s, n), r]);
   clouds.push(grains(from, seed, way, material));
   for (const inflow of INFLOWS) {
     [from, seed, way] = [[], [], []];

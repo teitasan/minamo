@@ -4,7 +4,7 @@ import { floorHeight } from './terrain';
 
 /** 水草の、隠れられる高さ。見た目の高さに近づけ、隠れたつもりで見えていることを減らす */
 const WEED_COVER: Readonly<Record<WeedKind, number>> = {
-  ribbon: 9.5, pondweed: 13, hornwort: 8, reed: CONFIG.world.waterLevel,
+  ribbon: 9.5, pondweed: 13, hornwort: 8, reed: CONFIG.world.waterLevel, rice: 6,
 };
 /** 草むらを振り分けておく区画の大きさ */
 const PLOT = 16;

@@ -4,7 +4,6 @@ import type { Obstacles } from './obstacles';
 import { MOUTH_BOX } from './pond/mouth';
 import { pondFlow } from './pond/shape';
 import { sample, tileAt, wayOf } from './river/map';
-import { OUTLET } from './river/outlet';
 import { floorHeight, nearPond, waterAt } from './terrain';
 
 const { smoothstep, lerp } = MathUtils;
@@ -30,13 +29,16 @@ export function surfaceFlow(x: number, z: number, out: Vector3): Vector3 {
     out.x += wx * speed;
     out.z += wz * speed;
   }
-  // 湖から流れ出る川
-  const branch = tile?.outlet;
-  const drift = branch ? sample(tile, branch.speed, x, z) : 0;
-  if (branch && drift > 0) {
-    const way = OUTLET.headingAt(sample(tile, branch.s, x, z));
-    out.x += Math.sin(way) * drift;
-    out.z += Math.cos(way) * drift;
+  // 本流のほかの流れ
+  if (tile) {
+    for (const { branch: { course, near }, speed } of tile.branches) {
+      const drift = sample(tile, speed, x, z);
+      const at = drift > 0 ? near(x, z) : null;
+      if (!at) continue;
+      const way = course.headingAt(at[0]);
+      out.x += Math.sin(way) * drift;
+      out.z += Math.cos(way) * drift;
+    }
   }
   return out;
 }

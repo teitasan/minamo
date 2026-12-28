@@ -4,8 +4,15 @@ import type { Obstacles } from '../obstacles';
 import { pondGround, type Ground } from '../pond/ground';
 import { lakeGround } from '../lake/ground';
 import { lakeInshore, lakeShare } from '../lake/shape';
+import { farmGround } from '../farm/ground';
+import { farmShare } from '../farm/shape';
+import { marshGround } from '../marsh/ground';
+import { marshInshore, marshShare } from '../marsh/shape';
+import { tideGround } from '../estuary/ground';
+import { seaInshore, seaShare } from '../estuary/sea';
+import { halfAt, tideAt } from '../river/course';
 import { mouthBare, mouthGround, mouthShare } from '../pond/mouth';
-import { CELL, riverAt, SIDE, shown, TILE, type Tile } from '../river/map';
+import { CELL, riverAt, SIDE, shown, spotOf, TILE, type Tile } from '../river/map';
 import { floorHeight, nearPond, POND_CELL, waterAt } from '../terrain';
 
 /** 池の側の網目が終わる x と z */
@@ -21,12 +28,14 @@ const BARE: Ground = { sand: 0, gravel: 0, mud: 1, rock: 0, litter: 0, algae: 0 
 function riverGround(x: number, z: number, floor: number, slope: number): Ground {
   const at = riverAt(x, z);
   if (!at) return BARE;
-  const { course: { shareAt, halfAt, barAt, fallAt }, s, n } = at;
-  const [ravine, mid, low] = shareAt(s);
+  const { course: { shareAt, halfAt, barAt, fallAt, outAt, upperAt }, s, n } = at;
+  const [steep, mid, low] = shareAt(s);
+  // 上流の底も、岩盤と大きなれきが多い
+  const ravine = steep + 0.45 * upperAt(s);
   const patch = fbm(x * 0.14, z * 0.14, 3, 80);
   const broad = fbm(x * 0.05, z * 0.05, 2, 81);
   const half = halfAt(s);
-  const out = Math.abs(n) - half;
+  const out = outAt(s, n);
   const deep = waterAt(x, z) - floor;
   const swift = out < 0 ? smooth(2.2, 6, at.speed) : 0;
   /** 川の中で、水面の上に出ている所。中州 */
@@ -52,6 +61,18 @@ function blend(ground: Ground, other: Ground, share: number): Ground {
   return ground;
 }
 
+/** 下流の先の、沼と田と河口の底を、川の底に重ねる */
+function lowGround(x: number, z: number, floor: number, slope: number): Ground {
+  const ground = riverGround(x, z, floor, slope);
+  const [farm, marsh, sea] = [farmShare(x, z), marshShare(x, z), seaShare(x, z)];
+  if (farm > 0) blend(ground, farmGround(x, z, floor), farm);
+  if (marsh > 0) blend(ground, marshGround(x, z, floor), marsh);
+  const spot = spotOf(x, z);
+  const tide = Math.max(sea, spot ? tideAt(spot[0]) : 0);
+  if (tide > 0) blend(ground, tideGround(x, z, waterAt(x, z) - floor, spot ? halfAt(spot[0]) - Math.abs(spot[1]) : 0), tide);
+  return ground;
+}
+
 /** 池と、その口と、川と湖をつないだ、その場所の底の質 */
 export function groundAt(x: number, z: number, floor = floorHeight(x, z)): Ground {
   const e = 0.7;
@@ -71,7 +92,7 @@ export function groundAt(x: number, z: number, floor = floorHeight(x, z)): Groun
     return blend(around, ground, opening);
   }
   if (pondShare === 1) return pondGround(x, z, floor, slope);
-  const river = riverGround(x, z, floor, slope);
+  const river = lowGround(x, z, floor, slope);
   if (pondShare === 0) return river;
   return blend(river, pondGround(x, z, floor, slope), pondShare);
 }
@@ -122,9 +143,11 @@ function sheet(
       const g = groundAt(x, z, y);
       ground.set([byte(g.sand), byte(g.gravel), byte(g.mud), byte(g.rock)], i * 4);
       const spot = nearPond(x, z) && x < 60 ? null : riverAt(x, z);
-      const out = spot ? Math.abs(spot.n) - spot.course.halfAt(spot.s) : -1;
+      const out = spot ? spot.course.outAt(spot.s, spot.n) : -1;
       // 砂州と中州は、洪水のたびに洗われるので、草が少ない
-      const bare = Math.max(spot && out >= 0 ? spot.course.barAt(spot.s, spot.n, out) : 1, mouthBare(x, z), lakeShare(x, z) * smooth(-9, -2, lakeInshore(x, z)) * 0.8);
+      const bare = Math.max(spot && out >= 0 ? spot.course.barAt(spot.s, spot.n, out) : 1, mouthBare(x, z), lakeShare(x, z) * smooth(-9, -2, lakeInshore(x, z)) * 0.8,
+        // 浜の砂には、砂丘に上がるまで草がない
+        seaShare(x, z) * smooth(-62, -38, seaInshore(x, z)), marshShare(x, z) * smooth(-1.5, 0, marshInshore(x, z)) * 0.6);
       const grass = (1 - 0.55 * smooth(1.6, 3, Math.hypot(up.x, up.z) / Math.max(0.05, up.y))) * (1 - 0.85 * bare);
       // 明るさは 1 を少し超えることがあるので、1.25 で割って収める
       cover.set([byte(g.litter), byte(g.algae), byte((y > waterAt(x, z) + 3 ? 1 : openness(x, z, y, obstacles)) / 1.25), byte(grass)], i * 4);

@@ -11,8 +11,8 @@ export const CONFIG = {
   },
   /** 川の形は world/river/plan.ts。ここには、置く場所と流れの速さを書く */
   river: {
-    /** 池の口の前の、川の真ん中 */
-    center: [154, 0],
+    /** 池の入り江の口の前の、川の真ん中 */
+    center: [205, 0],
     /** 滝と早瀬の、水面の流れの速さ。10cmの魚の泳ぎは 7、ダッシュは 14.5 */
     fallFlow: 16,
     runFlow: 8.5,
@@ -217,6 +217,8 @@ export const CONFIG = {
     loseRange: 28,
     /** 狙える範囲。画面の中央から30度まで */
     coneCosine: Math.cos((30 * Math.PI) / 180),
+    /** 見ている相手を替えずに保つ強さ（ラジアン）。ほかの相手が、これより中央に近ければ替わる */
+    keep: 0.05,
     /** 岩などに遮られてから外れるまでの秒数 */
     loseTime: 1.5,
     /** カメラが相手へ向く強さと、回る速さの上限（ラジアン毎秒） */
@@ -374,6 +376,7 @@ export const CONFIG = {
       pondweed: { whole: 72, far: 125 },
       hornwort: { whole: 66, far: 120 },
       reed: { whole: 80, far: 135 },
+      rice: { whole: 90, far: 150 },
       lawn: { whole: 46, far: 100 },
       /** 岸の草木は、水の上から見渡すと遠くまで見える */
       grass: { whole: 100, far: 200 },
@@ -548,7 +551,7 @@ export const CONFIG = {
     /** 一度だけ鳴る音の、速さの揺らぎ */
     wobble: [0.92, 1.08],
     /** 水の上の音が聞こえなくなる深さ。渓流は浅いので短い */
-    reach: { pond: 14, lake: 14, ravine: 8, midstream: 12, downstream: 14 },
+    reach: { pond: 14, lake: 14, ravine: 8, upstream: 10, midstream: 12, basin: 14, downstream: 14, estuary: 12, brook: 6, farm: 9, marsh: 12 },
     /** 流れの音の、シャワシャワした高い所を抑える。from（Hz）より上を、素材ごとの値（dB）だけ変える */
     soften: { from: 1800, by: { river_stream_a: -12, mountain_stream_kajika: -9, waterfall_1: -6, river_stream_c: -4 } },
     /** 川の音が、深い所でも残る割合 */

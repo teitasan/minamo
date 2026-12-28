@@ -11,7 +11,13 @@ import { fbm } from '../noise';
 import { floorHeight, waterAt } from '../terrain';
 import { bendAt, halfAt, MAIN, pointAt, type Course } from '../river/course';
 import { LAKE_BOX, LAKE_LEVEL, lakeInshore, marshAt } from '../lake/shape';
+import { BROOK, CANAL, DRAIN } from '../river/branches';
 import { OUTLET } from '../river/outlet';
+import { SEA_BOX, SEA_LEVEL, seaInshore } from '../estuary/sea';
+import { FARM_BOX, FARM_LEVEL, farmInshore, fieldInshore } from '../farm/shape';
+import { RICE_STEP, rowsAt } from '../farm/place';
+import { MARSH_BOX, MARSH_LEVEL, marshInshore } from '../marsh/shape';
+import type { Box } from '../shoreline';
 import { ISLES, LENGTH, RAVINE_END } from '../river/plan';
 import { groundAt } from './floor';
 import { glowUniforms, LEVEL_HEAD, NEAR_FADE, SCENE_LOOK, type Glow } from './ground';
@@ -221,6 +227,31 @@ function reedStalk(seed: number): THREE.BufferGeometry {
   return w.build();
 }
 
+/** 稲の一株。根元から何本も分かれ、葉の先が弓なりに垂れる。高さ 1 が 9.5 */
+function riceHill(seed: number): THREE.BufferGeometry {
+  const random = seeded(seed);
+  const w = new Weaver();
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4 + random();
+    const root = yawAhead(a).multiplyScalar(0.08 + 0.26 * random());
+    const height = 9.5 * (0.72 + 0.28 * random());
+    const out = 0.5 + 0.9 * random();
+    const line = (t: number) => root.clone().addScaledVector(yawAhead(a), out * t * t).setY(height * 0.72 * t - 0.2);
+    const green = blendTone(tone(0x5c8a2a), tone(0x9ab84a), random());
+    w.stem(3, 4, (t) => ({ p: line(t), r: 0.068 * (1 - 0.5 * t), color: blendTone(tone(0x8a8a4a), green, t * 2.2) }));
+    // 茎の途中と先から出る葉
+    for (const [at, long, turn] of [[0.45, 3.6, 0.5], [0.72, 4, -0.6], [1, 4.4, 0]] as const) {
+      const way = a + turn + 0.4 * (random() - 0.5);
+      const foot = line(at);
+      w.strip(4, (s) => ({
+        p: foot.clone().addScaledVector(yawAhead(way), long * 0.52 * s ** 1.3).add(new THREE.Vector3(0, long * (0.95 * s - 0.5 * s * s * s), 0)),
+        side: yawSide(way), half: 0.13 * (1.05 - s) ** 0.6 + 0.004, color: blendTone(green, tone(0xb0c060), s * 0.5),
+      }), 0.9, 0.2, foot.y);
+    }
+  }
+  return w.build();
+}
+
 /** シャジクモやハリイのような、底を覆う短い草。高さ 1 が 1.1 */
 function lawnTuft(seed: number): THREE.BufferGeometry {
   const random = seeded(seed);
@@ -283,7 +314,7 @@ function shrub(seed: number): THREE.BufferGeometry {
 /** 揺れ方。やわらかさ、根元からの高さで効き始める長さ */
 type Sway = readonly [soft: number, stiff: number];
 const SWAY: Readonly<Record<WeedKind | 'lawn' | 'grass' | 'shrub', Sway>> = {
-  ribbon: [1, 1], pondweed: [0.8, 1.6], hornwort: [0.55, 1.4], reed: [0.05, 3], lawn: [0.35, 0.4], grass: [0.3, 1], shrub: [0.06, 3],
+  ribbon: [1, 1], pondweed: [0.8, 1.6], hornwort: [0.55, 1.4], reed: [0.05, 3], rice: [0.12, 3], lawn: [0.35, 0.4], grass: [0.3, 1], shrub: [0.06, 3],
 };
 
 /** 揺れ、流れにたなびき、通りかかった魚に押されてしなう */
@@ -438,12 +469,35 @@ const HABIT: Readonly<Record<WeedKind, { readonly density: number; readonly scal
   pondweed: { density: 1.5, scale: [0.6, 1.25] },
   hornwort: { density: 1.15, scale: [0.6, 1.2] },
   reed: { density: 1.05, scale: [0.85, 1.1] },
+  // 稲は、密さではなく列の間で決める
+  rice: { density: 0, scale: [0.82, 1.08] },
 };
+
+/** 稲の列の間と、列の中の株の間 */
+const [ROWS, HILLS] = [3.3, 2.1];
+/** 稲の植わる所の、升目一つ分。隣の升目と、列が途切れずにつながる */
+function riceRows(x: number, z: number, random: () => number, [low, high]: readonly [number, number]): Spot[] {
+  const spots: Spot[] = [];
+  const angle = rowsAt(x, z);
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  const [u, v] = [x * c - z * s, x * s + z * c];
+  const half = RICE_STEP / 2;
+  for (let i = Math.floor((u - half * 1.5) / ROWS); i * ROWS < u + half * 1.5; i++) {
+    for (let j = Math.floor((v - half * 1.5) / HILLS); j * HILLS < v + half * 1.5; j++) {
+      const [ru, rv] = [i * ROWS, j * HILLS];
+      const [px, pz] = [ru * c + rv * s, -ru * s + rv * c];
+      if (px < x - half || px >= x + half || pz < z - half || pz >= z + half || fieldInshore(px, pz) < 10.5 || random() < 0.02) continue;
+      const [ox, oz] = [px + (random() - 0.5) * 0.35, pz + (random() - 0.5) * 0.35];
+      spots.push({ x: ox, y: floorHeight(ox, oz) - 0.1, z: oz, yaw: random() * 6.3, scale: low + (high - low) * random(), lean: [0, 0] });
+    }
+  }
+  return spots;
+}
 
 export function createPlants(layout: Layout, uniforms: PlantUniforms, sun: THREE.Frustum): Bed[] {
   const random = seeded(11);
   const shapes: Readonly<Record<WeedKind, THREE.BufferGeometry[]>> = {
-    ribbon: [1, 2, 3].map(ribbonTuft), pondweed: [1, 2, 3].map(pondweedStem), hornwort: [1, 2].map(hornwortStem), reed: [0, 1, 2, 3].map(reedStalk),
+    ribbon: [1, 2, 3].map(ribbonTuft), pondweed: [1, 2, 3].map(pondweedStem), hornwort: [1, 2].map(hornwortStem), reed: [0, 1, 2, 3].map(reedStalk), rice: [1, 2, 3].map(riceHill),
   };
   const beds: Bed[] = [];
   for (const kind of Object.keys(HABIT) as WeedKind[]) {
@@ -451,6 +505,10 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms, sun: THREE
     const spots: Spot[] = [];
     for (const patch of layout.weeds) {
       if (patch.kind !== kind) continue;
+      if (kind === 'rice') {
+        spots.push(...riceRows(patch.x, patch.z, random, scale));
+        continue;
+      }
       const count = Math.round(Math.PI * patch.radius ** 2 * density);
       for (let i = 0; i < count; i++) {
         const angle = random() * Math.PI * 2;
@@ -462,7 +520,7 @@ export function createPlants(layout: Layout, uniforms: PlantUniforms, sun: THREE
         const surface = waterAt(x, z);
         if (y > surface + (kind === 'reed' ? 1.2 : -2)) continue;
         // 水面に届く株は、水の中に収まる丈にする
-        const room = (surface - 0.6 - y) / { ribbon: 8, pondweed: 11, hornwort: 6.5, reed: 0.01 }[kind];
+        const room = (surface - 0.6 - y) / { ribbon: 8, pondweed: 11, hornwort: 6.5, reed: 0.01, rice: 0.01 }[kind];
         spots.push({ x, y: y - 0.1, z, yaw: random() * Math.PI * 2, scale: Math.min(size, kind === 'reed' ? size : room), lean: kind === 'reed' ? [0, 0] : leanAt(x, z, 0.55) });
       }
     }
@@ -518,7 +576,9 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
   const beside = (out: number, course: Course) => {
     const s = between(6, course.plan.length - 24);
     const side = random() < 0.5 ? -1 : 1;
-    const n = side * (course.halfAt(s) + out);
+    // 池の岬では、その先を岸として測る
+    const half = course.halfAt(s);
+    const n = side * (half - course.outAt(s, side * half) + out);
     const [x, z] = course.pointAt(s, n);
     return { s, n, x, z };
   };
@@ -535,7 +595,7 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
     if (random() > thick) return;
     lawn.push(spot(x, y - 0.05, z, 0.6 + 0.8 * random() * Math.min(1.3, 0.6 + thick), leanAt(x, z, 0.5)));
   };
-  for (let i = 0; i < 110000 && lawn.length < 24000; i++) {
+  for (let i = 0; i < 157000 && lawn.length < 35000; i++) {
     const s = between(RAVINE_END[1], LENGTH - 30);
     const bend = bendAt(s);
     // 曲がりの内側の、砂のたまる浅場に多い
@@ -547,12 +607,18 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
     const s = between(20, OUTLET.plan.length - 10);
     sprout(...OUTLET.pointAt(s, between(-1, 1) * OUTLET.halfAt(s)), 0.35);
   }
-  /** 湖のまわりの、水ぎわから沖へ near〜far の帯の中の一点。外れたら null */
-  const lakeside = (near: number, far: number): readonly [number, number] | null => {
-    const [x, z] = [between(LAKE_BOX.minX, LAKE_BOX.maxX), between(LAKE_BOX.minZ, LAKE_BOX.maxZ)];
-    const d = lakeInshore(x, z);
+  for (let i = 0; i < 2600; i++) {
+    const s = between(120, BROOK.plan.length - 10);
+    sprout(...BROOK.pointAt(s, between(-1, 1) * BROOK.halfAt(s)), 0.3);
+  }
+  /** 囲まれた水のまわりの、水ぎわから沖へ near〜far の帯の中の一点。外れたら null */
+  const waterside = ({ minX, maxX, minZ, maxZ }: Box, inshore: (x: number, z: number) => number, wide = 0) => (near: number, far: number): readonly [number, number] | null => {
+    const [x, z] = [between(minX - wide, maxX + wide), between(minZ - wide, maxZ + wide)];
+    const d = inshore(x, z);
     return d > near && d < far ? [x, z] : null;
   };
+  const lakeside = waterside(LAKE_BOX, lakeInshore);
+  const [marshside, farmside, seaside] = [waterside(MARSH_BOX, marshInshore), waterside(FARM_BOX, farmInshore), waterside(SEA_BOX, seaInshore)];
   for (let i = 0; i < 60000; i++) {
     const at = lakeside(1, 45);
     if (at) sprout(...at, 0.3 + marshAt(...at) * 0.4);
@@ -568,8 +634,26 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
     if (random() > 1.1 - out * 0.02 - course.barAt(s, n, out) * smoothEdge(out) - course.shareAt(s)[0] * 0.35) return;
     grass.push(spot(x, y - 0.1, z, 0.6 + 0.9 * random()));
   };
-  for (let i = 0; i < 90000 && grass.length < 30000; i++) verdure(MAIN);
-  for (let i = 0; i < 8000; i++) verdure(OUTLET);
+  for (let i = 0; i < 132000 && grass.length < 43500; i++) verdure(MAIN);
+  for (let i = 0; i < 10000; i++) verdure(OUTLET);
+  for (let i = 0; i < 5200; i++) verdure(BROOK);
+  for (let i = 0; i < 4200; i++) verdure(CANAL);
+  for (let i = 0; i < 3400; i++) verdure(DRAIN);
+  // 沼と田のまわりの草と、砂丘の草
+  for (const [tries, side, near, level, thick] of [[17000, marshside, -24, MARSH_LEVEL, 0.95], [17000, farmside, -26, FARM_LEVEL, 0.85]] as const) {
+    for (let i = 0; i < tries; i++) {
+      const at = side(near, -0.3);
+      if (!at || Math.abs(waterAt(...at) - level) > 0.02) continue;
+      const high = floorHeight(...at) - level;
+      if (high > 0.2 && high < 20 && random() < thick - high * 0.03) grass.push(spot(at[0], high + level - 0.1, at[1], 0.6 + 0.9 * random()));
+    }
+  }
+  for (let i = 0; i < 26000; i++) {
+    const at = seaside(-104, -40);
+    if (!at || random() > 0.35 + fbm(at[0] * 0.05, at[1] * 0.05, 2, 213) * 1.2) continue;
+    const y = floorHeight(...at);
+    if (y > SEA_LEVEL + 2.6 && y > waterAt(...at) + 0.6 && y < SEA_LEVEL + 34) grass.push(spot(at[0], y - 0.1, at[1], 0.7 + 0.8 * random()));
+  }
   for (let i = 0; i < 60000; i++) {
     const at = lakeside(-26, -0.3);
     if (!at) continue;
@@ -596,8 +680,17 @@ function createRiverPlants(uniforms: PlantUniforms): Bed[] {
     if (y < surface + 2.2 || y > surface + 34 || random() < course.barAt(s, n, out) * 0.92) return;
     shrubs.push(spot(x, y - 0.4, z, 0.7 + 1.1 * random()));
   };
-  for (let i = 0; i < 26000 && shrubs.length < 5200; i++) thicket(MAIN);
-  for (let i = 0; i < 1500; i++) thicket(OUTLET);
+  for (let i = 0; i < 38000 && shrubs.length < 7500; i++) thicket(MAIN);
+  for (let i = 0; i < 1900; i++) thicket(OUTLET);
+  for (let i = 0; i < 800; i++) thicket(BROOK);
+  for (const [tries, side, near, far, level, most] of [[2600, marshside, -40, -8, MARSH_LEVEL, 0.5], [2400, farmside, -40, -15, FARM_LEVEL, 0.4]] as const) {
+    for (let i = 0; i < tries; i++) {
+      const at = side(near, far);
+      if (!at || random() > most) continue;
+      const y = floorHeight(...at);
+      if (y > level + 3.4 && y < level + 34) shrubs.push(spot(at[0], y - 0.4, at[1], 0.7 + 1.1 * random()));
+    }
+  }
   for (let i = 0; i < 9000; i++) {
     const at = lakeside(-42, -3);
     if (!at) continue;

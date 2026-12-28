@@ -41,7 +41,7 @@ test('大人になると、違う力を持つ相手がよその水域に現れ�
     for (const m of game.mates) {
       const { x, z } = m.position;
       expect(Math.hypot(x - game.player.pose.position.x, z - game.player.pose.position.z)).toBeGreaterThan(F.mateDistance - 1);
-      expect(areaAt(x, z).zone).toBe('midstream');
+      expect(areaAt(x, z).zone).toBe('basin');
     }
     let deepest = Infinity;
     const travelled = game.mates.map((m) => ({ m, from: m.position.clone(), far: 0 }));
@@ -83,12 +83,12 @@ test('子は、親たちが出会った水域で生まれ、その水域の生�
   game.player.place(x, y, z);
   run(F.courtTime * 1.5);
   expect(game.next!.home).toBe(areaAt(x, z).id);
-  expect(areaAt(x, z).zone).toBe('midstream');
+  expect(areaAt(x, z).zone).toBe('basin');
   const child = setup({ obstacles: world, lineage: game.next! }).game;
   expect(child.area.id).toBe(game.next!.home);
   expect(child.guarded).toBe(true);
   child.populate();
-  expect(child.ecosystem.creatures.some((c) => c.species.id === 'sweetfish')).toBe(true);
+  expect(child.ecosystem.creatures.some((c) => c.species.id === 'redfin')).toBe(true);
 });
 
 test('腹が減っていると寄り添えず、そのことが知らされる', () => {

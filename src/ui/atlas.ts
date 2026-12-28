@@ -4,6 +4,10 @@ import { areaAt } from '../world/areas';
 import { LAKE_SHORE } from '../world/lake/shape';
 import { FALLS, halfAt, LINE, MAIN, pointAt, straight } from '../world/river/course';
 import { EXTENT } from '../world/river/map';
+import { FIELDS } from '../world/farm/shape';
+import { MARSH_SHORE } from '../world/marsh/shape';
+import { OFFING_AT, seaInshore } from '../world/estuary/sea';
+import { BROOK, CANAL, DRAIN } from '../world/river/branches';
 import { OUTLET } from '../world/river/outlet';
 import { floorHeight, waterAt } from '../world/terrain';
 import { DEPTH_SCALE, LAND, paint } from './chart';
@@ -35,7 +39,8 @@ const bounds = (() => {
   };
   for (let i = 0; i < LINE.count; i += 8) add(toChart(LINE.x[i]!, LINE.z[i]!));
   add(toChart(-CONFIG.world.width / 2, 0));
-  for (const p of LAKE_SHORE) add(toChart(...p));
+  add(toChart(...OFFING_AT));
+  for (const p of [...LAKE_SHORE, ...MARSH_SHORE, ...FIELDS.flat()]) add(toChart(...p));
   return { left: left - A.margin, top: top - A.margin, right: right + A.margin, bottom: bottom + A.margin };
 })();
 
@@ -54,10 +59,14 @@ const beside = (text: string, s: number, side: 1 | -1, minor = false, course = M
 /** 囲まれた水には、一番下の岸に添える */
 const under = (text: string, shore: readonly (readonly [x: number, z: number])[], minor = false): Label =>
   ({ text, at: shore.map((p) => toChart(...p)).reduce((a, b) => (b[1] > a[1] ? b : a)), away: [0, 1], minor });
+/** 下に別の地名があるときは、右の岸に添える */
+const rightOf = (text: string, shore: readonly (readonly [x: number, z: number])[]): Label =>
+  ({ text, at: shore.map((p) => toChart(...p)).reduce((a, b) => (b[0] > a[0] ? b : a)), away: [1, 0], minor: false });
 const greatest = Math.max(...FALLS.map((f) => f.drop));
 const LABELS: readonly Label[] = [
-  beside('渓流', 520, 1), beside('中流', 1290, 1), beside('下流', 3420, 1), under('池', [[-CONFIG.world.width / 2, 0]]),
-  under('湖', LAKE_SHORE), beside('湖から出る川', 250, -1, true, OUTLET),
+  beside('渓流', 470, 1), beside('上流', 1130, -1), beside('中流', 2160, 1), beside('池', 3400, 1), beside('下流', 4560, -1), under('入り江', [[-CONFIG.world.width / 2, 0]], true),
+  under('湖', LAKE_SHORE), beside('湖から出る川', 330, 1, true, OUTLET), beside('河口', 6330, -1), beside('小川', 90, 1, true, BROOK), beside('用水路', 34, 1, true, CANAL),
+  under('田んぼ', FIELDS[2]!, true), beside('排水路', 96, -1, true, DRAIN), rightOf('沼', MARSH_SHORE), { text: '海', at: toChart(...OFFING_AT), away: [0, 0], minor: false },
   ...FALLS.map(({ from, drop }) => beside(drop === greatest ? '大滝' : '滝', from, -1, true)),
 ];
 /** 滝の縁の線 */
@@ -144,6 +153,7 @@ export function createAtlas(on: AtlasHooks) {
     if (!aim) return '';
     // 移動できるときは、着く所の様子を伝える
     const { x, z } = aim.landing ?? { x: -aim.down, z: aim.right };
+    if (seaInshore(x, z) > 0) return '海';
     const deep = inExtent(x, z) ? waterAt(x, z) - floorHeight(x, z) : -1;
     if (deep <= 0) return '陸';
     return `${areaAt(x, z).name}　深さ ${(deep / 10).toFixed(1)} m`;
@@ -171,6 +181,20 @@ export function createAtlas(on: AtlasHooks) {
     c.fillStyle = '#f2fbf8';
     c.fillText(words, x, y);
   };
+
+  /** 絵の縁を陸の色へ溶かす。海は縁まで続くので、四角く切れて見えるのを防ぐ */
+  function fadeEdges() {
+    const { left, top, right, bottom } = bounds;
+    const deep = A.margin * 0.8;
+    const land = LAND.join();
+    for (const [x0, y0, x1, y1] of [[left, top, left, top + deep], [left, bottom, left, bottom - deep], [right, top, right - deep, top]] as const) {
+      const shade = c.createLinearGradient(x0, y0, x1, y1);
+      shade.addColorStop(0, `rgb(${land})`);
+      shade.addColorStop(1, `rgba(${land}, 0)`);
+      c.fillStyle = shade;
+      c.fillRect(left, top, right - left, bottom - top);
+    }
+  }
 
   function drawLabels() {
     c.lineCap = c.lineJoin = 'round';
@@ -267,6 +291,7 @@ export function createAtlas(on: AtlasHooks) {
     c.imageSmoothingQuality = 'high';
     c.drawImage(whole, bounds.left, bounds.top, whole.width / A.rough, whole.height / A.rough);
     if (unit * ratio > A.rough * 2.2) drawFine();
+    fadeEdges();
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     drawLabels();
     drawScale();

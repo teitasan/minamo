@@ -7,6 +7,7 @@ uniform vec3 uSky;
 uniform vec3 uSunDirection;
 uniform vec3 uSunColor;
 uniform float uGlow;
+uniform vec3 uSea; // 海の開ける向き（x, z）と、そばに来た度合い
 float skyHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float skyNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -30,6 +31,10 @@ vec3 skyAt(vec3 dir, float t) {
   vec2 ring = vec2(cos(turn), sin(turn));
   float back = 0.15 + 0.10 * skyCloud(ring * 5.0 + 20.0) + 0.035 * skyNoise(ring * 41.0);
   float front = 0.02 + 0.34 * pow(skyCloud(ring * 3.1 + 4.0), 1.6) + 0.05 * skyNoise(ring * 29.0 + 7.0) + 0.02 * skyNoise(vec2(turn * 60.0, dir.y * 60.0));
+  // 海の側では林が途切れ、水平線まで見通せる
+  float open = uSea.z * smoothstep(-0.25, 0.3, dot(vec2(sin(turn), cos(turn)), uSea.xy) + 0.12 * (skyNoise(ring * 7.0) - 0.5));
+  back -= open * 0.36;
+  front -= open * 0.5;
   float leaf = skyCloud(vec2(turn * 26.0, dir.y * 34.0));
   vec3 wood = uSky * mix(vec3(0.07, 0.115, 0.045), vec3(0.24, 0.34, 0.11), leaf) + uSunColor * vec3(0.05, 0.075, 0.015) * leaf;
   color = mix(color, mix(wood, uSky, 0.35), smoothstep(0.012, -0.012, dir.y - back));

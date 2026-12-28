@@ -35,7 +35,7 @@ import { addCatch, addLure, parseRecords, reach, reachGeneration, RECORDS_KEY, t
 import { createAtlas } from './ui/atlas';
 import { createDebug } from './ui/debug';
 import { createDex } from './ui/dex';
-import { createHud, createScreens, type Frame, type KinLabel } from './ui/hud';
+import { createHud, createScreens, type Frame, type KinLabel, type NameTag } from './ui/hud';
 import { batches } from './ui/loading/progress';
 import { byDepth } from './ui/loading/screen';
 import { createMinimap } from './ui/minimap';
@@ -432,6 +432,20 @@ function frameFor(c: Creature): Frame | null {
   };
 }
 
+/** 見ている方の生き物に添える名前。ルアーは、化けている生き物の名前になる */
+function nameFor(c: Creature): NameTag | null {
+  const middle = view.copy(placeOf(c)).project(camera).y;
+  if (view.z > 1) return null;
+  view.copy(place).setY(place.y + c.scale * 0.25).project(camera);
+  // 小さな生き物や、狙っている枠に、文字を重ねない
+  const lift = Math.max(((view.y - middle) / 2) * innerHeight, c === game.locked ? 24 : 6) + 8;
+  return {
+    x: ((view.x + 1) / 2) * innerWidth,
+    y: Math.max(((1 - middle) / 2) * innerHeight - lift, 28),
+    text: c.species.name,
+  };
+}
+
 /** ある場所が画面のどちら側にあるか。上が 0、右回り */
 function bearingTo(point: THREE.Vector3): number {
   camera.worldToLocal(view.copy(point));
@@ -489,7 +503,8 @@ function labelKin(): KinLabel | null {
 function drawSigns() {
   drawTug();
   hud.kin(labelKin());
-  const { locked, chaser, death } = game;
+  const { locked, pointed, chaser, death } = game;
+  hud.name(pointed && !death && !game.next ? nameFor(pointed) : null);
   hud.frame(locked ? frameFor(locked) : null);
   if (chaser && !death) {
     const d = chaser.position.distanceTo(game.player.pose.position);
