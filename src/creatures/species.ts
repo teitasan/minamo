@@ -5,7 +5,7 @@ import type { Trait } from '../rules/lineage';
 export type SpeciesId =
   | 'insect' | 'cicada' | 'eveningcicada' | 'acrida' | 'darter' | 'goldenring' | 'mayfly' | 'firefly' | 'strider' | 'earthworm' | 'divingbeetle' | 'waterbug'
   | 'shrimp' | 'marshshrimp' | 'prawn' | 'crayfish' | 'nativecrayfish' | 'streamcrab' | 'mittencrab' | 'redclawcrab'
-  | 'treefrog' | 'pondfrog' | 'bullfrog' | 'tadpole' | 'pondturtle' | 'slider' | 'softshell' | 'newt' | 'salamander' | 'giantsalamander'
+  | 'treefrog' | 'pondfrog' | 'bullfrog' | 'tadpole' | 'pondturtle' | 'slider' | 'softshell' | 'alligatorsnapper' | 'newt' | 'salamander' | 'giantsalamander'
   | 'ricefish' | 'minnow' | 'moroko' | 'bitterling' | 'dace' | 'fatminnow' | 'goby' | 'loach' | 'sweetfish' | 'hunter' | 'crucian' | 'whitecrucian' | 'redfin'
   | 'cherrysalmon' | 'amago' | 'char' | 'rainbowtrout' | 'barbel' | 'bass' | 'carp' | 'eel' | 'catfish' | 'apex' | 'taimen';
 
@@ -284,6 +284,13 @@ export const SPECIES: readonly Species[] = [
     motion: 'swim', size: [22, 34], population: 2, height: [2, 16], breath: 70, stance: 0.07, hugs: true, rests: { at: 'bed', share: 0.75 },
     cruise: 1.5, burst: 9.5, sight: 9, alarm: 6, diet: [...SHRIMPS, 'earthworm', 'tadpole', ...CRAYFISHES, 'mittencrab', 'pondfrog'], hunt: { from: 88, full: 58 }, damage: 32, schools: 0,
     life: { birth: 5, mature: 22, matureTime: 200, hunger: 0.12, brood: 2, cost: 38, rest: 220, graze: { rate: 0.08, until: ALWAYS }, crowd: 3, call: 60 },
+  },
+  {
+    id: 'alligatorsnapper', kind: 'herp', name: 'ワニガメ', gives: 'bite',
+    note: '尖った甲羅の、巨大なカメ。水底で口を開け、ミミズに似た舌を動かして魚を誘う。一噛みがとても重いので、近づかないこと。',
+    motion: 'swim', size: [60, 80], giant: 110, population: 0, height: [2, 14], breath: 90, stance: 0.13, hugs: true, rests: { at: 'bed', share: 0.9 },
+    cruise: 0.8, burst: 12, sight: 12, alarm: 0, diet: [...SHRIMPS, ...CRAYFISHES, 'mittencrab', 'pondfrog', 'bullfrog', 'minnow', 'dace', 'moroko', 'bitterling', 'goby', 'loach', 'redfin', 'crucian', 'whitecrucian', 'hunter', 'bass'], hunt: { from: 88, full: 55 }, damage: 55, schools: 0,
+    life: { birth: 10, mature: 60, matureTime: 320, hunger: 0.09, brood: 2, cost: 37, rest: 260, graze: { rate: 1.6, until: 18 }, crowd: 1, call: 60 },
   },
   {
     id: 'newt', kind: 'herp', name: 'イモリ', gives: 'poison',

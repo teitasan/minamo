@@ -129,7 +129,7 @@ const MID_STOCK: Area['stock'] = {
 const LOW_STOCK: Area['stock'] = {
   insect: some(20), cicada: some(2), acrida: some(3), darter: some(3), mayfly: some(10), firefly: some(4), strider: some(6), earthworm: some(4),
   shrimp: some(26, 40), prawn: some(12, 18), crayfish: some(6, 9), mittencrab: some(6, 9), redclawcrab: some(5, 7),
-  pondfrog: some(4, 6), bullfrog: some(2, 3), tadpole: some(14, 22, 1), pondturtle: some(2, 3), slider: some(3, 5), softshell: some(3, 4),
+  pondfrog: some(4, 6), bullfrog: some(2, 3), tadpole: some(14, 22, 1), pondturtle: some(2, 3), slider: some(3, 5), softshell: some(3, 4), alligatorsnapper: some(1, 1),
   minnow: some(76, 116, 5), dace: some(8, 13), hunter: some(12, 17), bass: some(6, 9), apex: some(2, 3),
   ricefish: some(16, 26, 1), moroko: some(16, 26, 2), bitterling: some(12, 19, 1), redfin: some(5, 8), goby: some(5, 8), loach: some(6, 10), crucian: some(10, 15, 1), whitecrucian: some(8, 12, 1),
   barbel: some(4, 6), carp: some(3, 5), eel: some(2, 3), catfish: some(2, 3), taimen: some(2, 3),
@@ -139,7 +139,7 @@ const LOW_STOCK: Area['stock'] = {
 const BASIN_STOCK: Area['stock'] = {
   insect: some(20), cicada: some(3), eveningcicada: some(3), acrida: some(3), darter: some(4), goldenring: some(1), mayfly: some(12), firefly: some(6), strider: some(12), earthworm: some(5),
   divingbeetle: some(5, 8), waterbug: some(3, 5), shrimp: some(27, 40), marshshrimp: some(12, 18), prawn: some(10, 15), crayfish: some(6, 9), mittencrab: some(3, 5), redclawcrab: some(4, 6),
-  treefrog: some(5, 7), pondfrog: some(5, 7), bullfrog: some(3, 4), tadpole: some(16, 23, 1), pondturtle: some(3, 4), slider: some(3, 5), softshell: some(3, 4), newt: some(2, 3),
+  treefrog: some(5, 7), pondfrog: some(5, 7), bullfrog: some(3, 4), tadpole: some(16, 23, 1), pondturtle: some(3, 4), slider: some(3, 5), softshell: some(3, 4), alligatorsnapper: some(1, 1), newt: some(2, 3),
   minnow: some(80, 116, 5), dace: some(12, 18), ricefish: some(14, 21, 2), moroko: some(12, 18, 2), bitterling: some(11, 16, 1), redfin: some(12, 18, 1), goby: some(6, 9), loach: some(5, 8),
   crucian: some(10, 15, 1), whitecrucian: some(9, 13, 1), hunter: some(12, 17), bass: some(6, 9), rainbowtrout: some(2, 3), barbel: some(3, 5),
   apex: some(3, 4), carp: some(4, 6), eel: some(2, 3), catfish: some(3, 4), taimen: some(1, 2),
@@ -366,7 +366,7 @@ export const FARM: Area = {
 const MARSH_STOCK: Area['stock'] = {
   insect: some(24), acrida: some(3), darter: some(6), mayfly: some(8), firefly: some(5), strider: some(14), earthworm: some(5),
   divingbeetle: some(8, 12), waterbug: some(5, 8), shrimp: some(26, 38), marshshrimp: some(16, 24), prawn: some(16, 24), crayfish: some(16, 24), redclawcrab: some(3, 5),
-  treefrog: some(5, 7), pondfrog: some(8, 12), bullfrog: some(4, 6), tadpole: some(24, 36, 2), pondturtle: some(3, 5), slider: some(4, 6), softshell: some(4, 6), newt: some(2, 3),
+  treefrog: some(5, 7), pondfrog: some(8, 12), bullfrog: some(4, 6), tadpole: some(24, 36, 2), pondturtle: some(3, 5), slider: some(4, 6), softshell: some(4, 6), alligatorsnapper: some(2, 2), newt: some(2, 3),
   minnow: some(40, 60, 3), ricefish: some(24, 36, 3), moroko: some(26, 39, 3), bitterling: some(14, 21, 2), loach: some(12, 18), goby: some(4, 6),
   crucian: some(14, 21, 2), whitecrucian: some(8, 12, 1), hunter: some(10, 15), bass: some(3, 5), apex: some(5, 7), carp: some(4, 6), eel: some(3, 5), catfish: some(5, 7),
 };

@@ -24,6 +24,8 @@ export const PIECE = {
   /** 脚と爪。rig は（部位, 前 0 と後ろ 1, 付け根 0・ひじ 1・手首 2・指先 3, 左右） */
   leg: 12, claw: 13,
   tail: 14,
+  /** 舌の先の、ミミズに似た疑似餌。ワニガメだけにある。rig は（部位, 下あごと一緒に回る割合, 根元から先へ, 左右） */
+  lure: 15,
 } as const;
 
 export interface TurtleShape {
@@ -40,6 +42,8 @@ export interface TurtleShape {
     readonly arch: Curve;
     /** 背の筋の高さ。真ん中と、両脇（幅の半分に対する位置 at） */
     readonly keel: readonly [middle: number, aside: number, at: number];
+    /** 鱗板ごとの突起の高さ。前の縁からの割合と、真ん中から縁への割合で決まる */
+    readonly knobs?: (f: number, across: number) => number;
     /** 後ろの縁の、鱗板ごとの切れ込み */
     readonly notch: number;
     /** 縁の厚み */
@@ -65,6 +69,8 @@ export interface TurtleShape {
     readonly top: Curve;
     readonly low: Curve;
     readonly wide: Curve;
+    /** 断面の丸み。小さいほど角張る。省けば 0.88 */
+    readonly round?: number;
     /** 口の線の、芯からの高さ */
     readonly lips: Curve;
     readonly mouth: readonly [from: number, to: number];
@@ -147,7 +153,7 @@ export function shellOf({ shell, belly }: TurtleShape) {
     const tent = (gap: number, wide: number) => Math.max(0, 1 - Math.abs(gap) / wide);
     const fade = smoothstep(f, 0, 0.1) * (1 - smoothstep(f, 0.9, 1));
     const keel = middle * tent(p.x, 0.026) ** 1.3 * fade + aside * tent(across - where, 0.13) ** 1.3 * smoothstep(f, 0.12, 0.22) * (1 - smoothstep(f, 0.62, 0.8));
-    return p.setY(lerp(p.y, shell.ridge(f), shell.arch(rho > 0.999 ? 1 : across)) + keel);
+    return p.setY(lerp(p.y, shell.ridge(f), shell.arch(rho > 0.999 ? 1 : across)) + keel + (shell.knobs?.(f, across) ?? 0));
   };
   /** 縁の裏を、縁から inset だけ内側へ入った点。背に突き抜けない高さに収める */
   const beneath = (u: number, inset: number, drop: number): Vector3 => {
@@ -174,18 +180,22 @@ export function shellOf({ shell, belly }: TurtleShape) {
   };
 }
 
+const roundOf = ({ head: { round = 0.88 } }: TurtleShape) => round;
+
 /** 頭と首の断面の点。turn は真上が 0、真下が π で、負なら左側 */
-export function headAt({ head }: TurtleShape, s: number, turn: number): Vector3 {
-  const soft = (n: number) => Math.sign(n) * Math.abs(n) ** 0.88;
+export function headAt(shape: TurtleShape, s: number, turn: number): Vector3 {
+  const { head } = shape;
+  const soft = (n: number) => Math.sign(n) * Math.abs(n) ** roundOf(shape);
   const rise = Math.cos(turn);
   return at3(head.wide(s) * soft(Math.sin(turn)), head.axis(s) + soft(rise) * (rise > 0 ? head.top(s) : head.low(s)), 0.5 - s);
 }
 /** 口の線が通る、断面の中での向き。口の始まりより前では真下で、鼻先が閉じる */
-export function lipTurn({ head }: TurtleShape, s: number): number {
+export function lipTurn(shape: TurtleShape, s: number): number {
+  const { head } = shape;
   const y = head.lips(s);
   if (s <= head.mouth[0]) return Math.PI;
   const part = clamp(y / (y > 0 ? head.top(s) : head.low(s)), -1, 1);
-  return Math.acos(Math.sign(part) * Math.abs(part) ** (1 / 0.88));
+  return Math.acos(Math.sign(part) * Math.abs(part) ** (1 / roundOf(shape)));
 }
 /** 下あごと一緒に回る割合。口角の皮は、後ろへ向かって少しずつ動かなくなる。deep は唇が 0、あごの下が 1 */
 const jawShare = ({ head: { mouth: [, to] } }: TurtleShape, s: number, deep: number) => 1 - smoothstep(s, to - lerp(0.03, 0.022, deep), to + lerp(0.002, 0.03, deep));
@@ -195,7 +205,7 @@ const BLANK = new Color(1, 1, 1);
 const ORIGIN = new Vector3();
 
 /** 映り方ごとの、面の割り方 */
-interface Detail {
+export interface Detail {
   readonly shell: readonly [along: number, across: number];
   readonly lip: number;
   readonly belly: readonly [along: number, across: number];
@@ -371,7 +381,8 @@ function addHead(mold: Mold, shape: TurtleShape, { head: [around, steps], jaw: [
       const tongue = 0.75 * smoothstep(1 - Math.abs(off), 0.35, 0.7) * smoothstep(v, 0.18, 0.4);
       return at3(off * half(s) * chin(s), lip(s) - (1 - off * off) ** 0.7 * deep * Math.sin(Math.PI * v) ** 0.6 * (1 - tongue), 0.5 - s);
     },
-    columns: cells, rows: cells, inside: (_, v) => at3(0, lip(base(v)) - 0.05, 0.5 - base(v)),
+    // 縁の急な壁でも上を向くよう、真下の点から測る。真ん中から測ると、縁の面だけ裏返って歯のように見える
+    columns: cells, rows: cells, inside: (u, v) => at3((2 * u - 1) * half(base(v)) * chin(base(v)), lip(base(v)) - 0.05, 0.5 - base(v)),
     rig: (_, v) => [PIECE.mouth, jawShare(shape, base(v), 0), 1 + v, 0], base: ORIGIN, tint: () => BLANK,
   });
 }
@@ -380,9 +391,9 @@ function addHead(mold: Mold, shape: TurtleShape, { head: [around, steps], jaw: [
 export function eyeOf(shape: TurtleShape): { readonly centre: Vector3; readonly aim: Vector3 } {
   const { s, y, radius, aim: [ahead, up] } = shape.eye;
   const { axis, top, wide } = shape.head;
-  const turn = Math.acos(clamp((y - axis(s)) / top(s), -1, 1) ** (1 / 0.88));
+  const turn = Math.acos(clamp((y - axis(s)) / top(s), -1, 1) ** (1 / roundOf(shape)));
   const aim = at3(1, up, ahead).normalize();
-  return { centre: at3(wide(s) * Math.sin(turn) ** 0.88, y, 0.5 - s).addScaledVector(aim, -radius * 0.6), aim };
+  return { centre: at3(wide(s) * Math.sin(turn) ** roundOf(shape), y, 0.5 - s).addScaledVector(aim, -radius * 0.6), aim };
 }
 
 /** 目と、それを囲むまぶた */
@@ -461,8 +472,9 @@ function addTail(mold: Mold, { tail: { from, to, radius } }: TurtleShape, { tail
   });
 }
 
-export function buildTurtle(mold: Mold, level: Level, shape: TurtleShape): void {
-  const detail = DETAILS[level];
+/** finer には、クサガメと違う割り方にする所だけを渡す */
+export function buildTurtle(mold: Mold, level: Level, shape: TurtleShape, finer: Partial<Detail> = {}): void {
+  const detail = { ...DETAILS[level], ...finer };
   addNeck(mold, shape, detail);
   addHead(mold, shape, detail);
   addTail(mold, shape, detail);

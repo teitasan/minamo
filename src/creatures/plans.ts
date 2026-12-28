@@ -53,6 +53,7 @@ import { TONOSAMAGAERU } from './tonosamagaeru/skin';
 import { UGUI } from './ugui/skin';
 import { UNAGI } from './unagi/skin';
 import { USHIGAERU } from './ushigaeru/skin';
+import { WANIGAME } from './wanigame/skin';
 import { YAMAME } from './yamame/skin';
 import { YOSHINOBORI } from './yoshinobori/skin';
 
@@ -84,6 +85,7 @@ export const PLANS: Readonly<Record<SpeciesId, Plan>> = {
   pondturtle: KUSAGAME,
   slider: MIDORIGAME,
   softshell: SUPPON,
+  alligatorsnapper: WANIGAME,
   newt: IMORI,
   salamander: KASUMISANSHO,
   giantsalamander: OSANSHO,
@@ -139,6 +141,7 @@ export const VIEWS: Partial<Record<SpeciesId, View>> = {
   pondturtle: [0.3, 0.2, 1.05],
   slider: [0.3, 0.2, 1.05],
   softshell: [0.4, 0.4, 1.05],
+  alligatorsnapper: [0.35, 0.25, 0.92, 0.14],
   newt: [0.25, 0.15, 1.15],
   salamander: [0.25, 0.3, 1.15],
   giantsalamander: [0.3, 0.35, 1.15],

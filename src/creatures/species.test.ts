@@ -31,7 +31,7 @@ test('カエルの子は、育つとカエルになれる種で、どの水域�
 
 test('図鑑の仲間分けに、一覧のとおりの数がいる', () => {
   const count = (kind: Kind) => SPECIES.filter((s) => s.kind === kind).length;
-  expect([count('bug'), count('crustacean'), count('herp')]).toEqual([12, 8, 10]);
+  expect([count('bug'), count('crustacean'), count('herp')]).toEqual([12, 8, 11]);
   expect(new Set(SPECIES.map((s) => s.id)).size).toBe(SPECIES.length);
 });
 

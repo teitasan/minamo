@@ -457,3 +457,20 @@ test('観察中は時間が進んでも空腹や成長がなく、ダッシュ�
   expect(game.vitals).toEqual(fullVitals());
   expect(game.anglers.every(({ lure }) => lure === null)).toBe(true);
 });
+
+test('待ち伏せるワニガメは、泳いで近づくと体力の半分を奪うが、すぐに離れれば逃げ切れる', () => {
+  const meet = (ahead: number) => {
+    const s = setup();
+    s.game.size = 20;
+    s.game.player.scale = 2;
+    const turtle = s.put('alligatorsnapper', 70, 0, ahead);
+    turtle.yaw = ahead > 0 ? Math.PI : 0;
+    for (let i = 0; i < 8 * 60 && !s.game.bites; i++) s.game.step(DT, { ...STILL, thrust: true });
+    return s.game;
+  };
+  const toward = meet(6);
+  expect(toward.bites).toBe(1);
+  expect(toward.vitals.health).toBeLessThan(50);
+  expect(toward.vitals.health).toBeGreaterThan(0);
+  expect(meet(-4).bites).toBe(0);
+});

@@ -186,6 +186,7 @@ export const CONFIG = {
       pondturtle: { coilTime: 0.18, coil: 0.8, open: 0.1, hold: 0.06, close: 0.1, brake: 0.8, veer: 0, chews: 4, shakes: 0, shake: 0 },
       slider: { coilTime: 0.16, coil: 0.8, open: 0.1, hold: 0.06, close: 0.1, brake: 0.8, veer: 0, chews: 4, shakes: 0, shake: 0 },
       softshell: { coilTime: 0.2, coil: 1, open: 0.07, hold: 0.05, close: 0.06, brake: 0.7, veer: 0, chews: 2, shakes: 3, shake: 0.2 },
+      alligatorsnapper: { coilTime: 0.24, coil: 1, open: 0.06, hold: 0.06, close: 0.05, brake: 0.85, veer: 0, chews: 2, shakes: 2, shake: 0.16 },
       // そっと近づき、一瞬で吸い込む
       newt: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.7, veer: 0, chews: 2, shakes: 2, shake: 0.18 },
       salamander: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.7, veer: 0, chews: 2, shakes: 1, shake: 0.14 },

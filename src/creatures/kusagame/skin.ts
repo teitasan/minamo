@@ -22,9 +22,11 @@ export interface Habits {
   readonly flutter: number;
   /** 掻くときに脚を持ち上げる角度。水を戻す間と、押す間 */
   readonly lift: readonly [back: number, push: number];
+  /** 水底で待つ間、開けておく口の角度。舌の疑似餌を動かして、魚を誘う */
+  readonly ambush?: number;
 }
 
-export function turtleMotion(shape: TurtleShape, { tuck, strike, drop, gape, flutter, lift }: Habits): string {
+export function turtleMotion(shape: TurtleShape, { tuck, strike, drop, gape, flutter, lift, ambush }: Habits): string {
   const { head, fore, hind } = shape;
   const bends = [0.3, 0.57, 0.83];
   const axisAt = (s: number) => ({ x: 0, y: head.axis(s), z: 0.5 - s }) as Vector3;
@@ -79,7 +81,7 @@ void paddle(inout vec3 p, inout vec3 n, vec4 rig, float beat, vec3 move, float s
 void pose(inout vec3 p, inout vec3 n, vec4 rig, vec3 base, vec3 move, vec2 look, vec4 feed) {
   float swim = smoothstep(0.02, 0.16, move.y), hard = smoothstep(0.25, 1.0, move.y);
   float beat = move.x * 0.42;
-  if (rig.x > ${num(PIECE.collar - 0.5)} && rig.x < ${num(PIECE.lid + 0.5)}) {
+  if (rig.x > ${num(PIECE.collar - 0.5)} && rig.x < ${num(PIECE.lid + 0.5)}${ambush ? ` || piece(rig, ${num(PIECE.lure)})` : ''}) {
     float s = 0.5 - p.z, share = clamp((p.z - ROOT) / (NAPE - ROOT), 0.0, 1.0);
     bool collar = piece(rig, ${num(PIECE.collar)});
     if (collar) {
@@ -94,7 +96,15 @@ void pose(inout vec3 p, inout vec3 n, vec4 rig, vec3 base, vec3 move, vec2 look,
       float swell = 0.02 * feed.y * exp(-slot * slot) + 0.012 * feed.z * exp(-gulp * gulp);
       p.y -= low * swell;
       p.x *= 1.0 + 6.0 * swell * low;
-      if (piece(rig, ${num(PIECE.jaw)}) || piece(rig, ${num(PIECE.mouth)})) hinge(p, n, vec3(0.0, ${num(head.axis(jaw) + head.lips(jaw))}, ${num(0.5 - jaw)}), X, ${num(gape)} * feed.x * rig.y);
+${ambush ? /* glsl */ `
+      // 待つ間は口を開けて、舌だけをくねらせる。食べる動きが始まったら、そちらに任せる
+      float wait = (1.0 - swim) * (1.0 - min(1.0, abs(feed.w) + feed.y + feed.z)) * mix(0.25, 1.0, smoothstep(-0.75, -0.2, sin(move.x * 0.06 + 1.5)));
+      if (piece(rig, ${num(PIECE.lure)})) {
+        p.x += 0.016 * rig.z * sin(move.x * 1.5 - rig.z * 2.6 + rig.w) * wait;
+        p.y += 0.009 * rig.z * (1.0 + sin(move.x * 1.1 + rig.w * 1.7)) * wait;
+      }
+      float open_ = max(${num(gape)} * feed.x, ${num(ambush)} * wait);` : ''}
+      if (piece(rig, ${num(PIECE.jaw)}) || piece(rig, ${num(PIECE.mouth)})${ambush ? ` || piece(rig, ${num(PIECE.lure)})` : ''}) hinge(p, n, vec3(0.0, ${num(head.axis(jaw) + head.lips(jaw))}, ${num(0.5 - jaw)}), X, ${ambush ? 'open_' : `${num(gape)} * feed.x`} * rig.y);
     }
     crane(p, n, share, collar ? 1.0 : 0.0, move, feed, swim);
   } else if (piece(rig, ${num(PIECE.leg)}) || piece(rig, ${num(PIECE.claw)})) {
