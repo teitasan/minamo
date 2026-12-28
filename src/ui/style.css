@@ -121,7 +121,7 @@ body:not([data-screen="over"]) #result, body[data-screen="over"] :is(#controls, 
 #result { text-align: center; }
 #result p { margin: 8px 0 0; }
 #result #final-size { font-size: 52px; font-weight: 300; font-variant-numeric: tabular-nums; }
-#result :is(#best, #crown, #final-line) { color: #dcff9e; }
+#result :is(#best, #final-line) { color: #dcff9e; }
 /* 一時停止と結果の画面で見る、身についた力。濃い所が親から受け継いだ分 */
 #physique { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; }
 #physique h2 { flex-basis: 100%; text-align: center; font-size: 16px; }

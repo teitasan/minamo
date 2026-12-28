@@ -39,8 +39,8 @@ export const CONFIG = {
     playerLimit: 70,
     playerPeak: 62.5,
     playerTime: 840,
-    /** 生き物が育ちきる体長の個体差。種の最大に対する割合 */
-    adult: [0.84, 1],
+    /** 生き物が育ちきる体長の、個体差の下限。種のふつうの最大に対する割合 */
+    adult: 0.84,
     /** 体長に対する速さの伸びと、その上限。種の平均の体長を 1 とする */
     speedGrowth: 0.4,
     maxSpeed: 1.15,

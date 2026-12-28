@@ -13,7 +13,7 @@ import { POND, settled, stockOf, type Area } from '../world/areas';
 import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
 import { floorHeight, waterAt } from '../world/terrain';
-import { createCreature, footing, isExposed, resize, type Creature, type Quarry } from './creature';
+import { adultSize, createCreature, footing, isExposed, resize, type Creature, type Quarry } from './creature';
 import { besideStone, carryOn, closeOn, findStone, openFor, scrapeEnds, scrapeRest, sideOf, stepBite, stepPeck } from './feeding';
 import { Pasture, type Carcass } from './food';
 
@@ -927,7 +927,8 @@ export class Ecosystem {
     closeOn(c, slipped ? null : prey);
     if (slipped) return;
     prey.alive = false;
-    c.energy = eat(c.energy, c.size, prey.size);
+    // 並外れて大きな個体も、ふつうの大人と同じだけ食べれば足りる
+    c.energy = eat(c.energy, Math.min(c.size, c.species.size[1]), prey.size);
     this.events.eaten?.(prey, c);
   }
 
@@ -1089,7 +1090,7 @@ export class Ecosystem {
 
   /** 大人を1匹、棲み家に置く。虫は空から落とす */
   private settle(species: Species, visitor: Visitor): void {
-    const size = this.between(...species.size);
+    const size = adultSize(species, this.random(), species.size[0] / species.size[1]);
     const position = new Vector3();
     const falling = falls(species);
     // 群れる種は、群れの目指す所のそばから始める

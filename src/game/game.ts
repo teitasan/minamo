@@ -3,7 +3,7 @@ import { CONFIG } from '../config';
 import { directionOf } from '../core/angles';
 import { Angler } from '../angler/angler';
 import type { Lure } from '../angler/lures';
-import { SPECIES, type Species } from '../creatures/species';
+import type { Species } from '../creatures/species';
 import { isExposed, type Creature } from '../ecosystem/creature';
 import { Ecosystem, type Visitor } from '../ecosystem/ecosystem';
 import { findWater, Kin } from '../family/kin';
@@ -28,9 +28,6 @@ const V = CONFIG.vitals;
 const G = CONFIG.growth;
 const GROWTH = growthTo(G.playerLimit, CONFIG.size.playerStart, G.playerPeak, G.playerTime);
 
-/** これ以上育つと、どの魚も一口で食べられる。魚ではないオオサンショウウオだけは、まだ大きい */
-const PEAK_SIZE = Math.max(...SPECIES.flatMap((s) => (s.kind === 'fish' ? [s.size[1]] : []))) * CONFIG.size.swallowRatio;
-
 /** 死因。by は食べた相手。いなければ、釣り上げられたか餓死 */
 export interface Death {
   readonly by: Species | null;
@@ -52,8 +49,6 @@ export interface GameEvents {
   hooked?(lure: Lure): void;
   /** 糸を切って逃げ、ルアーを奪った */
   freed?(lure: Lure): void;
-  /** 水場でいちばん大きな魚になった */
-  crowned?(): void;
   /** 一族で初めて、大滝を越えた */
   crossed?(generation: number): void;
   /** 子を残せる大きさになり、相手が現れた */
@@ -117,8 +112,6 @@ export class Game {
   /** 噛まれた回数 */
   bites = 0;
   death: Death | null = null;
-  /** 天敵のいない大きさになったか */
-  crowned = false;
   /** 一族で初めて大滝を越えたのは何代目か。まだなら null */
   crossed: number | null;
   /** 子を残す相手。大人になると現れる */
@@ -403,10 +396,6 @@ export class Game {
         hunger: this.sated ? 0 : CONFIG.energy.hungerPerSecond / this.boost('store'),
       });
       this.size = grow(this.size, GROWTH, thrive(this.vitals.belly), dt);
-      if (!this.crowned && this.size >= PEAK_SIZE) {
-        this.crowned = true;
-        this.events.crowned?.();
-      }
       if (this.crossed === null && !player.airborne && aboveGreatFall(x, z)) {
         this.crossed = this.lineage.generation;
         this.events.crossed?.(this.crossed);

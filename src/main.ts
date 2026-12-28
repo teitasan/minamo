@@ -146,7 +146,6 @@ const events: GameEvents = {
     crumbs.burst(game.player.pose.position, 14, game.player.scale * 2);
     hud.say(`糸が切れた　${name}を奪った`, 'good');
   },
-  crowned: () => hud.announce('この水場でいちばん大きな魚になった'),
   crossed: (generation) => hud.announce(`${generation}代目　ついに大滝を越えた`),
   grown: ({ name }) => hud.announce(`大人になった　${name}で、同じ種の相手を探そう`),
   leapt(kin) {
@@ -174,7 +173,7 @@ const events: GameEvents = {
     const cause = landed ? '釣り上げられた' : by ? `${by.name}に捕食された` : '餓死した';
     const { generation } = game.lineage;
     remember(reachGeneration(records, generation));
-    screens.result(cause, game.size, game.catches, best, game.crowned, [`${generation}代目で血筋が途絶えた`, featOf(game.crossed)].filter(Boolean).join('　'));
+    screens.result(cause, game.size, game.catches, best, [`${generation}代目で血筋が途絶えた`, featOf(game.crossed)].filter(Boolean).join('　'));
   },
   eaten(prey) {
     if (nearby(prey.position)) crumbs.burst(prey.position, 8 + Math.round(prey.size), prey.scale * 2);

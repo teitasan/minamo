@@ -103,6 +103,13 @@ export interface Creature extends Quarry {
   swimEffort: number;
 }
 
+/**
+ * 大人の体長を、0〜1 の数から決める。least は、種のふつうの最大に対する下限の割合。
+ * 大物になる種では、2乗して小さいほうへ寄せ、多くはふつうの大きさ、大物はまれにする
+ */
+export const adultSize = ({ size: [, max], giant }: Species, roll: number, least: number): number =>
+  giant ? MathUtils.lerp(max * least, giant, roll ** 2) : max * MathUtils.lerp(least, 1, roll);
+
 /** 体長を変え、それに合わせて速さも変える */
 export function resize(c: Pick<Creature, 'species' | 'size' | 'scale' | 'speed'>, size: number): void {
   const [min, max] = c.species.size;
@@ -121,7 +128,7 @@ export function createCreature(
 ): Creature {
   const yaw = random() * Math.PI * 2;
   const { life } = species;
-  const adult = species.size[1] * MathUtils.lerp(...G.adult, random());
+  const adult = adultSize(species, random(), G.adult);
   const c: Creature = {
     // 乱数を余分に使うと暮らしの結果まで変わるので、育つ大きさの端数から作る
     species, quirk: (adult * 1000) % 1, size: 0, scale: 0, speed: 1, becomes, school,

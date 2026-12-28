@@ -8,8 +8,12 @@ const LIVING = SPECIES.flatMap((s) => (s.life ? [{ ...s, life: s.life }] : []));
 test('どの個体も、育ちきる前に産めるようになる', () => {
   for (const { name, size, life } of LIVING) {
     expect(life.birth, name).toBeLessThan(life.mature);
-    expect(life.mature, name).toBeLessThan(size[1] * CONFIG.growth.adult[0]);
+    expect(life.mature, name).toBeLessThan(size[1] * CONFIG.growth.adult);
   }
+});
+
+test('大物は、ふつうの大人より大きく育つ', () => {
+  for (const { name, size, giant } of SPECIES) if (giant) expect(giant, name).toBeGreaterThan(size[1]);
 });
 
 test('始めの数には、産んで増える余地がある', () => {

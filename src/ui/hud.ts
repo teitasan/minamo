@@ -317,13 +317,12 @@ export function createScreens(on: { start(switchMode: boolean): Promise<boolean>
         return item;
       }));
     },
-    result(cause: string, size: number, catches: number, best: boolean, crowned: boolean, line: string) {
+    result(cause: string, size: number, catches: number, best: boolean, line: string) {
       find('#cause').textContent = cause;
       find('#final-size').textContent = `${size.toFixed(1)} cm`;
       find('#final-line').textContent = line;
       find('#final-catches').textContent = `${catches}匹`;
       find('#best').hidden = !best;
-      find('#crown').hidden = !crowned;
     },
   };
 }

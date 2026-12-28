@@ -50,7 +50,7 @@ function observe(area: Area, seed: number, minutes: number) {
         area.fence(inside.copy(c.position));
         farthest = Math.max(farthest, inside.distanceTo(c.position));
       }
-      oversize = Math.max(oversize, c.size / c.species.size[1]);
+      oversize = Math.max(oversize, c.size / (c.species.giant ?? c.species.size[1]));
     }
     most = Math.max(most, eco.creatures.length);
   }

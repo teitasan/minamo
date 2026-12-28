@@ -111,6 +111,23 @@ test('食べられない大きな魚にも、噛みつけばゲージを削れ�
   expect(bites).toBeGreaterThan(8);
 });
 
+test('天敵に襲われるかは、相手との大きさの比で決まる', () => {
+  const chased = (size: number, by: number) => {
+    const { game, put, run } = setup();
+    game.size = size;
+    game.player.scale = size / 10;
+    const taimen = put('taimen', by, 0, 12);
+    taimen.yaw = Math.PI;
+    taimen.energy = { max: 30, current: 30, exhausted: false };
+    run(0.3);
+    return game.chaser === taimen;
+  };
+  expect(chased(39, 50)).toBe(true);
+  expect(chased(41, 50)).toBe(false);
+  // 育ちきっても、並外れた大物には襲われる
+  expect(chased(69, 90)).toBe(true);
+});
+
 test('大きな天敵は噛まれると襲い返してくる。小さな魚は逃げる', () => {
   const { game, put, run } = setup({ luck: 0.99 });
   game.safeTime = 10;
@@ -358,16 +375,6 @@ test('一度に追ってくるのは1匹だけで、追われると狙いが外�
   run(0.3);
   expect(game.ecosystem.creatures.filter((c) => c.species.id === 'hunter' && c.mode === 'chase')).toHaveLength(1);
   expect(game.locked).toBeNull();
-});
-
-test('どの生き物より大きく育つと、一度だけ知らせて、そのまま続けられる', () => {
-  let crowned = 0;
-  const { game, run } = setup({ events: { crowned: () => crowned++ } });
-  game.size = 62.4;
-  game.player.scale = 6.24;
-  run(20);
-  expect(crowned).toBe(1);
-  expect(game.death).toBeNull();
 });
 
 test('食べられない天敵も狙えるが、噛みつきは近くの獲物へ向かい、襲われたら外れる', () => {
