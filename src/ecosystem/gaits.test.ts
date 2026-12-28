@@ -92,23 +92,29 @@ test('カニは、体を横に向けて走り、跳ねずに逃げて隠れる',
 });
 
 test('カメは水底で休み、時々水面まで上がって息をする', () => {
-  const s = setup();
-  const turtle = s.put('pondturtle', 20, 0, 0);
-  let [high, low, breaths] = [0, 0, 0];
-  let up = false;
-  s.run(200, nobody, () => {
-    const { x, y, z } = turtle.position;
-    const top = y > waterLevel - 0.12 * turtle.scale;
-    if (top && !up) breaths++;
-    up = top;
-    if (top) high++;
-    if (y - floorHeight(x, z) < 0.2 * turtle.scale) low++;
-  });
-  expect(breaths).toBeGreaterThanOrEqual(2);
-  expect(breaths).toBeLessThan(10);
-  expect(high / (200 * 60)).toBeLessThan(0.15);
+  // 水底で休む長さは、行き先の巡り合わせで大きく変わるので、乱数を変えた平均で見る
+  const seeds = 10;
+  const ticks = seeds * 200 * 60;
+  let [high, low] = [0, 0];
+  for (let seed = 1; seed <= seeds; seed++) {
+    const s = setup(seed);
+    const turtle = s.put('pondturtle', 20, 0, 0);
+    let breaths = 0;
+    let up = false;
+    s.run(200, nobody, () => {
+      const { x, y, z } = turtle.position;
+      const top = y > waterLevel - 0.12 * turtle.scale;
+      if (top && !up) breaths++;
+      up = top;
+      if (top) high++;
+      if (y - floorHeight(x, z) < 0.2 * turtle.scale) low++;
+    });
+    expect(breaths).toBeGreaterThanOrEqual(2);
+    expect(breaths).toBeLessThan(10);
+  }
+  expect(high / ticks).toBeLessThan(0.15);
   // 水底で休む時間。残りは中層を泳いでいる
-  expect(low / (200 * 60)).toBeGreaterThan(0.12);
+  expect(low / ticks).toBeGreaterThan(0.12);
 });
 
 test('カエルは岸ぎわの水面に浮いて休み、天敵が来ると潜って逃げる', () => {

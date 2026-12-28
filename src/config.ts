@@ -169,7 +169,8 @@ export const CONFIG = {
       rainbowtrout: { coilTime: 0.1, coil: 0.35, open: 0.09, hold: 0.06, close: 0.1, brake: 0, veer: 1.6, chews: 2, shakes: 1, shake: 0.16 },
       // 水底の餌の前で止まり、口を伸ばして吸い込む
       goby: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
-      barbel: { coilTime: 0, coil: 0, open: 0.09, hold: 0.07, close: 0.12, brake: 0.9, veer: 0, chews: 5, shakes: 0, shake: 0 },
+      // 止まらず、水底の餌を吸い込みながら泳ぎ抜ける
+      barbel: { coilTime: 0, coil: 0, open: 0.09, hold: 0.07, close: 0.12, brake: 0.2, veer: 0, chews: 5, shakes: 0, shake: 0 },
       // くわえて、体ごとひねる
       eel: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.05, close: 0.08, brake: 0.5, veer: 0.5, chews: 2, shakes: 3, shake: 0.24 },
       // 大口を一気に開け、水ごと吸い込む

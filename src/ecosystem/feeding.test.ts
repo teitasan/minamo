@@ -34,7 +34,7 @@ test('届いたら、くわえた獲物を飲み込むまで覚えている', ()
   expect(end).toBeGreaterThan(0.8);
 });
 
-test('ブルーギルは止まって食べ、ハスは勢いのまま走り抜け、カムルチーは身を翻す', () => {
+test('ブルーギルは止まって食べ、ハスとニゴイは勢いのまま泳ぎ抜け、カムルチーは身を翻す', () => {
   const after = (id: SpeciesId, size: number) => {
     const c = make(id, size);
     c.velocity.set(0, 0, 10);
@@ -44,6 +44,7 @@ test('ブルーギルは止まって食べ、ハスは勢いのまま走り抜�
   };
   expect(after('hunter', 18).speed).toBeLessThan(1);
   expect(after('bass', 30).speed).toBeCloseTo(10);
+  expect(after('barbel', 35).speed).toBeGreaterThan(5);
   expect(after('apex', 45).turned).toBeCloseTo(CONFIG.feeding.habits.apex.veer, 0);
 });
 

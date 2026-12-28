@@ -80,32 +80,32 @@ const scatter = (n: number, salt: number) => {
 };
 
 /** 何回目のついばみの、どこまで進んだか（0〜1）。ついばんでいなければ null */
-function peckOf(clock: number, quirk: number): { readonly turn: number; readonly part: number } | null {
+function peckOf(clock: number, quirk: number): { readonly part: number } | null {
   const beat = clock / B.peckEvery + quirk * 17;
   const turn = Math.floor(beat);
   if (scatter(turn, quirk) < 0.3) return null;
   const part = ((beat - turn) * B.peckEvery - scatter(turn, quirk + 3) * (B.peckEvery - B.peckTime)) / B.peckTime;
-  return part < 0 || part > 1 ? null : { turn, part };
+  return part < 0 || part > 1 ? null : { part };
 }
 
-/** ついばむときに、前へ出る速さ（毎秒、体長に対する割合）。出たあとは、戻らずにそこから泳ぎ続ける */
+/** ついばむときに、前へ出る速さ（時計の1秒あたり、体長に対する割合）。すっと出て、なだらかに元の速さへ戻る */
 export function peckDart(clock: number, quirk: number): number {
   const { part } = peckOf(clock, quirk) ?? { part: 1 };
-  const rush = 0.6;
-  return part < rush ? (B.peckReach / (rush * 0.5 * B.peckTime)) * Math.sin((part / rush) * Math.PI) ** 2 : 0;
+  return (B.peckReach / B.peckTime) * 12 * part * (1 - part) ** 2;
 }
 
-/** 漂うプランクトンを、時々ついばむ。clock は個体の時計、quirk は個体ごとの数 */
+/**
+ * 小さな餌を、時々ついばむ。clock は個体の時計、quirk は個体ごとの数。
+ * 頭は振らない。振ると、体の長い魚ほど鼻先が大きく動き、元の所へ戻って見える
+ */
 export function peckAt(clock: number, quirk: number): BitePose {
   const peck = peckOf(clock, quirk);
   if (!peck) return CALM;
-  const { turn, part } = peck;
-  const lunge = Math.sin(part * Math.PI);
-  const [up, aside] = [scatter(turn, quirk + 5) - 0.35, scatter(turn, quirk + 9) - 0.5];
+  const { part } = peck;
   return {
     ...CALM,
     mouth: 0.7 * swell(part, 0.2, 0.2, 0.48, 0.16), throat: 0.6 * swell(part, 0.28, 0.2, 0.55, 0.3), gill: 0.5 * swell(part, 0.55, 0.15, 0.72, 0.28),
-    kick: 0.5 * swell(part, 0, 0.12, 0.3, 0.3), pitch: up * 0.5 * lunge, yaw: aside * 0.7 * lunge, bend: aside * 1.2 * lunge,
+    kick: 0.5 * swell(part, 0, 0.12, 0.3, 0.3),
   };
 }
 

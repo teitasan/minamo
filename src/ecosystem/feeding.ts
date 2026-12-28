@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { directionOf } from '../core/angles';
-import { biteEnds, habitOf, leadOf, peckAt, peckDart, shutAt } from '../creatures/bite';
+import { biteEnds, habitOf, leadOf, peckDart, shutAt } from '../creatures/bite';
 import { waterAt } from '../world/terrain';
 import type { Creature } from './creature';
 
@@ -59,15 +59,15 @@ export function carryOn(c: Creature): void {
 export const pecks = ({ species: { life, scrapes, motion }, mode, size, bite, scrape }: Creature): boolean =>
   motion === 'swim' && mode === 'wander' && !bite && !scrape && life !== null && size <= life.graze.until && !(scrapes && size > life.mature * 0.6);
 
-/** ついばむ勢いで、前へ出る */
+/** ついばむ勢いで、向いているほうへ前に出る。大きな魚ほど、ゆっくりついばむ */
 export function stepPeck(c: Creature, dt: number): void {
   if (!pecks(c)) return;
-  c.peckClock += dt;
+  const pace = c.scale ** -0.5;
+  c.peckClock += dt * pace;
   const dart = peckDart(c.peckClock, c.quirk);
   // 休んでいる間は、口だけを動かす
   if (dart === 0 || c.restTime > 0 || c.airTime > 0) return;
-  const { yaw, pitch } = peckAt(c.peckClock, c.quirk);
-  c.position.addScaledVector(directionOf(c.yaw + yaw, c.pitch + pitch, probe), dart * c.scale * dt);
+  c.position.addScaledVector(directionOf(c.yaw, c.pitch, probe), dart * pace * c.scale * dt);
 }
 
 export function stepBite(c: Creature, dt: number): void {

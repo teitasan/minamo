@@ -64,6 +64,10 @@ test('ついばみは時々で、個体ごとに間合いが違う', () => {
   expect(pecks(0.4)).not.toEqual(pecks(0.7));
 });
 
+test('ついばむときは、頭を振らない', () => {
+  for (const t of times(60)) expect(peckAt(t, 0.4)).toMatchObject({ yaw: 0, pitch: 0, roll: 0, bend: 0 });
+});
+
 test('アユは、決まった側へ身を倒して石を削り、元の姿勢へ戻る', () => {
   const [left, right] = [scrapeAt(0.55, 1), scrapeAt(0.55, -1)];
   expect(left.mouth).toBeGreaterThan(0.9);
