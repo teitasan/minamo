@@ -54,6 +54,8 @@ const PREDATORS = new Map(SPECIES.map((s) => [s.id, SPECIES.filter((p) => p.diet
 
 /** 生き物から見たプレイヤー。alive でない間は襲われない */
 export interface Visitor extends Quarry {
+  /** 観察者には近づかれても逃げず、獲物にも選ばない */
+  readonly observing?: boolean;
   /** ダッシュや噛みつきで目立っているか。水草の中でも見つかる */
   readonly loud?: boolean;
 }
@@ -292,7 +294,7 @@ export class Ecosystem {
           }
         }
       }
-      if (relationTo(visitor.size, c.size) === 'prey') {
+      if (!visitor.observing && relationTo(visitor.size, c.size) === 'prey') {
         // ゆっくり近づけば、速く寄るより近くまで許す
         const range = wary * clamp(visitor.velocity.length() / 9, 0.35, 1.1);
         const d = visitor.position.distanceToSquared(c.position);
@@ -344,7 +346,7 @@ export class Ecosystem {
     }
     // 小魚を食べる種は、小さなプレイヤーも狙う。普段の獲物より早い空腹で、遠くからでも寄ってくる
     const temptedRange = huntingRange(appetite(hunt, max - D.temptation - mood), c.scale, sight);
-    const tempted = visitor.alive && temptedRange > 0;
+    const tempted = !visitor.observing && visitor.alive && temptedRange > 0;
     // 水草の中のプレイヤーには、目立つ動きをしない限り気づかない
     if (tempted && species.diet.includes('minnow') && relationTo(c.size, visitor.size) === 'prey') {
       const d = visitor.position.distanceToSquared(c.position);

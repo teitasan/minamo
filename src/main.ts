@@ -221,12 +221,13 @@ const target = () => ({
 });
 
 /** 新しい体で泳ぎ始める */
-function begin(lineage = FIRST) {
+function begin(lineage = FIRST, observing = false) {
   if (lineage === FIRST && testing && !debug.on) {
     testing = false;
     records = readRecords();
   }
-  game = new Game(obstacles, cover, Math.random, events, lineage);
+  game = new Game(obstacles, cover, Math.random, events, lineage, observing);
+  document.body.classList.toggle('observing', observing);
   game.sated = debug.on;
   game.populate();
   deadTime = dawnTime = swimEffort = 0;
@@ -258,8 +259,13 @@ const input = createInput(renderer.domElement, {
 });
 const dex = createDex(portraits, lurePortraits, () => records);
 const screens = createScreens({
-  start() {
+  start(switchMode) {
     sound.unlock();
+    if (switchMode) {
+      begin(FIRST, !game.observing);
+      screens.show(game.observing ? 'pause' : 'start');
+      invalidate();
+    }
     return input.lock();
   },
   dex: () => dex.open(),
@@ -431,9 +437,9 @@ function frameFor(c: Creature): Frame | null {
   return {
     x: ((view.x + 1) / 2) * innerWidth,
     y: ((1 - view.y) / 2) * innerHeight,
-    chance: game.chanceOf(c),
+    chance: game.observing ? null : game.chanceOf(c),
     reachable: game.aimed === c,
-    gauge: c.bitten ? c.energy.max / CONFIG.energy.cap : null,
+    gauge: !game.observing && c.bitten ? c.energy.max / CONFIG.energy.cap : null,
   };
 }
 
