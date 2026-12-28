@@ -102,17 +102,17 @@ const RAVINE_STOCK: Area['stock'] = {
   insect: some(9), cicada: some(1), eveningcicada: some(3), acrida: some(1), goldenring: some(2), mayfly: some(10), firefly: some(5), strider: some(6), earthworm: some(3),
   marshshrimp: some(12, 20), nativecrayfish: some(6, 9), streamcrab: some(9, 13), treefrog: some(3, 5), tadpole: some(9, 14, 1),
   newt: some(3, 5), giantsalamander: some(2, 2),
-  minnow: some(30, 46, 2), dace: some(14, 21), sweetfish: some(12, 19), fatminnow: some(12, 18), goby: some(5, 8), char: some(3, 5),
+  fatminnow: some(24, 36), char: some(3, 5),
 };
 /** ヤマメとアマゴは、同じ所には住まない。アマゴは上流側だけにいる */
-const RAVINE_STOCKS = [{ ...RAVINE_STOCK, amago: some(6, 9) }, { ...RAVINE_STOCK, cherrysalmon: some(6, 9) }] as const;
+const RAVINE_STOCKS = [{ ...RAVINE_STOCK, amago: some(6, 9) }, { ...RAVINE_STOCK, dace: some(6, 9), cherrysalmon: some(6, 9) }] as const;
 
 /** 上流。岩に当たって折れる淵と、早瀬が続く。渓流の魚と、中流の魚が出会う */
 const UPPER_STOCK: Area['stock'] = {
   insect: some(16), cicada: some(1), eveningcicada: some(3), acrida: some(2), goldenring: some(2), mayfly: some(14), firefly: some(7), strider: some(6), earthworm: some(4),
   shrimp: some(10, 16), marshshrimp: some(16, 25), nativecrayfish: some(7, 11), streamcrab: some(10, 15), mittencrab: some(2, 3),
   treefrog: some(4, 6), tadpole: some(12, 18, 1), newt: some(3, 5), softshell: some(1, 2), giantsalamander: some(3, 4),
-  minnow: some(48, 74, 3), dace: some(22, 33), sweetfish: some(26, 40), fatminnow: some(16, 24), redfin: some(8, 12, 1), goby: some(8, 12),
+  minnow: some(20, 31, 2), dace: some(22, 33), sweetfish: some(26, 40), fatminnow: some(16, 24), redfin: some(8, 12, 1),
   cherrysalmon: some(7, 10), char: some(2, 3), rainbowtrout: some(3, 5), eel: some(1, 2),
 };
 
@@ -121,8 +121,8 @@ const MID_STOCK: Area['stock'] = {
   insect: some(22), cicada: some(2), eveningcicada: some(3), acrida: some(3), darter: some(2), goldenring: some(2), mayfly: some(14), firefly: some(8), strider: some(6), earthworm: some(4),
   shrimp: some(22, 34), marshshrimp: some(10, 16), prawn: some(8, 13), nativecrayfish: some(6, 9), streamcrab: some(7, 11), mittencrab: some(4, 6), redclawcrab: some(3, 5),
   treefrog: some(4, 7), pondfrog: some(3, 5), tadpole: some(14, 22, 1), pondturtle: some(2, 3), softshell: some(2, 3), giantsalamander: some(2, 3),
-  minnow: some(72, 110, 5), dace: some(18, 28), sweetfish: some(24, 38), hunter: some(10, 14), bass: some(4, 6),
-  fatminnow: some(6, 10), redfin: some(14, 21, 1), goby: some(8, 12), loach: some(4, 7), crucian: some(5, 8, 1), cherrysalmon: some(3, 5), rainbowtrout: some(3, 5), barbel: some(3, 5), eel: some(2, 3),
+  minnow: some(72, 110, 5), dace: some(18, 28), sweetfish: some(24, 38), hunter: some(4, 6), bass: some(2, 3),
+  fatminnow: some(6, 10), redfin: some(14, 21, 1), goby: some(8, 12), loach: some(4, 7), crucian: some(5, 8, 1), cherrysalmon: some(3, 5), rainbowtrout: some(2, 3), barbel: some(3, 5), eel: some(2, 3), catfish: some(2, 3),
 };
 
 /** 下流。深く濁った、緩い流れ。大きな魚とカメ、カニが住む */
@@ -130,8 +130,8 @@ const LOW_STOCK: Area['stock'] = {
   insect: some(20), cicada: some(2), acrida: some(3), darter: some(3), mayfly: some(10), firefly: some(4), strider: some(6), earthworm: some(4),
   shrimp: some(26, 40), prawn: some(12, 18), crayfish: some(6, 9), mittencrab: some(6, 9), redclawcrab: some(5, 7),
   pondfrog: some(4, 6), bullfrog: some(2, 3), tadpole: some(14, 22, 1), pondturtle: some(2, 3), slider: some(3, 5), softshell: some(3, 4), alligatorsnapper: some(1, 1),
-  minnow: some(76, 116, 5), dace: some(8, 13), hunter: some(12, 17), bass: some(6, 9), apex: some(2, 3),
-  ricefish: some(16, 26, 1), moroko: some(16, 26, 2), bitterling: some(12, 19, 1), redfin: some(5, 8), goby: some(5, 8), loach: some(6, 10), crucian: some(10, 15, 1), whitecrucian: some(8, 12, 1),
+  minnow: some(76, 116, 5), hunter: some(5, 8), bass: some(6, 9), apex: some(2, 3),
+  ricefish: some(8, 13, 1), moroko: some(8, 13, 1), bitterling: some(6, 10, 1), redfin: some(18, 27, 2), goby: some(10, 15), loach: some(6, 10), crucian: some(10, 15, 1), whitecrucian: some(4, 6, 1),
   barbel: some(4, 6), carp: some(3, 5), eel: some(2, 3), catfish: some(2, 3), taimen: some(2, 3),
 };
 
@@ -140,9 +140,9 @@ const BASIN_STOCK: Area['stock'] = {
   insect: some(20), cicada: some(3), eveningcicada: some(3), acrida: some(3), darter: some(4), goldenring: some(1), mayfly: some(12), firefly: some(6), strider: some(12), earthworm: some(5),
   divingbeetle: some(5, 8), waterbug: some(3, 5), shrimp: some(27, 40), marshshrimp: some(12, 18), prawn: some(10, 15), crayfish: some(6, 9), mittencrab: some(3, 5), redclawcrab: some(4, 6),
   treefrog: some(5, 7), pondfrog: some(5, 7), bullfrog: some(3, 4), tadpole: some(16, 23, 1), pondturtle: some(3, 4), slider: some(3, 5), softshell: some(3, 4), alligatorsnapper: some(1, 1), newt: some(2, 3),
-  minnow: some(80, 116, 5), dace: some(12, 18), ricefish: some(14, 21, 2), moroko: some(12, 18, 2), bitterling: some(11, 16, 1), redfin: some(12, 18, 1), goby: some(6, 9), loach: some(5, 8),
-  crucian: some(10, 15, 1), whitecrucian: some(9, 13, 1), hunter: some(12, 17), bass: some(6, 9), rainbowtrout: some(2, 3), barbel: some(3, 5),
-  apex: some(3, 4), carp: some(4, 6), eel: some(2, 3), catfish: some(3, 4), taimen: some(1, 2),
+  minnow: some(28, 43, 2), dace: some(6, 10), ricefish: some(8, 12, 1), moroko: some(22, 34, 2), bitterling: some(11, 16, 1), redfin: some(6, 10, 1), goby: some(6, 9), loach: some(5, 8),
+  crucian: some(10, 15, 1), whitecrucian: some(9, 13, 1), hunter: some(12, 17), bass: some(2, 3), barbel: some(3, 5),
+  apex: some(2, 3), carp: some(4, 6), eel: some(2, 3), catfish: some(3, 4),
 };
 
 /** 湖。冷たく澄んだ、深く広い水。岸の浅い所に小魚が群れ、沖には大物が数多くいる */
@@ -150,9 +150,9 @@ const LAKE_STOCK: Area['stock'] = {
   insect: some(24), cicada: some(3), eveningcicada: some(3), acrida: some(3), darter: some(4), mayfly: some(12), firefly: some(5), strider: some(10), earthworm: some(4),
   divingbeetle: some(5, 8), waterbug: some(3, 5), shrimp: some(32, 44), marshshrimp: some(18, 28), prawn: some(14, 21), nativecrayfish: some(6, 9),
   treefrog: some(4, 6), pondfrog: some(4, 6), bullfrog: some(2, 3), tadpole: some(16, 24, 2), pondturtle: some(2, 3), softshell: some(2, 3), newt: some(3, 5),
-  minnow: some(84, 126, 5), ricefish: some(16, 24, 2), moroko: some(18, 28, 2), bitterling: some(14, 21, 2), redfin: some(14, 21, 1), goby: some(6, 9),
-  crucian: some(12, 18, 1), whitecrucian: some(14, 21, 2), hunter: some(13, 18), bass: some(7, 10), rainbowtrout: some(4, 6),
-  apex: some(3, 5), carp: some(6, 9), eel: some(2, 3), catfish: some(3, 4), taimen: some(3, 5),
+  minnow: some(36, 54, 3), ricefish: some(8, 12, 1), moroko: some(10, 16, 1), bitterling: some(8, 12, 1), redfin: some(8, 12, 1), goby: some(12, 18),
+  crucian: some(6, 9, 1), whitecrucian: some(14, 21, 2), hunter: some(13, 18), bass: some(7, 10), rainbowtrout: some(4, 6),
+  apex: some(2, 3), carp: some(3, 5), eel: some(2, 3), catfish: some(2, 3), taimen: some(3, 5), barbel: some(2, 3),
 };
 const LAKE_AT = { x: fromLake(34, -726)[0], z: fromLake(34, -726)[1] } as const;
 /** 隣り合う水の生き物が、口の境目を越えて出入りできる長さ */
@@ -284,8 +284,8 @@ export const DOWNSTREAM = cut(D!, 'downstream', '下流', 1, [LOW_STOCK]);
 const TIDE_STOCK: Area['stock'] = {
   insect: some(18), acrida: some(3), darter: some(3), mayfly: some(8), strider: some(5), earthworm: some(3),
   shrimp: some(34, 50), prawn: some(18, 27), mittencrab: some(8, 12), redclawcrab: some(9, 13), pondturtle: some(1, 2), slider: some(2, 3), softshell: some(2, 3),
-  minnow: some(60, 92, 4), dace: some(6, 10), moroko: some(14, 22, 2), redfin: some(18, 27, 2), goby: some(12, 18), crucian: some(8, 12, 1),
-  hunter: some(8, 12), bass: some(6, 9), barbel: some(5, 7), carp: some(3, 5), eel: some(4, 6), catfish: some(2, 3), taimen: some(3, 5),
+  redfin: some(32, 48, 3), crucian: some(8, 12, 1),
+  barbel: some(5, 7), carp: some(3, 5), eel: some(4, 6), taimen: some(2, 3),
 };
 export const ESTUARY = cut(E, 'estuary', '河口', 0.55, [TIDE_STOCK]);
 
@@ -301,7 +301,7 @@ const FARM_STOCK: Area['stock'] = {
   insect: some(18), acrida: some(5), darter: some(6), goldenring: some(1), mayfly: some(5), firefly: some(7), strider: some(10), earthworm: some(7),
   divingbeetle: some(7, 11), waterbug: some(5, 8), shrimp: some(10, 16), marshshrimp: some(20, 30), prawn: some(10, 15), crayfish: some(12, 18),
   treefrog: some(8, 12), pondfrog: some(9, 13), tadpole: some(26, 38, 2), pondturtle: some(2, 3), newt: some(4, 6),
-  ricefish: some(34, 50, 3), moroko: some(22, 33, 2), bitterling: some(14, 21, 2), loach: some(14, 20), crucian: some(7, 11, 1), hunter: some(3, 5), catfish: some(1, 2),
+  ricefish: some(34, 50, 3), moroko: some(22, 33, 2), bitterling: some(8, 12, 1), loach: some(14, 20), crucian: some(7, 11, 1), catfish: some(1, 2),
 };
 /** 田の並ぶ所の箱。その前に用水路、後ろに排水路を、長さの向きにつなげて数える */
 const PADDY = { minX: -138, maxX: 28, minZ: 148, maxZ: 380 } as const;
@@ -367,8 +367,8 @@ const MARSH_STOCK: Area['stock'] = {
   insect: some(24), acrida: some(3), darter: some(6), mayfly: some(8), firefly: some(5), strider: some(14), earthworm: some(5),
   divingbeetle: some(8, 12), waterbug: some(5, 8), shrimp: some(26, 38), marshshrimp: some(16, 24), prawn: some(16, 24), crayfish: some(16, 24), redclawcrab: some(3, 5),
   treefrog: some(5, 7), pondfrog: some(8, 12), bullfrog: some(4, 6), tadpole: some(24, 36, 2), pondturtle: some(3, 5), slider: some(4, 6), softshell: some(4, 6), alligatorsnapper: some(2, 2), newt: some(2, 3),
-  minnow: some(40, 60, 3), ricefish: some(24, 36, 3), moroko: some(26, 39, 3), bitterling: some(14, 21, 2), loach: some(12, 18), goby: some(4, 6),
-  crucian: some(14, 21, 2), whitecrucian: some(8, 12, 1), hunter: some(10, 15), bass: some(3, 5), apex: some(5, 7), carp: some(4, 6), eel: some(3, 5), catfish: some(5, 7),
+  ricefish: some(24, 36, 3), moroko: some(34, 51, 3), bitterling: some(20, 30, 2), loach: some(12, 18),
+  crucian: some(14, 21, 2), whitecrucian: some(8, 12, 1), hunter: some(4, 6), apex: some(5, 7), carp: some(4, 6), eel: some(3, 5), catfish: some(5, 7),
 };
 const [MARSH_WIDE, MARSH_LONG] = [MARSH_BOX.maxX - MARSH_BOX.minX - 60, MARSH_BOX.maxZ - MARSH_BOX.minZ - 60];
 const MARSH_AT = { x: (MARSH_BOX.minX + MARSH_BOX.maxX) / 2, z: (MARSH_BOX.minZ + MARSH_BOX.maxZ) / 2 } as const;
@@ -415,8 +415,8 @@ const OUTLET_STOCK: Area['stock'] = {
   insect: some(12), cicada: some(1), eveningcicada: some(2), acrida: some(2), darter: some(2), mayfly: some(9), firefly: some(6), strider: some(5), earthworm: some(3),
   shrimp: some(16, 24), marshshrimp: some(10, 16), prawn: some(5, 8), nativecrayfish: some(4, 6), streamcrab: some(4, 6),
   treefrog: some(4, 6), pondfrog: some(2, 3), tadpole: some(12, 18, 1), pondturtle: some(1, 2),
-  minnow: some(40, 60, 3), dace: some(10, 15), sweetfish: some(12, 18), hunter: some(5, 8), bass: some(2, 3),
-  fatminnow: some(5, 8), redfin: some(8, 12, 1), goby: some(6, 9), loach: some(4, 6), bitterling: some(8, 12, 1), crucian: some(4, 6, 1), cherrysalmon: some(3, 5),
+  minnow: some(18, 27, 2), dace: some(10, 15), sweetfish: some(6, 9), hunter: some(3, 5), bass: some(2, 3),
+  fatminnow: some(5, 8), redfin: some(8, 12, 1), goby: some(6, 9), loach: some(4, 6), crucian: some(4, 6, 1), cherrysalmon: some(3, 5),
 };
 export const OUTFLOW: Area = reach('outlet', 'midstream', '湖から出る川', DOOR, JOINED, 0.6, OUTLET_STOCK, OUTLET);
 

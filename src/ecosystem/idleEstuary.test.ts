@@ -1,4 +1,4 @@
 import { ESTUARY } from '../world/areas';
-import { testIdle } from './idle';
+import { testReaches } from './idle';
 
-testIdle(ESTUARY[1]!);
+testReaches(ESTUARY, 1);

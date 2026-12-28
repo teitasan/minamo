@@ -1,4 +1,4 @@
 import { RAVINE } from '../world/areas';
-import { testIdle } from './idle';
+import { testReaches } from './idle';
 
-testIdle(RAVINE[0]!);
+testReaches(RAVINE, 0);

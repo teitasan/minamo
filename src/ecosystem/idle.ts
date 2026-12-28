@@ -57,8 +57,14 @@ function observe(area: Area, seed: number, minutes: number) {
   return { meals, lowest, deepest, highest, farthest, most, oversize };
 }
 
+/** 普段は代表区間だけを動かす。配置を変えたら、地形の違う区間も同じ基準で調べる。 */
+export function testReaches(reaches: readonly Area[], representative: number): void {
+  if (import.meta.env.MINAMO_ALL_REACHES === '1') reaches.forEach(testIdle);
+  else testIdle(reaches[representative]!);
+}
+
 export function testIdle(area: Area): void {
-  test(`${area.name}：よそからの補充なしで、昼夜をまたいで10分放置しても、どの種も絶えず、増えすぎもせず、食物連鎖が回り続ける`, () => {
+  test(`${area.name}（${area.id}）：よそからの補充なしで、昼夜をまたいで10分放置しても、どの種も絶えず、増えすぎもせず、食物連鎖が回り続ける`, () => {
     const r = observe(area, 1, 10);
     /** 一番減ったときの数を、乱数を変えた3回で平均する。1回では、わずかな違いで大きく揺れる。時間がかかるので、足りない種があるときだけ動かす */
     let runs: Record<string, number>[] | null = null;

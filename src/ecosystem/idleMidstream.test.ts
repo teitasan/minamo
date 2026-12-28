@@ -1,4 +1,4 @@
 import { MIDSTREAM } from '../world/areas';
-import { testIdle } from './idle';
+import { testReaches } from './idle';
 
-testIdle(MIDSTREAM[1]!);
+testReaches(MIDSTREAM, 1);

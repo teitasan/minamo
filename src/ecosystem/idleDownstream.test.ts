@@ -1,4 +1,4 @@
 import { DOWNSTREAM } from '../world/areas';
-import { testIdle } from './idle';
+import { testReaches } from './idle';
 
-testIdle(DOWNSTREAM[0]!);
+testReaches(DOWNSTREAM, 0);

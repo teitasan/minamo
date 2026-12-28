@@ -65,6 +65,9 @@ export interface Creature extends Quarry {
   target: Quarry | null;
   /** 追っている相手を見失ってからの時間 */
   lostTime: number;
+  /** 追跡で適地を離れた負担。視界を失った時間とは別に積算する */
+  excursion: number;
+  readonly pursuitStart: Vector3;
   /** 追っている相手が今見えているか */
   sighted: boolean;
   readonly lastSeen: Vector3;
@@ -143,7 +146,7 @@ export function createCreature(
     buryTime: 0,
     mode: 'wander',
     goal: position.clone(), goalTime: 0,
-    target: null, lostTime: 0, sighted: false, lastSeen: new Vector3(), windTime: 0,
+    target: null, lostTime: 0, excursion: 0, pursuitStart: position.clone(), sighted: false, lastSeen: new Vector3(), windTime: 0,
     threat: new Vector3(),
     senseTime: random() * 0.2,
     fleeTime: 0,
