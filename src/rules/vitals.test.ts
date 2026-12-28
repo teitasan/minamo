@@ -24,14 +24,23 @@ test('使い切ると息切れし、少し戻ると解ける', () => {
 test('腹が空になってもすぐには死なず、体力が減っていく。食べれば止まる', () => {
   const starved = run({ ...fullVitals(), belly: 0 }, CONFIG.vitals.starveTime * 0.5);
   expect(starved.health).toBeCloseTo(50, 0);
-  expect(run(feed(starved, 20), 5).health).toBeCloseTo(starved.health);
+  expect(run(feed(starved, 20), 5).health).toBeGreaterThan(starved.health);
   expect(isDead(run(starved, CONFIG.vitals.starveTime * 0.6))).toBe(true);
 });
 
-test('傷は、腹が満ちている間だけ治る', () => {
+test('傷は、満腹なほど早く治り、空腹でも少しずつは治る', () => {
   const wounded = hurt(fullVitals(), 40);
-  expect(run(wounded, 10).health).toBeGreaterThan(wounded.health);
-  expect(run({ ...wounded, belly: CONFIG.growth.fedAt - 1 }, 10).health).toBe(wounded.health);
+  const healed = (belly: number) => run({ ...wounded, belly }, 10).health - wounded.health;
+  expect(healed(100)).toBeGreaterThan(healed(60) * 1.5);
+  expect(healed(60)).toBeGreaterThan(healed(30) * 1.5);
+  expect(healed(30)).toBeGreaterThan(0);
+});
+
+test('隠れて休めば傷は早く治る。腹が空なら、隠れていても体力は減る', () => {
+  const wounded = hurt(fullVitals(), 40);
+  const rested = tick(wounded, 1, { healing: CONFIG.energy.hiddenRest }).health - wounded.health;
+  expect(rested).toBeCloseTo((tick(wounded, 1).health - wounded.health) * CONFIG.energy.hiddenRest);
+  expect(tick({ ...wounded, belly: 0 }, 1, { healing: CONFIG.energy.hiddenRest }).health).toBeLessThan(wounded.health);
 });
 
 test('噛まれても、腹とスタミナは減らない', () => {

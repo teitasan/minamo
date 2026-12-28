@@ -2,13 +2,14 @@ import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
 import { Swimmer } from '../player/swimmer';
+import { fullVitals, tick } from '../rules/vitals';
 import { areaAt, AREAS, BASIN, DOWNSTREAM, MIDSTREAM, OUTFLOW, POND, RAVINE, UPSTREAM } from './areas';
 import { createCover } from './cover';
 import { createCurrent } from './current';
 import { createWorldLayout } from './layout';
 import { createObstacles } from './obstacles';
 import { fallAt, FALLS, halfAt, headingAt, levelAt, pointAt } from './river/course';
-import { spotOf, wayOf } from './river/map';
+import { frothAt, GREAT_FALL, spotOf, wayOf } from './river/map';
 import { INFLOWS, lakeInshore, LAKE_LEVEL, LAKE_SHORE, VALLEY } from './lake/shape';
 import { DOOR, JOIN_SPAN, JOINED, OUTLET } from './river/outlet';
 import { BROOK_SPAN, INTAKE_SPAN, LENGTH, MARSH_SPAN, MOUTH, MOUTH_SPAN, STEPS } from './river/plan';
@@ -105,7 +106,7 @@ test('陸で跳ねている間は空中操作や噛みつきで加速できず�
   for (let i = 0; i < 6; i++) fish.step(DT, back);
   expect(fish.velocity.x).toBeCloseTo(before.x, 5);
   expect(fish.velocity.z).toBeCloseTo(before.z, 5);
-  expect(fish.velocity.y).toBeCloseTo(before.y - CONFIG.swim.gravity * 6 * DT, 5);
+  expect(fish.velocity.y).toBeCloseTo(before.y - CONFIG.swim.flop.gravity * 6 * DT, 5);
   for (let i = 0; i < 90 && fish.velocity.y < 3; i++) fish.step(DT, back);
   expect(fish.velocity.y).toBeGreaterThan(3);
   expect(fish.velocity.x * before.x + fish.velocity.z * before.z).toBeLessThan(0);
@@ -230,25 +231,29 @@ test('早瀬は、小さいうちはダッシュしないとさかのぼれず�
   }
 });
 
-/** 滝の下から助走して跳び、上の水面に入れるか。助走の長さと角度を変えて試す */
+/** 滝の下から助走して挑み、12秒粘って、上の水面に入れるか。助走の長さと角度を変えて試す。スタミナは本物と同じに減る */
 function leaps(size: number, { from, to }: (typeof FALLS)[number], spring = 1): boolean {
   for (const back of [6, 10, 15, 20]) {
-    for (const pitch of [0.7, 0.9, 1.1, 1.25]) {
-      for (const n of [-0.4, 0, 0.4]) {
+    for (const pitch of [0.5, 0.7, 0.9, 1.1, 1.25]) {
+      for (const n of [-0.7, -0.4, 0, 0.4, 0.7]) {
         const s = new Swimmer(obstacles);
         s.current = current;
+        s.froth = frothAt;
         s.scale = size / 10;
         s.spring = spring;
         const start = to + back * (0.6 + 0.4 * s.scale);
         const across = n * halfAt(start);
         const [x, z] = pointAt(start, across);
         s.place(x, Math.max(floorHeight(x, z) + 0.3 * s.scale + 0.3, waterAt(x, z) - 9), z, headingAt(start) + Math.PI);
-        for (let i = 0; i < 60 * 5; i++) {
+        let body = fullVitals();
+        for (let i = 0; i < 60 * 12; i++) {
           const { x, z } = s.pose.position;
           const at = spotOf(x, z)![0];
           if (at < from - 1.5 && !s.airborne) return true;
           const [ax, az] = pointAt(at - 6, across);
-          s.step(DT, { lookYaw: Math.atan2(ax - x, az - z), lookPitch: s.airborne ? 0.2 : pitch, thrust: true, dash: true, brake: false, steer: 0 });
+          const dash = !body.exhausted;
+          body = tick(body, DT, { spend: dash && !s.airborne ? CONFIG.swim.dashCostPerSecond : 0, hunger: 0 });
+          s.step(DT, { lookYaw: Math.atan2(ax - x, az - z), lookPitch: s.airborne ? 0.2 : pitch, thrust: true, dash, brake: false, steer: 0 });
         }
       }
     }
@@ -256,15 +261,19 @@ function leaps(size: number, { from, to }: (typeof FALLS)[number], spring = 1): 
   return false;
 }
 
-test('滝は二つだけ。中ほどの滝は始めの大きさで跳び越えられ、一番上の大滝は、育たないと越えられないが、跳ぶ力があれば早く越えられる', () => {
+test('滝は二つだけ。中ほどの滝は始めの大きさで越えられる', () => {
   expect(FALLS).toHaveLength(2);
-  const [key, middle] = FALLS;
-  expect(leaps(CONFIG.size.playerStart, middle!)).toBe(true);
-  expect(leaps(CONFIG.size.playerStart, key!)).toBe(false);
-  expect(leaps(CONFIG.family.adultSize, key!)).toBe(true);
-  expect(leaps(28, key!)).toBe(false);
-  expect(leaps(28, key!, 1 + CONFIG.heritage.effects.leap)).toBe(true);
+  expect(leaps(CONFIG.size.playerStart, FALLS[1]!)).toBe(true);
 });
+
+test('大滝は、どれだけ育っても、粘っても、跳ぶ力がなければ越えられない', () => {
+  for (const size of [CONFIG.family.adultSize, 60, CONFIG.growth.playerLimit]) expect(leaps(size, GREAT_FALL), `${size}cm`).toBe(false);
+}, 30_000);
+
+test('大滝は、跳ぶ力を半分まで伸ばした大きな魚なら越えられる', () => {
+  expect(leaps(60, GREAT_FALL, 1 + CONFIG.heritage.effects.leap * 0.5)).toBe(true);
+  expect(leaps(CONFIG.size.playerStart, GREAT_FALL, 1 + CONFIG.heritage.effects.leap)).toBe(false);
+}, 30_000);
 
 test('流れの中で跳んでも、運ばれていた勢いは急に消えない', () => {
   const s = new Swimmer(obstacles);

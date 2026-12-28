@@ -25,7 +25,7 @@ import type { Carcass } from './ecosystem/food';
 import { createSight } from './ecosystem/sight';
 import { createEcosystemView, createShoal } from './ecosystem/view';
 import type { Kin } from './family/kin';
-import { describe, TRAIT_WORDS } from './family/words';
+import { describe, featOf, TRAIT_WORDS } from './family/words';
 import { Game, type GameEvents } from './game/game';
 import type { Pose, SwimIntent } from './player/swimmer';
 import { skyAt } from './rules/day';
@@ -147,6 +147,7 @@ const events: GameEvents = {
     hud.say(`糸が切れた　${name}を奪った`, 'good');
   },
   crowned: () => hud.announce('この水場でいちばん大きな魚になった'),
+  crossed: (generation) => hud.announce(`${generation}代目　ついに大滝を越えた`),
   grown: ({ name }) => hud.announce(`大人になった　${name}で、同じ種の相手を探そう`),
   leapt(kin) {
     hud.say('どこかで仲間が跳ねた');
@@ -173,7 +174,7 @@ const events: GameEvents = {
     const cause = landed ? '釣り上げられた' : by ? `${by.name}に捕食された` : '餓死した';
     const { generation } = game.lineage;
     remember(reachGeneration(records, generation));
-    screens.result(cause, game.size, game.catches, best, game.crowned, `${generation}代目で血筋が途絶えた`);
+    screens.result(cause, game.size, game.catches, best, game.crowned, [`${generation}代目で血筋が途絶えた`, featOf(game.crossed)].filter(Boolean).join('　'));
   },
   eaten(prey) {
     if (nearby(prey.position)) crumbs.burst(prey.position, 8 + Math.round(prey.size), prey.scale * 2);
@@ -249,7 +250,7 @@ const input = createInput(renderer.domElement, {
   cruise: () => hud.say('自動で前進（W か S で止まる）'),
   lockChange(locked) {
     playing = locked;
-    if (!locked) screens.physique(game.physique, game.lineage, `${describe(game.lineage)}　${game.size.toFixed(1)} cm`);
+    if (!locked) screens.physique(game.physique, game.lineage, `${describe(game.lineage)}　${game.size.toFixed(1)} cm`, featOf(game.crossed));
     invalidate();
     sound.setPlaying(locked);
     if (locked && game.death) begin();
@@ -610,7 +611,7 @@ function draw(now: number) {
   scenery.setSky(game.time, skyAt(game.time));
   scenery.brush(pose.position, 0.9 + 1.1 * game.player.scale, game.player.velocity);
   scenery.setCamera(camera.position);
-  hud.update(game.vitals, canCourt(game.size, game.vitals.belly), game.hidden, drawn);
+  hud.update(game.vitals, game.size, canCourt(game.size, game.vitals.belly), game.hidden, drawn);
   renderer.render(scene, camera);
   if (!playing) return;
   drawSigns();

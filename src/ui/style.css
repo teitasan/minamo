@@ -9,27 +9,36 @@ canvas { position: fixed; inset: 0; display: block; }
 #debug pre { margin: 0; font: inherit; font-size: 13px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 #debug canvas { position: static; width: 360px; height: 80px; margin-top: 8px; }
 
-/* 自分の様子。右下の地図と対になる円で、泳いでいる間は数字も文字も出さない */
-#self { display: block; width: clamp(96px, 15vmin, 134px); overflow: visible; }
+/* 自分の様子。右下の地図と対になる円で、数字は体長だけ */
+#self { display: block; width: clamp(144px, 22.5vmin, 201px); overflow: visible; }
 #self circle { fill: #08282b66; }
 #self-fish { fill: #cfeee5; fill-rule: evenodd; transition: fill 0.6s; }
 #self-fish path + path { fill: #f2fbf8; fill-opacity: 0.55; }
+#self text { fill: #f2fbf8; font-size: 14px; font-weight: 600; text-anchor: middle; font-variant-numeric: tabular-nums; }
+#self .unit { font-size: 9px; font-weight: 400; fill: #cfeee5; }
 /* 大人で、腹も満ちていて、子を残せる */
 #self-fish.ready { fill: #ffe08a; }
 #self :is(#health, #belly) path { fill: none; stroke: #08282b99; stroke-width: 8.5; stroke-linecap: round; }
 #self #health path + path { stroke: #f0a08c; stroke-width: 5; transition: stroke-dasharray 0.25s; }
-#self #belly path + path { stroke: #d8c98c; stroke-width: 5; }
-/* 目印より上で、育っている間 */
-#self #belly.fed #belly-full { stroke: #cfe08a; }
+#self #belly path + path { stroke: #cfe08a; stroke-width: 5; }
 #self #belly.starving #belly-full { stroke: #ffb08a; }
 /* 食べて伸びた分 */
 #self #belly #belly-gain { stroke: #fff3b0; stroke-linecap: butt; }
-#belly-fed { stroke: #08282b; stroke-width: 2; }
 #self .mark { fill: #cfe08a; stroke: #08282b99; stroke-width: 4; paint-order: stroke; }
 #self .mark:nth-last-child(2) { fill: #f0a08c; }
 /* 危ないときは、残っている所と印だけを光らせる。減った所まで光らせると、満タンに見える */
 #self #health.failing path + path { animation: gasp 0.5s steps(2, jump-none) infinite; }
 :is(#health.failing ~ .mark:nth-last-child(2), #belly.empty ~ .mark:last-child) { animation: alarm 0.5s steps(2, jump-none) infinite; }
+/* 体力が減ったら、影を赤く光らせ、影が埋もれないよう、円は暗い赤にする。噛まれたら一度、飢えている間は脈打つように続ける */
+#self.starved #self-fish { animation: ache 0.9s ease-in-out infinite; }
+#self.starved circle { animation: ache-back 0.9s ease-in-out infinite; }
+#self.struck #self-fish { animation: strike 0.9s ease-out; }
+#self.struck circle { animation: strike-back 0.9s ease-out; }
+#self:is(.starved, .struck) #self-fish path + path { fill-opacity: 0.12; }
+@keyframes ache { 45% { fill: #ff4a38; } }
+@keyframes ache-back { 45% { fill: #6e0f0acc; } }
+@keyframes strike { 0%, 40% { fill: #ff4a38; } }
+@keyframes strike-back { 0%, 40% { fill: #6e0f0acc; } }
 @keyframes alarm { to { fill: #ff4433; } }
 body:is([data-screen="start"], [data-screen="over"]) :is(#hud, #map), body:not([data-screen="playing"]) :is(.sign, .label) { display: none; }
 

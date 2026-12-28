@@ -19,7 +19,8 @@ interface Place {
   start(run: number): readonly [x: number, y: number, z: number];
 }
 
-const pond: Place = { name: '池', obstacles: createObstacles(createLayout(7)), close: 0.02, start: () => [0, 18, 0] };
+/** 岸際へ低く跳ぶと、乗り上げずにごく浅い水へ落ちるので、カメラが寄る時間は川と同じくらいある */
+const pond: Place = { name: '池', obstacles: createObstacles(createLayout(7)), close: 0.05, start: () => [0, 18, 0] };
 /** 川の線の上の、水面と水底の真ん中 */
 const midwater = (s: number): readonly [number, number, number] => [pointAt(s)[0], (levelAt(s) + floorOf(s, 0)) / 2, pointAt(s)[1]];
 /** 池の口と、中流の瀬、渓流の淵から始める */

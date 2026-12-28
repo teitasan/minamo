@@ -1,4 +1,5 @@
-import { floorOf, halfAt, headingAt, levelAt, LINE, MAIN, speedAt, type Course } from './course';
+import { CONFIG } from '../../config';
+import { fallAt, FALLS, floorOf, halfAt, headingAt, levelAt, LINE, MAIN, speedAt, type Course } from './course';
 import { BASINS, reaches } from '../basins';
 import { smoothMin } from '../noise';
 import { beside, BRANCHES, type Branch } from './branches';
@@ -191,6 +192,19 @@ export function riverTiles(): Tile[] {
 export function spotOf(x: number, z: number): readonly [s: number, n: number] | null {
   const tile = tileAt(x, z);
   return tile && [sample(tile, tile.s, x, z), sample(tile, tile.n, x, z)];
+}
+
+/** 川の果ての大滝 */
+export const GREAT_FALL = FALLS[0]!;
+/** 大滝の泡立つ水の、つかみにくさ（0〜1）。中ほどの滝は低く、落ちる水の中を泳いで登れる */
+export function frothAt(x: number, z: number): number {
+  const spot = spotOf(x, z);
+  return spot && spot[0] < GREAT_FALL.to + 20 ? CONFIG.river.froth * fallAt(...spot) : 0;
+}
+/** 大滝の上の、源流の淵にいるか */
+export function aboveGreatFall(x: number, z: number): boolean {
+  const spot = spotOf(x, z);
+  return spot !== null && spot[0] < GREAT_FALL.from - 2 && Math.abs(spot[1]) < halfAt(spot[0]);
 }
 
 /** 本流のほかの流れに沿った道のりと、線からの隔たり。遠ければ null */

@@ -7,7 +7,7 @@ import { biteChance, biteDamage } from '../rules/bite';
 import { cohesion, DAYTIME, dayPace, grazingDepth, huntingMood, isHour, predatorSight, prowl, restRatio, stillness, wariness, type Sky } from '../rules/day';
 import { eat, feed, hurt, isDead, spend, tick } from '../rules/energy';
 import { roamingPace, worth } from '../rules/forage';
-import { grow } from '../rules/growth';
+import { grow, vigor } from '../rules/growth';
 import { relationTo } from '../rules/size';
 import { POND, settled, stockOf, type Area } from '../world/areas';
 import type { Current } from '../world/current';
@@ -990,7 +990,7 @@ export class Ecosystem {
       this.perish(c);
       return false;
     }
-    resize(c, grow(c.size, c.growth, c.energy.max, dt));
+    resize(c, grow(c.size, c.growth, vigor(c.energy.max), dt));
     if (c.becomes && c.size >= life.mature) this.metamorphose(c, c.becomes);
     c.breedTime -= dt;
     if (this.canBreed(c, life)) this.breed(c, life);

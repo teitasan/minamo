@@ -24,6 +24,8 @@ export interface Lineage {
   readonly parentSize: number | null;
   /** 生まれた水域 */
   readonly home: AreaId;
+  /** 初めて大滝を越えたのは何代目か。まだなら null */
+  readonly crossed: number | null;
 }
 
 /** 一代の間に、食べて変わっていく体 */
@@ -40,6 +42,7 @@ export const FIRST: Lineage = {
   diet: {},
   parentSize: null,
   home: 'pond',
+  crossed: null,
 };
 
 /** 子を残せる大きさか */
@@ -71,6 +74,7 @@ export const inherit = (line: Lineage, { traits, diet }: Physique, parentSize: n
   diet: passed(diet),
   parentSize,
   home,
+  crossed: line.crossed,
 });
 
 const strongest = <K extends string>(amounts: Readonly<Partial<Record<K, number>>>): K | null =>

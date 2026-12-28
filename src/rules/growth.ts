@@ -15,14 +15,14 @@ export function growthTo(limit: number, from: number, to: number, seconds: numbe
   return { limit, pace: (progress(to, limit) - progress(from, limit)) / seconds };
 }
 
-/** 育つ速さの割合（0〜1）。活力の最大値が多いほど速く、空腹なら止まる */
+/** 生き物の育つ速さの割合（0〜1）。活力の最大値が多いほど速く、空腹なら止まる。プレイヤーは vitals.ts の thrive */
 export function vigor(maxEnergy: number): number {
   const { fedAt } = CONFIG.growth;
   return Math.max(0, (maxEnergy - fedAt) / (CONFIG.energy.cap - fedAt));
 }
 
-/** dt 秒後の体長 */
-export function grow(size: number, { limit, pace }: Growth, maxEnergy: number, dt: number): number {
+/** dt 秒後の体長。share は、満腹のときを 1 とした育つ速さの割合 */
+export function grow(size: number, { limit, pace }: Growth, share: number, dt: number): number {
   if (size >= limit) return size;
-  return size + pace * size * (1 - size / limit) * vigor(maxEnergy) * dt;
+  return size + pace * size * (1 - size / limit) * share * dt;
 }

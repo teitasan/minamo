@@ -7,10 +7,12 @@ import { Game, type GameEvents } from '../game/game';
 import type { SwimIntent } from '../player/swimmer';
 import { born, FIRST, inherit, type Lineage } from '../rules/lineage';
 import { fullVitals } from '../rules/vitals';
-import { describe } from './words';
+import { describe, featOf } from './words';
 import { areaAt } from '../world/areas';
 import { createWorldLayout, seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
+import { floorOf, levelAt, pointAt } from '../world/river/course';
+import { GREAT_FALL } from '../world/river/map';
 
 const DT = 1 / 60;
 const F = CONFIG.family;
@@ -165,8 +167,25 @@ test('受け継いだ力は、泳ぐ速さ、跳ぶ高さ、食べられる相�
   const plain = wounded(FIRST);
   const gifted = wounded({ ...FIRST, traits: { bite: 100, guard: 100, swim: 100, store: 100, leap: 100 } });
   expect(gifted.game.player.cruiseSpeed).toBeGreaterThan(plain.game.player.cruiseSpeed * 1.15);
-  expect(gifted.game.player.spring).toBeCloseTo(1.5);
+  expect(gifted.game.player.spring).toBeCloseTo(1 + CONFIG.heritage.effects.leap);
   expect(gifted.game.jaw).toBeGreaterThan(plain.game.jaw * 1.2);
   expect(gifted.belly).toBeGreaterThan(plain.belly + 3);
   expect(gifted.wound).toBeLessThan(plain.wound * 0.75);
+});
+
+test('大滝を初めて越えた代が、一族に残る。二度目は知らせない', () => {
+  const crossed: number[] = [];
+  const { game, run } = setup({ obstacles: world, lineage: { ...FIRST, generation: 4 }, events: { crossed: (generation) => crossed.push(generation) } });
+  const go = (s: number) => {
+    const [x, z] = pointAt(s);
+    game.player.place(x, (levelAt(s) + floorOf(s, 0)) / 2, z);
+    run(DT);
+  };
+  go(GREAT_FALL.to + 25);
+  expect(game.crossed).toBeNull();
+  go(GREAT_FALL.from - 30);
+  go(GREAT_FALL.to + 25);
+  go(GREAT_FALL.from - 30);
+  expect(crossed).toEqual([4]);
+  expect(featOf(game.crossed)).toBe('4代目が大滝を越えた');
 });

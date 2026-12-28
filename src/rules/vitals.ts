@@ -28,10 +28,13 @@ function breathe(v: Vitals, change: number): Vitals {
   return { ...v, stamina, exhausted: stamina <= 0 || (v.exhausted && stamina < E.exhaustionRelease) };
 }
 
-/** 時間経過。spend は毎秒のスタミナの消費で、0 なら回復する。recovery は回復の速さの倍率、hunger は腹の減る速さ */
-export function tick(v: Vitals, dt: number, { spend = 0, recovery = 1, hunger = E.hungerPerSecond as number } = {}): Vitals {
+/** 育つ速さと、傷の治る速さの割合（0〜1）。満腹なほど速く、腹が減るにつれてなめらかに落ちる。境目は作らない */
+export const thrive = (belly: number): number => (belly / E.cap) ** V.thrivePower;
+
+/** 時間経過。spend は毎秒のスタミナの消費で、0 なら回復する。recovery はスタミナの、healing は傷の戻る速さの倍率、hunger は腹の減る速さ */
+export function tick(v: Vitals, dt: number, { spend = 0, recovery = 1, healing = 1, hunger = E.hungerPerSecond as number } = {}): Vitals {
   const belly = within(v.belly - hunger * dt);
-  const mend = belly <= 0 ? -E.cap / V.starveTime : belly > CONFIG.growth.fedAt ? V.healPerSecond : 0;
+  const mend = belly <= 0 ? -E.cap / V.starveTime : V.healPerSecond * thrive(belly) * healing;
   const change = spend > 0 ? -spend : E.recoverPerSecond * recovery;
   return breathe({ ...v, belly, health: within(v.health + mend * dt) }, change * dt);
 }

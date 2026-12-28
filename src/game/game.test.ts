@@ -57,16 +57,16 @@ test('正面の小さな獲物に飛びかかって食べると、腹が膨れ�
   expect(game.physique.diet.insect).toBeGreaterThan(0);
 });
 
-test('体は満たされている間だけ、時間をかけて育つ', () => {
+test('体は時間をかけて育ち、食べずにいると、だんだん育たなくなる', () => {
   const { game, run } = setup();
-  run(30);
-  const fed = game.size;
-  expect(fed).toBeGreaterThan(10.5);
-  // 食べずにいると、最大値が 60 を切ったところで止まる
-  run(60);
-  const stopped = game.size;
-  run(20);
-  expect(game.size).toBe(stopped);
+  const gains = [0, 1, 2, 3].map(() => {
+    const before = game.size;
+    run(35);
+    return game.size - before;
+  });
+  expect(gains[0]).toBeGreaterThan(0.5);
+  for (let i = 1; i < gains.length; i++) expect(gains[i]).toBeLessThan(gains[i - 1]!);
+  expect(gains[3]).toBeGreaterThan(0);
   expect(game.death).toBeNull();
 });
 

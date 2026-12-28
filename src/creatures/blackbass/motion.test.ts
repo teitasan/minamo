@@ -114,9 +114,9 @@ test('岸で身を縮め、跳ねた反動で逆向きにしなり、水に戻�
   }));
   expect(motion.curl).toBeGreaterThan(2);
   expect(motion.settle).toBeGreaterThan(0.08);
-  const up = Math.sqrt(2 * CONFIG.swim.gravity * CONFIG.swim.flop.height);
-  run(motion, up * 0.8 / CONFIG.swim.gravity, (t) => ({
-    shore: { groundedTime: 0, vertical: up - CONFIG.swim.gravity * t },
+  const up = Math.sqrt(2 * CONFIG.swim.flop.gravity * CONFIG.swim.flop.height);
+  run(motion, up * 0.8 / CONFIG.swim.flop.gravity, (t) => ({
+    shore: { groundedTime: 0, vertical: up - CONFIG.swim.flop.gravity * t },
   }));
   expect(motion.curl).toBeLessThan(-1);
   expect(motion.settle).toBeLessThan(0.01);

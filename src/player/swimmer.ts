@@ -68,6 +68,8 @@ export class Swimmer {
   readonly carried = new Vector3();
   /** 水の流れ。null なら流されない */
   current: Current | null = null;
+  /** 水のつかみにくさ（0〜1）。泡立つ水では、水から出ているときと同じように、進めず、落ちる */
+  froth: ((x: number, z: number) => number) | null = null;
   /** 体長 / 10cm */
   scale = 1;
   /** 泳ぐ速さの倍率 */
@@ -186,7 +188,9 @@ export class Swimmer {
   step(dt: number, intent: SwimIntent): void {
     copyPose(this.pose, this.previous);
     // 水から出た分だけ推進力と抵抗が減り、重力がかかる。跳べるかどうかの判定は持たない
-    const exposed = this.exposed;
+    const { x, z } = this.pose.position;
+    const out = this.exposed;
+    const exposed = out + (1 - out) * (this.froth?.(x, z) ?? 0);
     if (this.lungeTime > 0 && !this.airborne) {
       this.dart(dt);
     } else {
@@ -196,7 +200,7 @@ export class Swimmer {
         this.propel(dt * (1 - exposed), intent);
       }
     }
-    this.velocity.y -= C.gravity * (this.ashore ? 1 : exposed / this.spring) * dt;
+    this.velocity.y -= (this.ashore ? C.flop.gravity : (C.gravity * exposed) / this.spring) * dt;
     this.pose.position.addScaledVector(this.velocity, dt);
     this.ride(dt);
     this.collide();
@@ -342,8 +346,8 @@ export class Swimmer {
     if (this.groundedTime < C.flop.rest || (!isDriving(intent) && !intent.brake)) return;
 
     // 同じ体長比の弧を描くよう、高さから初速と滞空時間を求める
-    const up = Math.sqrt(2 * C.gravity * C.flop.height * this.scale);
-    const speed = C.flop.reach * this.scale * C.gravity / (2 * up);
+    const up = Math.sqrt(2 * C.flop.gravity * C.flop.height * this.scale);
+    const speed = C.flop.reach * this.scale * C.flop.gravity / (2 * up);
     directionOf(this.pose.yaw, 0, this.velocity).multiplyScalar(intent.brake ? -speed : speed);
     // 急な土手を登る力だけを除く。下りや横へは自分で跳ねて抜け出せる
     if (this.bankNormal.y < C.flop.minUp) {

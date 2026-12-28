@@ -41,7 +41,9 @@ test('一代で身につく量には限りがあり、食べ続けても全部�
 test('子は決まった割合だけ受け継ぎ、一番食べてきたものが一族の名前になる', () => {
   const body = raise(raise(born(FIRST), 'minnow', 'swim', 10));
   const child = inherit(FIRST, body, 47, 'midstream3');
-  expect(child).toMatchObject({ generation: 2, parentSize: 47, home: 'midstream3' });
+  expect(child).toMatchObject({ generation: 2, parentSize: 47, home: 'midstream3', crossed: null });
+  // 大滝を越えたことは、代が替わっても残る
+  expect(inherit({ ...FIRST, crossed: 1 }, body, 47).crossed).toBe(1);
   expect(child.traits.guard).toBeCloseTo(body.traits.guard * H.passed);
   expect(stapleOf(child)).toBe('crayfish');
   expect(forteOf(child)).toBe('guard');

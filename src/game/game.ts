@@ -14,8 +14,9 @@ import { grow, growthTo } from '../rules/growth';
 import { boost, born, canCourt, FIRST, inherit, isGrown, nourish, type Lineage, type Physique, type Trait } from '../rules/lineage';
 import { areaAt, areaOf, AREAS, type Area } from '../world/areas';
 import { createCurrent } from '../world/current';
+import { aboveGreatFall, frothAt } from '../world/river/map';
 import { relationTo } from '../rules/size';
-import { feed, fillOf, fullVitals, hurt, isDead, spend, tick, type Vitals } from '../rules/vitals';
+import { feed, fillOf, fullVitals, hurt, isDead, spend, thrive, tick, type Vitals } from '../rules/vitals';
 import type { Obstacles } from '../world/obstacles';
 
 const B = CONFIG.bite;
@@ -53,6 +54,8 @@ export interface GameEvents {
   freed?(lure: Lure): void;
   /** 水場でいちばん大きな魚になった */
   crowned?(): void;
+  /** 一族で初めて、大滝を越えた */
+  crossed?(generation: number): void;
   /** 子を残せる大きさになり、相手が現れた */
   grown?(area: Area): void;
   /** 同じ種の相手が、どこかで跳ねた */
@@ -116,6 +119,8 @@ export class Game {
   death: Death | null = null;
   /** 天敵のいない大きさになったか */
   crowned = false;
+  /** 一族で初めて大滝を越えたのは何代目か。まだなら null */
+  crossed: number | null;
   /** 子を残す相手。大人になると現れる */
   readonly mates: Kin[] = [];
   /** 稚魚を守る親。しばらくすると離れていく */
@@ -162,6 +167,8 @@ export class Game {
     this.player.scale = this.size / 10;
     this.physique = born(lineage);
     this.player.current = createCurrent(obstacles, cover);
+    this.player.froth = frothAt;
+    this.crossed = lineage.crossed;
     const home = areaOf(lineage.home);
     this.player.place(...home.start);
     if (lineage.parentSize) {
@@ -388,12 +395,17 @@ export class Game {
         spend: this.dashing ? CONFIG.swim.dashCostPerSecond / this.boost('store') : 0,
         // 噛みつきの合間は回復させず、連打すると息切れするようにする
         recovery: this.biteWait > 0 ? 0 : resting ? CONFIG.energy.hiddenRest : 1,
+        healing: resting ? CONFIG.energy.hiddenRest : 1,
         hunger: this.sated ? 0 : CONFIG.energy.hungerPerSecond / this.boost('store'),
       });
-      this.size = grow(this.size, GROWTH, this.vitals.belly, dt);
+      this.size = grow(this.size, GROWTH, thrive(this.vitals.belly), dt);
       if (!this.crowned && this.size >= PEAK_SIZE) {
         this.crowned = true;
         this.events.crowned?.();
+      }
+      if (this.crossed === null && !player.airborne && aboveGreatFall(x, z)) {
+        this.crossed = this.lineage.generation;
+        this.events.crossed?.(this.crossed);
       }
       this.hunt(dt, intent);
       this.court(dt);
@@ -570,7 +582,7 @@ export class Game {
     }
     this.courtship += dt / F.courtTime;
     if (this.courtship < 1) return;
-    this.next = inherit(this.lineage, this.physique, this.size, this.area.id);
+    this.next = inherit({ ...this.lineage, crossed: this.crossed }, this.physique, this.size, this.area.id);
     this.aimed = this.pointed = this.locked = null;
     this.events.bred?.(this.next);
   }

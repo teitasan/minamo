@@ -84,7 +84,10 @@ export function createHud() {
   const staminaLeft = find('#stamina path + path');
   /** 遊びが変わるたびに作り直す */
   let growth: GaugeGrowth | null = null;
+  let starved = false;
+  const self = find('#self');
   const fish = find('#self-fish');
+  const size = find('#size');
   const feed = find('#feed');
   const weeds = find('#weeds');
   const danger = find('#danger');
@@ -112,6 +115,9 @@ export function createHud() {
     arc.style.strokeDasharray = `0 ${from.toFixed(2)} ${(to - from).toFixed(2)} 200`;
     arc.style.visibility = to - from > 0.05 ? 'visible' : 'hidden';
   };
+  self.addEventListener('animationend', (e) => {
+    if ((e as AnimationEvent).animationName === 'strike') self.classList.remove('struck');
+  });
   // 外形と、明るい所だけを重ねる
   for (const lines of unpack(SILHOUETTES.player).slice(0, 2)) {
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -120,7 +126,7 @@ export function createHud() {
   }
   return {
     /** ready は、子を残せる体か */
-    update(vitals: Vitals, ready: boolean, hidden: boolean, dt: number) {
+    update(vitals: Vitals, cm: number, ready: boolean, hidden: boolean, dt: number) {
       fill(healthLeft, vitals.health);
       health.classList.toggle('failing', vitals.health < 25 && vitals.health > 0);
       growth ??= new GaugeGrowth(vitals.belly);
@@ -128,10 +134,16 @@ export function createHud() {
       fill(full, growth.shown);
       fill(gain, growth.shown, growth.from);
       gain.style.opacity = growth.glow.toFixed(2);
-      belly.classList.toggle('fed', vitals.belly > CONFIG.growth.fedAt);
       belly.classList.toggle('starving', vitals.belly < 25);
       belly.classList.toggle('empty', vitals.belly <= 0 && vitals.health > 0);
       fish.classList.toggle('ready', ready);
+      const starving = vitals.belly <= 0 && vitals.health > 0;
+      if (starving && !starved) this.say('腹が空っぽだ　体力が減っていく', 'bad');
+      starved = starving;
+      self.classList.toggle('starved', starved);
+      // 40 と出たら必ず大人になっているよう、切り捨てる
+      const whole = String(Math.floor(cm));
+      if (size.textContent !== whole) size.textContent = whole;
       weeds.style.opacity = hidden ? '1' : '0';
     },
     /** 短い知らせを出す。しばらくすると消える */
@@ -149,6 +161,10 @@ export function createHud() {
       if (strength > 0) danger.style.setProperty('--angle', `${angle.toFixed(3)}rad`);
     },
     hurt() {
+      // 続けて噛まれたら、初めから光らせ直す
+      self.classList.remove('struck');
+      self.getBoundingClientRect();
+      self.classList.add('struck');
       flash.getAnimations().forEach((a) => a.cancel());
       flash.animate([{ opacity: 0.75 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
     },
@@ -225,6 +241,8 @@ export function createHud() {
     },
     clear() {
       growth = null;
+      starved = false;
+      self.classList.remove('struck');
       feed.replaceChildren();
       this.warn(0, 0);
       this.frame(null);
@@ -281,9 +299,10 @@ export function createScreens(on: { start(): Promise<boolean>; dex(): void; full
       find('#fullscreen').textContent = full ? '元の大きさに戻す' : 'フルスクリーン';
     },
     /** 身についた力を、一時停止と結果の画面に出す */
-    physique({ traits }: Physique, line: Lineage, title: string) {
+    physique({ traits }: Physique, line: Lineage, title: string, feat: string) {
       const heading = document.createElement('h2');
       heading.textContent = title;
+      if (feat) heading.append(document.createElement('br'), feat);
       find('#physique').replaceChildren(heading, ...TRAITS.map((trait) => {
         const item = document.createElement('div');
         const name = document.createElement('p');

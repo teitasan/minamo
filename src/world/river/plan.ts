@@ -138,7 +138,7 @@ export const TURNS: readonly Turn[] = [
 /**
  * 渓流の段。run が 0 なら、跳ばないと上れない滝。あれば、その長さをかけて下る早瀬で、泳いで上れる。
  * skew は、段が川を斜めに横切る傾き。
- * 滝は二つだけ。一番上の大滝は川の果てで、大人（40cm）にならないと越えられない。中ほどの滝は、アマゴとヤマメのすむ所を分ける
+ * 滝は二つだけ。一番上の大滝は川の果てで、育っただけでは越えられず、代を重ねて跳ぶ力を鍛えると越えられる。中ほどの滝は、アマゴとヤマメのすむ所を分ける
  */
 export interface Step {
   readonly at: number;
@@ -147,7 +147,7 @@ export interface Step {
   readonly skew: number;
 }
 export const STEPS: readonly Step[] = [
-  { at: 78, drop: 14, run: 0, skew: 0.12 },
+  { at: 78, drop: 20, run: 0, skew: 0.12 },
   { at: 190, drop: 4, run: 46, skew: 0 },
   { at: 330, drop: 7, run: 0, skew: -0.26 },
   { at: 412, drop: 3, run: 40, skew: 0.15 },

@@ -33,7 +33,7 @@ export interface Behaviour {
 
 /** 着地で頭と尾を寄せ、蹴った反動で逆にしなり、落ちる前にもう一度振り戻す */
 function shoreCurl({ groundedTime, vertical }: NonNullable<Behaviour['shore']>, scale: number): number {
-  const { rest, height, curl } = CONFIG.swim.flop;
+  const { rest, height, curl, gravity } = CONFIG.swim.flop;
   if (groundedTime > 0) {
     const t = groundedTime / rest;
     const gather = MathUtils.smoothstep(t, 0, 0.85) * (1 - MathUtils.smoothstep(t, 1, 1.65));
@@ -42,7 +42,7 @@ function shoreCurl({ groundedTime, vertical }: NonNullable<Behaviour['shore']>, 
     const twitch = Math.max(0, Math.sin(beat + 0.55 * Math.sin(beat * 0.6))) ** 6;
     return curl * lerp(0.09 + 0.42 * twitch, 1, gather);
   }
-  const launch = Math.sqrt(2 * CONFIG.swim.gravity * height * scale);
+  const launch = Math.sqrt(2 * gravity * height * scale);
   const flight = clamp((1 - vertical / launch) / 2, 0, 1);
   return curl * Math.cos(flight * Math.PI * 3) * (1 - flight);
 }

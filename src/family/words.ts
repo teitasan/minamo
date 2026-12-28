@@ -12,6 +12,9 @@ export const TRAIT_WORDS: Readonly<Record<Trait, { readonly name: string; readon
 
 export const gainOf = ({ gives }: Species): string => (gives === 'poison' ? '毒がある。食べると、体が痺れる' : TRAIT_WORDS[gives].gain);
 
+/** 一族がなしとげたこと。まだなければ空 */
+export const featOf = (crossed: number | null): string => (crossed === null ? '' : `${crossed}代目が大滝を越えた`);
+
 /** 何代目で、何を食べてきた一族か。初代にはまだ呼び名がない */
 export function describe(line: Lineage): string {
   const staple = stapleOf(line);
