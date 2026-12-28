@@ -128,6 +128,7 @@ dt { text-align: right; color: #bfe9dd; }
 dd { margin: 0; }
 button { padding: 12px 30px; border: 0; border-radius: 24px; background: #f2fbf8; color: #0f4a4d; font: inherit; font-size: 16px; cursor: pointer; }
 button:focus-visible { outline: 3px solid #bdf06a; outline-offset: 3px; }
+body:not(.observing) #controls > div.survival { display: contents; }
 #starts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 #switch-mode { background: #bfe9dd; }
 body:not(.observing) .observation, body:not(.observing)[data-screen="pause"] #switch-mode,
