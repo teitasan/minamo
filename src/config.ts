@@ -176,6 +176,8 @@ export const CONFIG = {
       // 大口を一気に開け、水ごと吸い込む
       catfish: { coilTime: 0.18, coil: 0.6, open: 0.08, hold: 0.09, close: 0.11, brake: 0.7, veer: 0.8, chews: 2, shakes: 1, shake: 0.2 },
       taimen: { coilTime: 0.22, coil: 0.7, open: 0.12, hold: 0.08, close: 0.11, brake: 0.2, veer: 1.6, chews: 2, shakes: 2, shake: 0.26 },
+      // 大あごでくわえ、頭を振ってかじり取る
+      stoneflynymph: { coilTime: 0, coil: 0, open: 0.08, hold: 0.04, close: 0.08, brake: 0, veer: 0, chews: 4, shakes: 0, shake: 0 },
       // 前脚を開いて飛びかかり、抱え込んだまま長く離さない（mouth が前脚の開き）
       waterbug: { coilTime: 0.1, coil: 0.4, open: 0.06, hold: 0.04, close: 0.1, brake: 0.5, veer: 0, chews: 6, shakes: 0, shake: 0 },
       // 舌を出して引き寄せ、目を引っ込めて飲み込む
@@ -215,17 +217,22 @@ export const CONFIG = {
     peckEvery: 1.5,
     peckTime: 0.42,
     peckReach: 0.09,
-    /** 石の藻を削る。距離は、体長 10cm のときの値 */
+    /** 石の藻を削る、または水底を探る。距離は、体長 10cm のときの値 */
     scrape: {
       /** 次に削りに行くまでの時間、1回削る時間、続けて削る回数（個体ごとに 2 回まで増える） */
       every: 7,
       strokeTime: 0.72,
+      /** 腹が減っているときに、次の一口を急ぐ倍率と、削っている間に食べる速さの倍率 */
+      eager: 2,
+      /** あたりの餌がこれより少なければ、口を下ろさない（1 が、よく採れる所の目安） */
+      least: 0.15,
+      mouthful: 2.5,
       strokes: 3,
-      /** 石を探す所の数、その散らばり、届く距離、水底より岩を好む分 */
+      /** 石や水底を探す所の数、その散らばり、届く距離、藻なら岩を、ほかなら水底を好む分 */
       looks: 5,
       around: 3,
       range: 12,
-      preferRock: 5,
+      prefer: 5,
       /** 石に対して頭を下げる角度と、着くまで待つ時間 */
       lean: 0.55,
       patience: 4,
@@ -555,9 +562,16 @@ export const CONFIG = {
     tiredSpeed: 0.45,
     /** 産める活力の最大値と、相手を見つける距離 */
     breedAt: 65,
+    /** 見えない餌で暮らす種が産める活力の最大値。餌が足りない所では、飢える前に、生まれる子が減る */
+    breedFull: 80,
     breedRange: 10,
-    /** 土台の餌。水域を cell 四方に区切り、1区画が毎秒増える量と、貯まる上限 */
-    pasture: { cell: 10, algae: 0.22, plankton: 0.3, stock: 25 },
+    /**
+     * 見えない餌（藻、プランクトン、底生小動物、有機物）。水域を cell 四方に区切る。growth は1区画が毎秒増える量、stock は貯まる上限で、
+     * どちらにも、その場所の豊かさ（rules/bounty.ts）を掛ける。every は増やす間隔（秒）。
+     * プランクトンは水と一緒に動いて戻るので、速く増やす。
+     * 豊かさは、区画の一辺あたり looks か所を、1回の更新に pace か所ずつ見て回って決める
+     */
+    pasture: { cell: 10, growth: { algae: 0.4, plankton: 0.7, benthos: 0.4, detritus: 0.32 }, stock: 35, every: 0.5, looks: 2, pace: 20 },
     /** 餌の探し方。普段の行き先はすべてこれで決める */
     forage: {
       /** 見比べる行き先の数と、餌があっても割に合わない距離 */
@@ -566,6 +580,9 @@ export const CONFIG = {
       /** 狩りをする魚が獲物の多さを数える広さと、十分に多いとみなす数 */
       preyRange: 12,
       plenty: 6,
+      /** 探しに出た魚が、獲物の気配をたどれる距離と、1回に見比べる獲物の数 */
+      scent: 70,
+      tracks: 5,
       /** 噛みつき始める空腹より、これだけ早くから探しに出る */
       lead: 10,
       /** 満ち足りているときと、腹が減っているときの、うろつく速さの割合 */
@@ -573,7 +590,18 @@ export const CONFIG = {
       searchPace: 1.15,
       /** 群れが次の餌場へ移り始める、餌場までの距離 */
       arrive: 5,
-      /** 水底の生き物が、歩く先の藻を見る距離と、満ち足りて立ち止まる割合 */
+      /** 見えない餌の多さを、獲物の多さ（0〜1）と同じ物差しに直す倍率 */
+      relish: 1.8,
+      /** 見えない餌を食べる間隔（秒）。その間の分を、まとめて食べる */
+      every: 0.2,
+      /** 成熟する体長のこの割合まで育つ間は、稚魚の餌を食べる */
+      fry: 0.45,
+      /** プランクトンを食べられる、水底からの高さ。浅い所では、水深に対する afloatShare まで下がる */
+      afloat: 2,
+      afloatShare: 0.3,
+      /** 水底の虫が流されてきて、泳ぎながら食べられる流れの速さ（毎秒） */
+      drift: 1.5,
+      /** 水底の生き物が、歩く先の餌を見る距離と、満ち足りて立ち止まる割合 */
       browse: 7,
       idle: 0.7,
     },

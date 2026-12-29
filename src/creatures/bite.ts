@@ -124,6 +124,16 @@ export function scrapeAt(part: number, side: number): BitePose {
   };
 }
 
+/** 水底に口を下ろし、泥や砂ごと吸い込んで、餌だけを選り分ける、ひと口。part は 0〜1 */
+export function rootAt(part: number): BitePose {
+  const press = swell(part, 0.08, 0.2, 0.4, 0.3);
+  return {
+    ...CALM,
+    mouth: 0.85 * press, throat: 0.8 * swell(part, 0.22, 0.2, 0.6, 0.3), gill: 0.6 * swell(part, 0.55, 0.15, 0.75, 0.25),
+    brake: 0.5 * press, pitch: -0.12 * press,
+  };
+}
+
 /** エビが、小さなはさみで拾って口へ運ぶ動き。feast なら、長いはさみで死骸を支え、引きちぎって食べる */
 export function nibbleAt(clock: number, quirk: number, feast: number): Gape {
   const tug = Math.max(0, Math.sin(clock * 5.2 + quirk * 40)) ** 3 * (0.6 + 0.4 * Math.sin(clock * 1.7 + quirk * 9));

@@ -99,6 +99,7 @@ const some = (population: number, crowd = 0, schools = 0): Stock => ({ populatio
 
 /** 渓流。冷たく澄んだ、餌の少ない水。泳ぐ魚より、岩の間に潜むものが多い */
 const RAVINE_STOCK: Area['stock'] = {
+  mayflynymph: some(14, 24), stoneflynymph: some(8, 14),
   insect: some(9), cicada: some(1), eveningcicada: some(3), acrida: some(1), goldenring: some(2), mayfly: some(10), firefly: some(5), strider: some(6), earthworm: some(3),
   marshshrimp: some(12, 20), nativecrayfish: some(6, 9), streamcrab: some(9, 13), treefrog: some(3, 5), tadpole: some(9, 14, 1),
   newt: some(3, 5), giantsalamander: some(2, 2),
@@ -109,6 +110,7 @@ const RAVINE_STOCKS = [{ ...RAVINE_STOCK, amago: some(6, 9) }, { ...RAVINE_STOCK
 
 /** 上流。岩に当たって折れる淵と、早瀬が続く。渓流の魚と、中流の魚が出会う */
 const UPPER_STOCK: Area['stock'] = {
+  mayflynymph: some(18, 30), stoneflynymph: some(8, 14),
   insect: some(16), cicada: some(1), eveningcicada: some(3), acrida: some(2), goldenring: some(2), mayfly: some(14), firefly: some(7), strider: some(6), earthworm: some(4),
   shrimp: some(10, 16), marshshrimp: some(16, 25), nativecrayfish: some(7, 11), streamcrab: some(10, 15), mittencrab: some(2, 3),
   treefrog: some(4, 6), tadpole: some(12, 18, 1), newt: some(3, 5), softshell: some(1, 2), giantsalamander: some(3, 4),
@@ -118,6 +120,7 @@ const UPPER_STOCK: Area['stock'] = {
 
 /** 中流。瀬と淵が交互に続く。流れを好む魚が多い */
 const MID_STOCK: Area['stock'] = {
+  mayflynymph: some(18, 30), stoneflynymph: some(4, 7),
   insect: some(22), cicada: some(2), eveningcicada: some(3), acrida: some(3), darter: some(2), goldenring: some(2), mayfly: some(14), firefly: some(8), strider: some(6), earthworm: some(4),
   shrimp: some(22, 34), marshshrimp: some(10, 16), prawn: some(8, 13), nativecrayfish: some(6, 9), streamcrab: some(7, 11), mittencrab: some(4, 6), redclawcrab: some(3, 5),
   treefrog: some(4, 7), pondfrog: some(3, 5), tadpole: some(14, 22, 1), pondturtle: some(2, 3), softshell: some(2, 3), giantsalamander: some(2, 3),
@@ -147,6 +150,7 @@ const BASIN_STOCK: Area['stock'] = {
 
 /** 湖。冷たく澄んだ、深く広い水。岸の浅い所に小魚が群れ、沖には大物が数多くいる */
 const LAKE_STOCK: Area['stock'] = {
+  smelt: some(44, 66, 4),
   insect: some(24), cicada: some(3), eveningcicada: some(3), acrida: some(3), darter: some(4), mayfly: some(12), firefly: some(5), strider: some(10), earthworm: some(4),
   divingbeetle: some(5, 8), waterbug: some(3, 5), shrimp: some(32, 44), marshshrimp: some(18, 28), prawn: some(14, 21), nativecrayfish: some(6, 9),
   treefrog: some(4, 6), pondfrog: some(4, 6), bullfrog: some(2, 3), tadpole: some(16, 24, 2), pondturtle: some(2, 3), softshell: some(2, 3), newt: some(3, 5),
@@ -291,6 +295,7 @@ export const ESTUARY = cut(E, 'estuary', '河口', 0.55, [TIDE_STOCK]);
 
 /** 小川。浅く細く、大きな魚は入ってこない。小さな生き物の隠れ家 */
 const BROOK_STOCK: Area['stock'] = {
+  mayflynymph: some(6, 10),
   insect: some(9), cicada: some(1), eveningcicada: some(2), acrida: some(1), goldenring: some(1), mayfly: some(7), firefly: some(9), strider: some(5), earthworm: some(4),
   marshshrimp: some(20, 30), streamcrab: some(9, 13), nativecrayfish: some(4, 6), treefrog: some(5, 7), tadpole: some(12, 18, 1), newt: some(3, 5), salamander: some(2, 3),
   ricefish: some(18, 27, 2), fatminnow: some(8, 12), goby: some(5, 8), loach: some(6, 9),
@@ -412,6 +417,7 @@ export const MARSH: Area = {
 
 /** 湖から流れ出る川。小さな流れで、大物は少なく、小魚とエビが多い */
 const OUTLET_STOCK: Area['stock'] = {
+  mayflynymph: some(10, 17), stoneflynymph: some(5, 9),
   insect: some(12), cicada: some(1), eveningcicada: some(2), acrida: some(2), darter: some(2), mayfly: some(9), firefly: some(6), strider: some(5), earthworm: some(3),
   shrimp: some(16, 24), marshshrimp: some(10, 16), prawn: some(5, 8), nativecrayfish: some(4, 6), streamcrab: some(4, 6),
   treefrog: some(4, 6), pondfrog: some(2, 3), tadpole: some(12, 18, 1), pondturtle: some(1, 2),

@@ -2,7 +2,7 @@ import { Euler, MathUtils, Vector3, type Scene, type Texture, type WebGLRenderer
 import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
 import { STEP } from '../core/loop';
-import { biteAt, CALM, habitOf, nibbleAt, peckAt, scrapeAt, swallowAt, type BitePose } from '../creatures/bite';
+import { biteAt, CALM, habitOf, nibbleAt, peckAt, rootAt, scrapeAt, swallowAt, type BitePose } from '../creatures/bite';
 import type { WaterLight } from '../creatures/fish/light';
 import { PLANS } from '../creatures/plans';
 import { Shoal, type Gape, type Stance } from '../creatures/shoal';
@@ -73,7 +73,11 @@ export function createEcosystemView(
     }
     if (bite) return biteAt(habit, bite.time, bite.shut, sideOf(c));
     const { strokeTime } = CONFIG.feeding.scrape;
-    if (scrape) return scrape.time > 0 ? scrapeAt((scrape.time / strokeTime) % 1, sideOf(c)) : CALM;
+    if (scrape) {
+      if (scrape.time === 0) return CALM;
+      const part = (scrape.time / strokeTime) % 1;
+      return c.species.scrapes ? scrapeAt(part, sideOf(c)) : rootAt(part);
+    }
     // プレイヤーを狙って構えている間は、体を溜める
     const coil = ease(coils, c, c.mode === 'chase' && c.windTime > 0 ? MathUtils.lerp(0.3, 1, habit.coil) : 0, 6, dt);
     if (coil > 0) return { ...CALM, coil: coil * sideOf(c), brake: coil * 0.6 };

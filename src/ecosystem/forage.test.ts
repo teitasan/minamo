@@ -3,12 +3,14 @@ import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
 import { speciesOf, type SpeciesId } from '../creatures/species';
 import { DAYTIME, huntingMood } from '../rules/day';
+import { FOODS } from '../rules/diet';
+import { POND } from '../world/areas';
 import { seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
 import { floorHeight } from '../world/terrain';
 import { createCreature, type Creature } from './creature';
 import { Ecosystem, type Visitor } from './ecosystem';
-import type { Pasture } from './food';
+import type { Larder } from './food';
 
 const DT = 1 / 60;
 const { width, depth } = CONFIG.world;
@@ -16,8 +18,11 @@ const { cell, stock } = CONFIG.life.pasture;
 const open = createObstacles({ rocks: [], logs: [], weeds: [] });
 const nobody: Visitor = { position: new Vector3(0, 18, 0), velocity: new Vector3(), size: 10, alive: false };
 
-function setup(seed: number) {
-  const eco = new Ecosystem(open, () => false, seeded(seed));
+function setup(seed: number, stream = 0) {
+  const eco = new Ecosystem(open, () => false, seeded(seed), {}, POND, (_x, _y, _z, out) => out.set(0, 0, stream));
+  // 群れの行き先は、初めの配置で決まる。群れだけを残し、生き物は置き直す
+  eco.populate(nobody);
+  eco.creatures.length = 0;
   const put = (id: SpeciesId, size: number, x: number, z: number, max: number, school = -1) => {
     const y = id === 'shrimp' ? floorHeight(x, z) + 0.1 : 18;
     const c = createCreature(speciesOf(id), size, school, new Vector3(x, y, z), seeded(seed));
@@ -38,16 +43,16 @@ function setup(seed: number) {
 }
 
 /** x が負の側の餌を食べ尽くす */
-function stripWest(pasture: Pasture): void {
+function stripWest(larder: Larder): void {
   for (let x = -width / 2 + cell / 2; x < 0; x += cell) {
-    for (let z = -depth / 2 + cell / 2; z < depth / 2; z += cell) pasture.graze(x, z, stock);
+    for (let z = -depth / 2 + cell / 2; z < depth / 2; z += cell) for (const food of FOODS) larder.graze(food, larder.cellOf(x, z), 2 * stock);
   }
 }
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /** 餌のない西側から始めて、東側で過ごした時間の割合 */
-function timeInEast(id: SpeciesId, size: number, count: number, seconds: number, pasture: 'plankton' | 'algae'): number {
+function timeInEast(id: SpeciesId, size: number, count: number, seconds: number): number {
   let east = 0;
   let total = 0;
   for (const seed of SEEDS) {
@@ -55,7 +60,7 @@ function timeInEast(id: SpeciesId, size: number, count: number, seconds: number,
     const group: Creature[] = [];
     for (let i = 0; i < count; i++) group.push(s.put(id, size, -12 + (i % 3), (i - count / 2) * 0.8, 60, count > 1 ? 0 : -1));
     s.run(seconds, () => {
-      stripWest(s.eco[pasture]);
+      stripWest(s.eco.larder);
       for (const c of group) {
         total++;
         if (c.position.x > 0) east++;
@@ -66,16 +71,27 @@ function timeInEast(id: SpeciesId, size: number, count: number, seconds: number,
 }
 
 test('小魚の群れは、餌のある側へ移って過ごす', () => {
-  expect(timeInEast('minnow', 8, 6, 40, 'plankton')).toBeGreaterThan(0.65);
+  expect(timeInEast('minnow', 8, 6, 40)).toBeGreaterThan(0.65);
 });
 
-test('腹の減ったエビは、藻のある方へ歩いていく', () => {
+test('群れは、流れの中でも、上流へずれていかない', () => {
+  let drift = 0;
+  for (const seed of SEEDS) {
+    const s = setup(seed, 5);
+    const group = Array.from({ length: 8 }, (_, i) => s.put('whitecrucian', 24, (i % 3) * 3, (i - 4) * 3, 100, 0));
+    s.run(25);
+    for (const c of group) drift += c.position.z / group.length / SEEDS.length;
+  }
+  expect(Math.abs(drift)).toBeLessThan(20);
+});
+
+test('腹の減ったエビは、餌のある方へ歩いていく', () => {
   const travel = (hungry: boolean) => {
     let sum = 0;
     for (const seed of SEEDS) {
       const s = setup(seed);
       const shrimp = s.put('shrimp', 6, -4, 0, hungry ? 60 : 100);
-      s.run(20, () => stripWest(s.eco.algae));
+      s.run(20, () => stripWest(s.eco.larder));
       sum += shrimp.position.x + 4;
     }
     return sum / SEEDS.length;

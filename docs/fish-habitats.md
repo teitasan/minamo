@@ -1,8 +1,8 @@
-# minamo の魚24種はどこで暮らすか
+# minamo の魚25種はどこで暮らすか
 
-[魚種定義](../src/creatures/species.ts) の魚24項目を、野外で出会う場所から引けるように整理した。魚名の下に実装の ID を示す。各表の区分は探すときの目安で、分布の境界ではない。
+[魚種定義](../src/creatures/species.ts) の魚25項目を、野外で出会う場所から引けるように整理した。魚名の下に実装の ID を示す。各表の区分は探すときの目安で、分布の境界ではない。
 
-- **生息域**はその魚が暮らす川の区間や湖沼など。日本各地の資料を合わせており、24種が一つの水系に自然分布するという意味ではない。
+- **生息域**はその魚が暮らす川の区間や湖沼など。日本各地の資料を合わせており、25種が一つの水系に自然分布するという意味ではない。
 - **よく使う場所**は、その水域の中での流れ、深さ、底質、岸や水草との関係。好みを比較した研究と、野外で多く見られる場所を記録した例の両方を含む。
 - **行動・条件**は採餌、繁殖、季節、成長などによる違い。産卵床の水深や避難時の位置を、普段の遊泳位置と混同しない。
 
@@ -31,6 +31,7 @@
 | **カワムツ**<br>`dace` | 川の上〜中流、湖沼 | 緩やかな淵、特に柳などが水面を覆う辺りの表層で群れる。 | 落下昆虫や流下昆虫を食べる。産卵は淵の周りの浅瀬や平瀬の砂礫。 | [東京都](https://www.kensetsu.metro.tokyo.lg.jp/river/kankyo/ikimono/ikimono/sakana/500071)<br>[大阪環農水研](https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2150b2c26b1c855/2750b5bb28bcfd8.html) |
 | **ウグイ**<br>`redfin` | 上流から下流、湖沼、汽水域まで | 川では淵をよく使い、群れで平瀬にも餌を取りに出る。 | 淡水にとどまる型と海へ下る型がある。産卵には増水後に洗われた浮き石の礫底を利用。 | [東京都](https://www.kensetsu.metro.tokyo.lg.jp/river/kankyo/ikimono/ikimono/sakana/500083)<br>[大阪環農水研](https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2550b2c26477834/8350b70f20d58c0.html) |
 | **ハス**<br>`bass` | 湖沼、ダム湖、湖につながる川、大河川 | 川では餌の多い緩流部。成魚は小魚を追う。沖の特定の深さに限る根拠はない。 | 幼魚は動物プランクトンなどから成長とともに魚食へ。砂底・砂礫底の浅い流れで産卵。 | [国交省・筑後川](https://www.qsr.mlit.go.jp/chikugo/siryo/02-kawa/01_chikugo/gyorui/hasu.html)<br>[大阪環農水研](https://www.knsk-osaka.jp/zukan/zukan_database/tansui/6550b2c290c751e/3350b5a40d3ba16.html)<br>[国立環境研](https://www.nies.go.jp/biodiversity/invasive/DB/detail/50610.html) |
+| **ワカサギ**<br>`smelt` | 湖沼、汽水域とその流入河川 | 湖では岸から離れた沖まで群れで泳ぐ。常用する深さは今回の資料では絞れない。 | おもにプランクトンを食べる。 | [秋田県](https://www.pref.akita.lg.jp/uploads/public/archive_0000001308_00/242-267.pdf)<br>[諏訪湖の仔魚](https://eprints.lib.hokudai.ac.jp/dspace/bitstream/2115/51918/1/Lim14-1_59-70.pdf) |
 
 ## 岸辺、水路、池や沼
 

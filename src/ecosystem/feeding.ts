@@ -2,6 +2,7 @@ import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { directionOf } from '../core/angles';
 import { biteEnds, habitOf, leadOf, peckDart, shutAt } from '../creatures/bite';
+import { bedShare, grazeRate, menuOf, type Menu } from '../rules/diet';
 import { waterAt } from '../world/terrain';
 import type { Creature } from './creature';
 
@@ -20,7 +21,7 @@ export interface Bite {
   readonly prey: Creature | null;
 }
 
-/** 石の藻を削る動きの進み具合 */
+/** 石の藻を削る、または水底を探る動きの進み具合 */
 export interface Scrape {
   /** 口を当てる所と、そこの面から離れる向き、体の向き */
   readonly spot: Vector3;
@@ -55,9 +56,26 @@ export function carryOn(c: Creature): void {
   c.goalTime = B.onward;
 }
 
-/** 泳ぎながら、小さな餌をついばむ種と大きさか。石の藻を削る種は、育つとついばまない */
-export const pecks = ({ species: { life, scrapes, motion }, mode, size, bite, scrape }: Creature): boolean =>
-  motion === 'swim' && mode === 'wander' && !bite && !scrape && life !== null && size <= life.graze.until && !(scrapes && size > life.mature * 0.6);
+/** 見えない餌を食べない種と大きさの好み */
+export const NOTHING: Menu = {};
+/** いま食べている、見えない餌の好み。食べない種と大きさなら空 */
+export const tasteOf = ({ species: { life }, size }: Pick<Creature, 'species' | 'size'>): Menu =>
+  life && grazeRate(life.graze, size) > 0 ? menuOf(life.graze, size, life.mature) : NOTHING;
+
+/** 泳ぎながら、小さな餌をついばむか。石や水底でだけ食べる種は、ついばまない */
+export const pecks = (c: Creature): boolean => {
+  const { species: { life, hugs, motion }, mode, size, bite, scrape } = c;
+  if (motion !== 'swim' || mode !== 'wander' || bite || scrape || !life || size > life.graze.until) return false;
+  const { plankton = 0, benthos = 0 } = tasteOf(c);
+  return hugs === true || plankton + benthos > 0;
+};
+
+/** 時々、石や水底へ口を下ろして食べるか。水底で暮らす種と休む種は、そのままで届く */
+export const grubs = (c: Creature): boolean => !c.species.hugs && !c.species.rests && bedShare(tasteOf(c)) > 0;
+
+/** 水底や石の上の餌に、口が届いているか */
+export const atBed = ({ species: { motion, hugs, rests }, restTime, scrape }: Creature): boolean =>
+  motion === 'bottom' || hugs === true || (scrape !== null && scrape.time > 0) || (rests?.at === 'bed' && restTime > 0);
 
 /** ついばむ勢いで、向いているほうへ前に出る。大きな魚ほど、ゆっくりついばむ */
 export function stepPeck(c: Creature, dt: number): void {
@@ -99,9 +117,11 @@ export interface Surfaces {
   normal(p: Vector3, out: Vector3): Vector3;
 }
 
-/** 近くの面のうち、削りやすい所を選ぶ。水底より、岩を好む。なければ null */
+/** 近くの面のうち、口を当てやすい所を選ぶ。藻を好む種は岩を、ほかは水底を好む。なければ null */
 export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
   let best: { spot: Vector3; normal: Vector3; cost: number } | null = null;
+  const { algae = 0, benthos = 0, detritus = 0 } = tasteOf(c);
+  const stony = algae > Math.max(benthos, detritus);
   for (let i = 0; i < S.looks; i++) {
     // 自分の真下と、周りの何か所かから、一番近い面へ下りていく
     const turn = (i / (S.looks - 1)) * Math.PI * 2 + c.yaw;
@@ -115,7 +135,7 @@ export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
     // 張り出しの下や、水面に近すぎる所では削れない
     if (gap > 0.1 || away.y < 0.3 || probe.y > waterAt(probe.x, probe.z) - c.scale) continue;
     const isRock = surfaces.solidDistance(probe.x, probe.y, probe.z) < 0.1;
-    const cost = probe.distanceTo(c.position) + (isRock ? 0 : S.preferRock);
+    const cost = probe.distanceTo(c.position) + (isRock === stony ? 0 : S.prefer);
     if (cost < S.range && (!best || cost < best.cost)) best = { spot: probe.clone(), normal: away.clone(), cost };
   }
   if (!best) return null;

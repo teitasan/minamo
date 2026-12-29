@@ -61,6 +61,14 @@ export function affinity(id: SpeciesId, area: Area, at: Vector3, scale: number, 
     case 'redfin': return 0.6 * deep + 0.4 * calm;
     case 'bass': return 0.6 * calm + 0.4 * (1 - cover);
     case 'ricefish': return 0.4 * shallow + 0.3 * surface + 0.3 * calm;
+    // 岸から離れた、開けた水の中ほど
+    case 'smelt': return 0.5 * smoothstep(depth, 14, 38) + 0.3 * (1 - bed) + 0.2 * (1 - cover);
+    // 流れの当たる石の上と、その陰
+    case 'mayflynymph':
+    case 'stoneflynymph': {
+      const { rock, gravel } = groundAt(x, z, floor);
+      return 0.7 * Math.max(rock + gravel, shelter) + 0.3 * swift;
+    }
     case 'moroko': return 0.5 * calm + 0.5 * groundAt(x, z, floor).mud;
     case 'bitterling': return calm;
     case 'loach':

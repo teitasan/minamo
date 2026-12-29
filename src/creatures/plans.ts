@@ -21,6 +21,7 @@ import { IWANA } from './iwana/skin';
 import { KAGERO } from './kagero/skin';
 import { KAMURUCHI } from './kamuruchi/skin';
 import { KASUMISANSHO } from './kasumisansho/skin';
+import { KAWAGERA } from './kawagera/skin';
 import { KAWAMUTSU } from './kawamutsu/skin';
 import { KOI } from './koi/skin';
 import { KUSAGAME } from './kusagame/skin';
@@ -47,12 +48,14 @@ import { SUJIEBI } from './sujiebi/skin';
 import { SUPPON } from './suppon/skin';
 import { TAGAME } from './tagame/skin';
 import { TANAGO } from './tanago/skin';
+import { TANIGAWA } from './tanigawa/skin';
 import { TENAGAEBI } from './tenagaebi/skin';
 import { TONOSAMABATTA } from './tonosamabatta/skin';
 import { TONOSAMAGAERU } from './tonosamagaeru/skin';
 import { UGUI } from './ugui/skin';
 import { UNAGI } from './unagi/skin';
 import { USHIGAERU } from './ushigaeru/skin';
+import { WAKASAGI } from './wakasagi/skin';
 import { WANIGAME } from './wanigame/skin';
 import { YAMAME } from './yamame/skin';
 import { YOSHINOBORI } from './yoshinobori/skin';
@@ -71,6 +74,8 @@ export const PLANS: Readonly<Record<SpeciesId, Plan>> = {
   earthworm: MIMIZU,
   divingbeetle: GENGORO,
   waterbug: TAGAME,
+  mayflynymph: TANIGAWA,
+  stoneflynymph: KAWAGERA,
   marshshrimp: NUMAEBI,
   prawn: SUJIEBI,
   crayfish: CRAYFISH,
@@ -97,6 +102,7 @@ export const PLANS: Readonly<Record<SpeciesId, Plan>> = {
   bass: HASU,
   apex: KAMURUCHI,
   ricefish: MEDAKA,
+  smelt: WAKASAGI,
   moroko: MOTSUGO,
   bitterling: TANAGO,
   fatminnow: ABURAHAYA,
@@ -128,6 +134,8 @@ export const VIEWS: Partial<Record<SpeciesId, View>> = {
   strider: [0.5, 0.7, 0.45],
   divingbeetle: [0.5, 0.35, 0.95],
   waterbug: [0.4, 0.6, 0.82, -0.06],
+  mayflynymph: [0.5, 0.6, 0.85],
+  stoneflynymph: [0.5, 0.6, 0.85],
   crayfish: [0.35, 0.5, 0.74, -0.14],
   nativecrayfish: [0.3, 0.4, 0.85, -0.05],
   streamcrab: [0.9, 0.5, 1.1],

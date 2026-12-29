@@ -8,7 +8,7 @@ import { LEVEL_HEAD, SCENE_LOOK, sceneUniforms, type Glow } from './ground';
 import { LAYER, type Surfaces } from './surfaces';
 
 /** 幹や枝の表面。節の間をなめらかにつなぎ、こぶとうねりを付ける。折れ口は、ささくれて終わる */
-function limbGeometry({ points, radii, kind }: Limb, salt: number): THREE.BufferGeometry {
+export function limbGeometry({ points, radii, kind }: Limb, salt: number): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
   const length = curve.getLength();
   const thick = Math.max(...radii);
@@ -41,7 +41,8 @@ function limbGeometry({ points, radii, kind }: Limb, salt: number): THREE.Buffer
       if (kind === 'stump') r *= 1 + 0.35 * (1 - t) ** 3 * (0.6 + 0.4 * Math.sin(a * 5 + salt));
       n.copy(N).multiplyScalar(c).addScaledVector(B, s);
       // 折れ口は、裂けて長さが揃わない
-      const torn = i === steps && kind !== 'root' ? base * (0.5 + 1.1 * noise(c * 4 + salt, s * 4, 92)) : 0;
+      const edge = i === steps && kind !== 'root' ? 1 : i === 0 && kind === 'trunk' ? -1 : 0;
+      const torn = edge * base * (0.5 + 1.1 * noise(c * 4 + salt, s * 4, edge < 0 ? 93 : 92));
       position.push(p.x + n.x * r + frames.tangents[i]!.x * torn, p.y + n.y * r + frames.tangents[i]!.y * torn, p.z + n.z * r + frames.tangents[i]!.z * torn);
       bark.push((k / around) * turns + salt * 0.37, (t * length) / 5 + salt * 0.61, floor, kind === 'root' ? 1 : 0);
       if (i < steps && k < around) {
@@ -50,13 +51,45 @@ function limbGeometry({ points, radii, kind }: Limb, salt: number): THREE.Buffer
       }
     }
   }
-  // 先をふさぐ。中は朽ちてくぼんでいる
-  curve.getPointAt(1, p);
-  const hollow = position.length / 3;
-  p.addScaledVector(frames.tangents[steps]!, -radiusAt(1) * 0.7);
-  position.push(p.x, p.y, p.z);
-  bark.push(0.5, 0.5, floorHeight(p.x, p.z), 1);
-  for (let k = 0; k < around; k++) index.push(steps * (around + 1) + k, steps * (around + 1) + k + 1, hollow);
+  // 両端をふさぐ。片方でも開いていると、面の裏は描かれないので、中から外が透けて見える。
+  // 折れ口は樹皮と絵が違うので、縁の点を分ける。太い幹は、朽ちた芯が奥までくぼむ
+  const rings = kind === 'trunk' || kind === 'stump' ? [[0.72, 0.25], [0.42, 0.9]] as const : [];
+  for (const end of [0, 1]) {
+    const inward = frames.tangents[end * steps]!.clone().multiplyScalar(1 - 2 * end);
+    const wide = radiusAt(end);
+    const middle = curve.getPointAt(end);
+    const floor = floorHeight(middle.x, middle.z);
+    const rim = end * steps * (around + 1);
+    const face = position.length / 3;
+    /** 折れ口の点。share は縁が 0、奥が 1 */
+    const add = (at: THREE.Vector3, share: number) => {
+      position.push(at.x, at.y, at.z);
+      n.subVectors(at, middle);
+      bark.push(n.dot(frames.normals[end * steps]!) / 5 + salt * 0.37, n.dot(frames.binormals[end * steps]!) / 5, floor, 2 + share);
+    };
+    const edge = (k: number) => p.fromArray(position, (rim + k) * 3);
+    for (let k = 0; k <= around; k++) add(edge(k), 0);
+    rings.forEach(([share, deep], j) => {
+      for (let k = 0; k <= around; k++) {
+        edge(k).sub(middle);
+        // 縁のささくれは、奥へ行くほどならす
+        const along = p.dot(inward);
+        p.addScaledVector(inward, -along).multiplyScalar(share).addScaledVector(inward, along * share * 0.5 + deep * wide).add(middle);
+        add(p, (j + 1) / (rings.length + 1));
+      }
+    });
+    add(p.copy(middle).addScaledVector(inward, wide * (rings.length ? 1.3 : 0.7)), 1);
+    const hollow = position.length / 3 - 1;
+    for (let k = 0; k < around; k++) {
+      const [left, right] = [k + 1 - end, k + end];
+      for (let j = 0; j < rings.length; j++) {
+        const [outer, inner] = [face + j * (around + 1), face + (j + 1) * (around + 1)];
+        index.push(outer + left, outer + right, inner + right, outer + left, inner + right, inner + left);
+      }
+      const last = face + rings.length * (around + 1);
+      index.push(last + left, last + right, hollow);
+    }
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('aBark', new THREE.Float32BufferAttribute(bark, 4));
@@ -87,11 +120,15 @@ function createWoodMaterial(surfaces: Surfaces, light: Glow): THREE.MeshStandard
         vec2 dx = dFdx(vBark.xy), dy = dFdy(vBark.xy);
         Skin skin = skinAt(vBark.xy, dx, dy, ${LAYER.bark}.0);
         float patchy = cloud(vAt.xz * 0.7 + vAt.y * 0.5), tiny = noise(vAt.xz * 3.3 + vAt.y * 2.1);
-        vec3 coat = skin.color * mix(0.72, 1.2, patchy) * mix(1.0, 0.72, vBark.w);
+        vec3 coat = skin.color * mix(0.72, 1.2, patchy) * mix(1.0, 0.72, min(vBark.w, 1.0));
+        // 折れ口は、樹皮のない朽ちた木肌。奥ほど暗い
+        float cut = step(1.5, vBark.w), inner = clamp(vBark.w - 2.0, 0.0, 1.0);
+        vec3 rot = mix(vec3(0.1, 0.066, 0.036), vec3(0.27, 0.19, 0.11), 0.6 * skin.high + 0.4 * tiny) * mix(1.0, 0.14, smoothstep(0.1, 0.85, inner));
+        coat = mix(coat, rot, cut);
         // 水に浸かって久しい木は、藻の毛と降り積もった泥に覆われる
         float wet = smoothstep(0.4, -0.6, vAt.y - vLevel);
-        float top = smoothstep(0.25, 0.85, up.y + (patchy - 0.5) * 0.9 + (0.5 - skin.high) * 0.4) * wet;
-        float moss = smoothstep(0.38, 0.68, patchy * 0.9 + up.y * 0.28) * smoothstep(-0.5, 0.3, up.y) * wet;
+        float top = smoothstep(0.25, 0.85, up.y + (patchy - 0.5) * 0.9 + (0.5 - skin.high) * 0.4) * wet * (1.0 - 0.7 * cut);
+        float moss = smoothstep(0.38, 0.68, patchy * 0.9 + up.y * 0.28) * smoothstep(-0.5, 0.3, up.y) * wet * (1.0 - 0.75 * cut);
         coat = mix(coat, mix(vec3(0.14, 0.12, 0.075), vec3(0.21, 0.18, 0.115), tiny), top * 0.62);
         coat = mix(coat, mix(vec3(0.04, 0.065, 0.016), vec3(0.135, 0.175, 0.048), 0.55 * tiny + 0.45 * skin.high), moss * 0.8);
         coat = mix(coat * vec3(1.6, 1.55, 1.5), coat, wet);
