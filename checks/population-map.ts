@@ -123,7 +123,7 @@ const sample = (db) => {
             } else if (depth >= 3 * a.shoaling + clear && (!s.shallows || f >= eco['levelled'](s.shallows, x, z))) {
               const bottom = s.hugs || s.motion === 'bottom';
               const nearBed = ['cherrysalmon', 'fatminnow', 'crucian', 'barbel', 'carp'].includes(s.id);
-              const surface = ['dace', 'ricefish', 'apex'].includes(s.id);
+              const surface = ['dace', 'ricefish', 'halfbeak', 'apex'].includes(s.id);
               const lo = Math.max(f + clear, eco['levelled'](s.height[0], x, z)),
                 hi = Math.max(lo, eco['levelled'](s.height[1], x, z));
               let y = bottom

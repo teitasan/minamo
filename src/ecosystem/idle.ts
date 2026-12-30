@@ -54,9 +54,9 @@ function observe(area: Area, seed: number, minutes: number) {
     for (const s of SPECIES) lowest[s.id] = Math.min(lowest[s.id]!, census(s));
     for (const c of eco.creatures) {
       const { x, y, z } = c.position;
-      if (!c.leaving && y <= waterAt(x, z) + 0.01) deepest = Math.min(deepest, obstacles.distance(x, y, z));
+      if (!c.leaving && !c.aloft && y <= waterAt(x, z) + 0.01) deepest = Math.min(deepest, obstacles.distance(x, y, z));
       if (c.species.motion !== 'surface' && c.species.motion !== 'sink') {
-        highest = Math.max(highest, y - waterAt(x, z));
+        if (!c.aloft) highest = Math.max(highest, y - waterAt(x, z));
         // 水域の外へ出ていれば、中へ戻すのに動かした長さ
         area.fence(inside.copy(c.position));
         farthest = Math.max(farthest, inside.distanceTo(c.position));

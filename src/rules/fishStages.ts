@@ -15,6 +15,7 @@ const gape: Partial<Record<SpeciesId, number>> = {
   dace: 0.32, hunter: 0.4, bass: 0.5, apex: 0.6, barbel: 0.27,
   char: 0.43, rainbowtrout: 0.46, eel: 0.28, catfish: 0.56, taimen: 0.58,
   minnow: 0.28, fatminnow: 0.28, redfin: 0.33, goby: 0.38, cherrysalmon: 0.39, amago: 0.39,
+  seabass: 0.42, akame: 0.55, blackbream: 0.34, mahaze: 0.34, puffer: 0.3,
 };
 
 /** 種の食性リストに入っている相手を、今の体格でも狩れるか。魚以外には従来の判定を使う。 */
@@ -29,6 +30,6 @@ export function fitsMouth(s: Species, cm: number, prey: Species, length: number)
   const ratio = (gape[s.id] ?? 0.3) * (stage === 'juvenile' ? 0.9 : 1);
   if (prey.kind === 'bug') return length <= cm * Math.min(0.8, ratio * 2);
   if (prey.kind === 'crustacean') return length <= cm * ratio * 1.2;
-  const deep = prey.id === 'crucian' || prey.id === 'whitecrucian' || prey.id === 'hunter';
+  const deep = prey.id === 'crucian' || prey.id === 'whitecrucian' || prey.id === 'hunter' || prey.id === 'blackbream';
   return length <= cm * ratio * (deep ? 0.8 : 1);
 }

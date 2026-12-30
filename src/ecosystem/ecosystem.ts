@@ -453,6 +453,7 @@ export class Ecosystem {
   // ---- 動く ----
 
   private swim(c: Creature, dt: number, visitor: Visitor): void {
+    if (c.aloft) return this.fall(c, dt);
     const { species, position, velocity } = c;
     const cruise = species.cruise * c.speed;
     const burst = species.burst * c.speed * (c.woundTime > 0 ? c.limp : 1) * (c.energy.exhausted ? L.tiredSpeed : 1);
@@ -526,6 +527,11 @@ export class Ecosystem {
       }
     }
     if (c.mode !== 'wander') c.restTime = c.airTime = 0;
+    else if (species.leaps && this.leap(c, dt, desired)) {
+      // 跳び出した勢いを、水の中の動きや水面の境で消さない
+      if (c.aloft) return;
+      accel = species.burst * 3;
+    }
     else if (!(species.breath && this.breathe(c, dt, desired)) && !(species.rests && this.rest(c, dt, desired)) && !(grubs(c) && this.scrape(c, dt, desired))) {
       this.wander(c, desired);
       if (species.hugs) this.hug(c, desired);
@@ -555,6 +561,50 @@ export class Ecosystem {
       c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, level), -1.1, 1.1), rate, dt);
     } else if (c.airTime > 0) c.pitch = damp(c.pitch, AIR_TILT, 3, dt);
     else if (c.restTime > 0) c.pitch = damp(c.pitch, species.rests!.tilt ?? 0, 3, dt);
+  }
+
+  /** 育った個体は時々、水面へ駆け上がって跳ぶ。跳ばないときは false */
+  private leap(c: Creature, dt: number, desired: Vector3): boolean {
+    c.leapTime -= dt;
+    if (c.leapTime > 0 || c.scrape || c.size < c.species.life!.mature) return false;
+    const { position, velocity, yaw, scale } = c;
+    const { height, speed, retry } = C.leap;
+    const [ex, ez] = [Math.sin(yaw), Math.cos(yaw)];
+    if (ceiling(c) - position.y > 0.1 * scale) {
+      desired.set(ex, 1.3, ez).setLength(c.species.burst * c.speed * 0.8);
+      return true;
+    }
+    // 落ちる先まで水が続き、岩や倒木がなければ跳ぶ
+    const rise = this.between(...height);
+    const up = Math.sqrt(2 * CONFIG.swim.gravity * rise);
+    const reach = (2 * up / CONFIG.swim.gravity) * speed;
+    const clear = [0.35, 0.7, 1.05, 1.4].every((t) => {
+      const [x, z] = [position.x + ex * reach * t, position.z + ez * reach * t];
+      const surface = waterAt(x, z);
+      return floorHeight(x, z) < surface - 0.5 * scale - 1
+        && this.obstacles.solidDistance(x, surface, z) > 0.5 * scale && this.obstacles.solidDistance(x, surface + rise, z) > 0.5 * scale;
+    });
+    if (!clear) {
+      c.leapTime = retry;
+      return false;
+    }
+    velocity.set(ex * speed, up, ez * speed);
+    c.aloft = true;
+    c.leapTime = c.species.leaps! * this.between(0.5, 1.5);
+    this.events.ripple?.(position.x, position.z, 0.5);
+    return true;
+  }
+
+  /** 跳び上がってから、水に落ちるまで */
+  private fall(c: Creature, dt: number): void {
+    const { position, velocity } = c;
+    velocity.y -= CONFIG.swim.gravity * dt;
+    position.addScaledVector(velocity, dt);
+    this.area.fence(position);
+    c.pitch = clamp(Math.atan2(velocity.y, Math.hypot(velocity.x, velocity.z)), -1.1, 1.1);
+    if (velocity.y > 0 || position.y > ceiling(c)) return;
+    c.aloft = false;
+    this.events.ripple?.(position.x, position.z, 0.8);
   }
 
   /** 時々、水面へ上がって息をする。息をしに行かないときは false */
@@ -654,7 +704,7 @@ export class Ecosystem {
     } else {
       const arrived = position.distanceTo(c.goal) < 2 + c.scale;
       // 待ち伏せや定位採餌をする魚は、着いたら流れに逆らってその場に留まる
-      const waits = species.id === 'apex' || species.id === 'char' || species.id === 'amago' || species.id === 'cherrysalmon';
+      const waits = species.id === 'apex' || species.id === 'akame' || species.id === 'char' || species.id === 'amago' || species.id === 'cherrysalmon';
       if (c.goalTime <= 0 || (arrived && !waits)) this.setOut(c);
       pace = grazes(c) ? dayPace(this.sky) : prowl(this.sky) * roamingPace(searching(c, this.mood(species)));
       desired.subVectors(c.goal, position).clampLength(0, 1);
@@ -1444,7 +1494,7 @@ export class Ecosystem {
         case 'cherrysalmon': case 'fatminnow': case 'crucian': case 'barbel': case 'carp':
           y = floor + clear + this.random() * Math.min(4, (surface - floor) * 0.3);
           break;
-        case 'dace': case 'ricefish':
+        case 'dace': case 'ricefish': case 'halfbeak':
           y = surface - clear - this.random() * 3;
           break;
         case 'apex':

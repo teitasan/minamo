@@ -174,6 +174,15 @@ export const CONFIG = {
       // 大口を一気に開け、水ごと吸い込む
       catfish: { coilTime: 0.18, coil: 0.6, open: 0.08, hold: 0.09, close: 0.11, brake: 0.7, veer: 0.8, chews: 2, shakes: 1, shake: 0.2 },
       taimen: { coilTime: 0.22, coil: 0.7, open: 0.12, hold: 0.08, close: 0.11, brake: 0.2, veer: 1.6, chews: 2, shakes: 2, shake: 0.26 },
+      // 離れた所から走り込み、大口で吸い込みながら泳ぎ抜ける
+      seabass: { coilTime: 0.1, coil: 0.35, open: 0.1, hold: 0.07, close: 0.11, brake: 0, veer: 1, chews: 2, shakes: 1, shake: 0.18 },
+      // 物陰で溜めて飛び出し、水ごと吸い込んで身を翻す
+      akame: { coilTime: 0.3, coil: 0.7, open: 0.09, hold: 0.09, close: 0.1, brake: 0.5, veer: 1.8, chews: 2, shakes: 1, shake: 0.2 },
+      // 獲物の前で止まり、強い歯で何度も噛み砕く
+      blackbream: { coilTime: 0, coil: 0, open: 0.08, hold: 0.05, close: 0.08, brake: 1, veer: 0, chews: 8, shakes: 0, shake: 0 },
+      mahaze: { coilTime: 0.05, coil: 0.2, open: 0.07, hold: 0.05, close: 0.09, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
+      // 小さな口で、少しずつかじる
+      puffer: { coilTime: 0, coil: 0, open: 0.05, hold: 0.03, close: 0.07, brake: 1, veer: 0, chews: 8, shakes: 0, shake: 0 },
       // 大あごでくわえ、頭を振ってかじり取る
       stoneflynymph: { coilTime: 0, coil: 0, open: 0.08, hold: 0.04, close: 0.08, brake: 0, veer: 0, chews: 4, shakes: 0, shake: 0 },
       // 前脚を開いて飛びかかり、抱え込んだまま長く離さない（mouth が前脚の開き）
@@ -485,6 +494,8 @@ export const CONFIG = {
     flockSpacing: 1.3,
     /** 群れの中心へ寄る強さ */
     flockPull: 0.32,
+    /** 魚が水面から跳ぶ高さの範囲と、前へ進む速さ、跳べない所で次に試すまでの秒数 */
+    leap: { height: [5, 9], speed: 7, retry: 4 },
   },
   /** 世代交代。同じ種の相手と出会い、子に命をつなぐ */
   family: {

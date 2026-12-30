@@ -45,7 +45,7 @@ const sizes = byId(under(habitats, '## 実物の大きさ'));
 const spots = byId(under(habitats, '## ゲームで集まる所'));
 /** 生息域、よく使う場所、行動・条件、出典 */
 const homes = new Map(
-  ['## 渓流と上流', '## 瀬と淵、川と湖', '## 岸辺、水路、池や沼', '## 川底と湖底の周辺', '## 大型の捕食魚'].flatMap((h) => [...byId(under(habitats, h))]),
+  ['## 渓流と上流', '## 瀬と淵、川と湖', '## 岸辺、水路、池や沼', '## 川底と湖底の周辺', '## 大型の捕食魚', '## 河口と汽水'].flatMap((h) => [...byId(under(habitats, h))]),
 );
 /** 種の名前から引く、食性の根拠。1行に「ヤマメ、アマゴ」と並ぶこともある */
 const grounds = new Map(

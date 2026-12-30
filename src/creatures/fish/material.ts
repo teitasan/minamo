@@ -95,14 +95,14 @@ if (isTail) {
   arm.y *= mix(1.0, 0.9, effort);
   lag = v * v * mix(0.75, 0.32, edge * edge) * (0.35 + 0.65 * effort);
 } else if (isPaired) {
-  // 胸びれと腹びれ。止まっているときは漕ぎ、速く泳ぐときは体に添わせる
+  // 胸びれと腹びれ。止まっているときは漕ぎ、速く泳ぐときは、体に埋まらない所まで添わせる
   bool front = kind < 3.5;
   // 止まるときは、泳ぎの途中でも張り出して水を受ける
   float rest = max(1.0 - smoothstep(0.15, 0.8, effort), brake);
   float beat = aMove.x * 0.7 + (side > 0.0 ? 0.0 : 0.5) - v * 1.1 - u * 0.5;
-  float sweep = front ? mix(-0.34, 0.06, rest) + sin(beat) * 0.32 * rest + brake * 0.5 : mix(-0.2, 0.0, rest) + brake * 0.3;
+  float sweep = front ? mix(-0.1, 0.06, rest) + sin(beat) * 0.32 * rest + brake * 0.5 : mix(-0.2, 0.0, rest) + brake * 0.3;
   float flap = front ? cos(beat) * 0.28 * rest : sin(beat * 0.6) * 0.08 * rest;
-  mat2 yaw = turn(-sweep * side), roll = turn(flap * side);
+  mat2 yaw = turn(sweep * side), roll = turn(flap * side);
   arm.xz = yaw * arm.xz;
   n.xz = yaw * n.xz;
   arm.xy = roll * arm.xy;

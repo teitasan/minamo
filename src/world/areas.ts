@@ -138,6 +138,13 @@ const LOW_STOCK: Area['stock'] = {
   barbel: some(4, 6), carp: some(3, 5), eel: some(2, 3), catfish: some(2, 3), taimen: some(2, 3),
 };
 
+/** 下流のうち、河口寄りの2区間。海と行き来する魚が上ってくる */
+const SEAWARD_STOCK: Area['stock'] = {
+  ...LOW_STOCK,
+  gizzardshad: some(12, 18, 1), mullet: some(8, 12, 1), maruta: some(4, 6, 1),
+  mahaze: some(6, 9), puffer: some(3, 5), seabass: some(2, 3), akame: some(1, 2),
+};
+
 /** 川がふくらんだ池。流れのそばに川の魚、岸の茂みと静かな側に池の魚が集まる */
 const BASIN_STOCK: Area['stock'] = {
   insect: some(20), cicada: some(3), eveningcicada: some(3), acrida: some(3), darter: some(4), goldenring: some(1), mayfly: some(12), firefly: some(6), strider: some(12), earthworm: some(5),
@@ -280,9 +287,9 @@ const cut = (at: number[], zone: Exclude<Reach, 'basin' | 'brook'>, name: string
 
 export const RAVINE = cut(R!, 'ravine', '渓流', 0.42, RAVINE_STOCKS);
 export const UPSTREAM = cut(U!, 'upstream', '上流', 0.62, [UPPER_STOCK]);
-export const MIDSTREAM = cut(M!, 'midstream', '中流', 0.85, [MID_STOCK]);
+export const MIDSTREAM = cut(M!, 'midstream', '中流', 0.85, [MID_STOCK, MID_STOCK, MID_STOCK, { ...MID_STOCK, maruta: some(4, 6, 1) }]);
 export const BASIN: Area = reach('basin', 'basin', '池', M!.at(-1)!, D![0]!, 1.05, BASIN_STOCK);
-export const DOWNSTREAM = cut(D!, 'downstream', '下流', 1, [LOW_STOCK]);
+export const DOWNSTREAM = cut(D!, 'downstream', '下流', 1, [LOW_STOCK, LOW_STOCK, LOW_STOCK, SEAWARD_STOCK, SEAWARD_STOCK]);
 
 /** 河口。広く浅い干潟と、一筋の深み。エビとカニが多く、海から来る魚と、川を下ってきた大物が集まる */
 const TIDE_STOCK: Area['stock'] = {
@@ -290,6 +297,8 @@ const TIDE_STOCK: Area['stock'] = {
   shrimp: some(34, 50), prawn: some(18, 27), mittencrab: some(8, 12), redclawcrab: some(9, 13), pondturtle: some(1, 2), slider: some(2, 3), softshell: some(2, 3),
   redfin: some(32, 48, 3), crucian: some(8, 12, 1),
   barbel: some(5, 7), carp: some(3, 5), eel: some(4, 6), taimen: some(2, 3),
+  gizzardshad: some(36, 54, 2), halfbeak: some(24, 36, 2), mullet: some(12, 18, 1), maruta: some(6, 9, 1),
+  mahaze: some(14, 21), puffer: some(8, 12), blackbream: some(5, 8), seabass: some(3, 5), akame: some(2, 3),
 };
 export const ESTUARY = cut(E, 'estuary', '河口', 0.55, [TIDE_STOCK]);
 

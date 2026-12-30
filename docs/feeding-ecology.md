@@ -53,6 +53,15 @@
 | カムルチー | プランクトン6、底生4（13cmまで） | 同じ | 資料なし |
 | ナマズ、イトウ | 底生10（13cmまで） | 同じ | 資料なし |
 | ウナギ | 底生10（少しずつ） | 同じ | 直接の資料は集めていない |
+| スズキ | 底生6、プランクトン4（23cmまで） | 同じ | 幼魚は涸沼でアミ類を多く食べる（[茨城県](https://www.pref.ibaraki.jp/nourinsuisan/naisuishi/gyogancho/documents/048_suzuki.pdf)）。育つと魚と甲殻類（[千葉県](https://www.pref.chiba.lg.jp/shizen/sanbanze/database/seibutsu/suzuki.html)） |
+| アカメ | 底生6、プランクトン4（28cmまで） | 同じ | 食べ物を直接調べた資料は見つけていない。口の大きさから、魚とエビ、カニとした |
+| ボラ | 藻5.5、有機物4.5 | プランクトン8、藻2 | 石に付いた藻と、海底の沈殿物（[ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/bora/)） |
+| クロダイ | 底生10 | 底生5、プランクトン5 | 二枚貝、甲殻類、ゴカイなどと、海藻や小魚（[ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/kurodai/)） |
+| マルタ | 底生10 | プランクトン5、底生5 | 貝、ゴカイ、甲殻類、小魚（[日本語版ウィキペディア](https://ja.wikipedia.org/wiki/%E3%83%9E%E3%83%AB%E3%82%BF_%28%E9%AD%9A%29)）。[北海道](https://www.pref.hokkaido.lg.jp/sr/gid/fis008.html)は、同属をまとめて雑食とする |
+| コノシロ | プランクトン10 | 同じ | カイアシ類などの動物プランクトンが主で、二枚貝や底の生き物も（[千葉県](https://www.pref.chiba.lg.jp/shizen/sanbanze/database/seibutsu/konoshiro.html)）。ゲームではプランクトンだけにした |
+| サヨリ | プランクトン10 | 同じ | 小型の甲殻類と動物プランクトン（[茨城県](https://www.pref.ibaraki.jp/nourinsuisan/suishi/teichaku/documents/r7sayori.pdf)） |
+| マハゼ | 底生10 | 同じ | ゴカイ類とアミ類（[茨城県](https://www.pref.ibaraki.jp/nourinsuisan/naisuishi/gyogancho/documents/073_mahaze.pdf)） |
+| クサフグ | 底生10 | 同じ | この種の食べ物を直接調べた資料は見つけていない。フグの仲間の一般的な説明から、底の虫、エビ、カニとした |
 
 ## 水底の生き物
 
@@ -85,4 +94,5 @@
 
 - **オオヤマカワゲラの幼虫の食性**を直接調べた資料は見つからなかった。近縁のヒメオオヤマカワゲラを有機物食とする[資料](https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no05/text05-4-3-1.pdf)（表に乱れがある）と、同じ科のカミムラカワゲラを捕食性とする[論文](https://link.springer.com/article/10.1007/s10201-007-0210-8)があり、分かれている。ゲームでは肉食とする。
 - **ナマズ、カムルチー、アメリカザリガニ、クサガメ、オタマジャクシの種ごとの違い、ヌマエビとスジエビの割合**は、根拠になる資料を見つけていない。教材として使う前に、図鑑か論文で確かめる。
+- **アカメとクサフグの食べ物**は、その種を直接調べた資料を見つけていない。アカメは、大きな口から魚とエビ、カニを食べるとした。
 - 餌の増える速さと量は、生き物の数が保たれるように決めた。実際の生産量とは比べていない。

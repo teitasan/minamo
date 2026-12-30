@@ -1,5 +1,6 @@
 import { ABURAHAYA } from './aburahaya/skin';
 import { ABURAZEMI } from './aburazemi/skin';
+import { AKAME } from './akame/skin';
 import { AKATEGANI } from './akategani/skin';
 import { AKIAKANE } from './akiakane/skin';
 import { AMAGAERU } from './amagaeru/skin';
@@ -7,6 +8,7 @@ import { AMAGO } from './amago/skin';
 import { AMENBO } from './amenbo/skin';
 import { AYU } from './ayu/skin';
 import { BLUEGILL } from './bluegill/skin';
+import { BORA } from './bora/skin';
 import { CRAYFISH } from './crayfish/skin';
 import { DOJO } from './dojo/skin';
 import { GENGORO } from './gengoro/skin';
@@ -24,7 +26,12 @@ import { KASUMISANSHO } from './kasumisansho/skin';
 import { KAWAGERA } from './kawagera/skin';
 import { KAWAMUTSU } from './kawamutsu/skin';
 import { KOI } from './koi/skin';
+import { KONOSHIRO } from './konoshiro/skin';
+import { KURODAI } from './kurodai/skin';
+import { KUSAFUGU } from './kusafugu/skin';
 import { KUSAGAME } from './kusagame/skin';
+import { MAHAZE } from './mahaze/skin';
+import { MARUTA } from './maruta/skin';
 import { MEDAKA } from './medaka/skin';
 import { MIDORIGAME } from './midorigame/skin';
 import { MIMIZU } from './mimizu/skin';
@@ -41,11 +48,13 @@ import { OSANSHO } from './osansho/skin';
 import { OTAMAJAKUSHI } from './otamajakushi/skin';
 import type { View } from './portraits';
 import { SAWAGANI } from './sawagani/skin';
+import { SAYORI } from './sayori/skin';
 import type { Plan } from './shoal';
 import { SHORYOBATTA } from './shoryobatta/skin';
 import type { SpeciesId } from './species';
 import { SUJIEBI } from './sujiebi/skin';
 import { SUPPON } from './suppon/skin';
+import { SUZUKI } from './suzuki/skin';
 import { TAGAME } from './tagame/skin';
 import { TANAGO } from './tanago/skin';
 import { TANIGAWA } from './tanigawa/skin';
@@ -120,6 +129,15 @@ export const PLANS: Readonly<Record<SpeciesId, Plan>> = {
   eel: UNAGI,
   amago: AMAGO,
   char: IWANA,
+  seabass: SUZUKI,
+  akame: AKAME,
+  mullet: BORA,
+  blackbream: KURODAI,
+  maruta: MARUTA,
+  gizzardshad: KONOSHIRO,
+  halfbeak: SAYORI,
+  mahaze: MAHAZE,
+  puffer: KUSAFUGU,
 };
 
 /** 図鑑で、真横から見ると形が分かりにくい種 */

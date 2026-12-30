@@ -42,9 +42,9 @@ export function affinity(id: SpeciesId, area: Area, at: Vector3, scale: number, 
   const adult = adultScore();
   if (stage === 'adult') return adult;
   // 成長に伴い、流れの弱い岸や遮蔽物から種ごとの餌場へ広がる。
-  const nursery = id === 'goby' || id === 'loach' || id === 'eel' || id === 'catfish'
+  const nursery = id === 'goby' || id === 'mahaze' || id === 'loach' || id === 'eel' || id === 'catfish'
     ? 0.4 * bed + 0.35 * cover + 0.25 * calm
-    : id === 'smelt' ? 0.55 * calm + 0.45 * surface
+    : id === 'smelt' || id === 'gizzardshad' || id === 'halfbeak' ? 0.55 * calm + 0.45 * surface
     : 0.4 * shallow + 0.35 * calm + 0.25 * cover;
   return MathUtils.lerp(adult, nursery, stage === 'fry' ? 0.85 : 0.5);
 
@@ -99,6 +99,19 @@ export function affinity(id: SpeciesId, area: Area, at: Vector3, scale: number, 
       case 'eel': return 0.7 * cover + 0.3 * (scale < 2 ? shallow : deep);
       case 'apex': return 0.38 * weed + 0.35 * shallow + 0.15 * calm + 0.12 * groundAt(x, z, floor).mud;
       case 'taimen': return lake ? 0.5 : 0.5 * deep + 0.3 * calm + 0.2 * shelter;
+      // 開けた深い筋を巡り、流れの当たる所で小魚を待ち受ける
+      case 'seabass': return 0.4 * deep + 0.35 * (1 - cover) + 0.25 * swift;
+      case 'akame': return 0.55 * cover + 0.45 * deep;
+      case 'mullet': return 0.4 * groundAt(x, z, floor).mud + 0.3 * calm + 0.3 * shallow;
+      case 'blackbream': return 0.65 * shelter + 0.35 * bed;
+      case 'maruta': return 0.45 * swift + 0.3 * groundAt(x, z, floor).gravel + 0.25 * bed;
+      case 'gizzardshad': return 0.4 * (1 - bed) + 0.35 * (1 - cover) + 0.25 * calm;
+      case 'halfbeak': return 0.6 * surface + 0.25 * calm + 0.15 * (1 - cover);
+      case 'mahaze':
+      case 'puffer': {
+        const { mud, sand } = groundAt(x, z, floor);
+        return id === 'mahaze' ? 0.7 * (mud + sand) + 0.3 * calm : 0.5 * sand + 0.25 * shallow + 0.25 * calm;
+      }
       default: return 0;
     }
   }

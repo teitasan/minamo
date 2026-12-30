@@ -125,14 +125,14 @@ if (kind < ${FIN.soft}.5) {
   arm.y *= mix(0.86, 1.0, spread);
   lag = v * v * mix(0.75, 0.32, edge * edge) * (0.35 + 0.65 * effort);
 } else {
-  // 胸びれと腹びれ。止まっているときは漕ぎ、速く泳ぐときは体に添わせる
+  // 胸びれと腹びれ。止まっているときは漕ぎ、速く泳ぐときは、体に埋まらない所まで添わせる
   bool front = kind < ${FIN.pectoral}.5;
   // 止まるときは、泳ぎの途中でも張り出して水を受ける
   float rest = max(1.0 - smoothstep(0.15, 0.85, effort), smoothstep(0.75, 1.0, spread));
   float beat = aGear.y + (side > 0.0 ? 0.0 : 0.5) - v * 1.15 - u * 0.5;
-  float sweep = front ? mix(-0.5, 0.05, rest) + sin(beat) * 0.34 * rest + (spread - 0.5) * 0.7 : mix(-0.22, 0.0, rest) + (spread - 0.5) * 0.4;
+  float sweep = front ? mix(-0.1, 0.05, rest) + sin(beat) * 0.34 * rest + max(0.0, spread - 0.5) * 0.7 : mix(-0.22, 0.0, rest) + max(0.0, spread - 0.5) * 0.4;
   float flap = front ? cos(beat) * 0.3 * rest : sin(beat * 0.6) * 0.1 * rest;
-  mat2 yaw = turn(-sweep * side), roll = turn(flap * side);
+  mat2 yaw = turn(sweep * side), roll = turn(flap * side);
   arm.xz = yaw * arm.xz;
   n.xz = yaw * n.xz;
   arm.xy = roll * arm.xy;

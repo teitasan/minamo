@@ -17,6 +17,8 @@ export interface Jaw {
   readonly joint: readonly [s: number, y: number];
   /** 上あごの先が、前へ突き出す長さと、下がる長さ */
   readonly reach: readonly [ahead: number, down: number];
+  /** 下あごが、上あごの先より前へ出る長さ。開くとき、下あごの上に薄く残る上側の皮を、上あごの前へ畳む。なければ、ひさしのように残る */
+  readonly under?: number;
   /** 開いた口の横がふさがる割合。大きいほど、筒のように丸い口になる */
   readonly veil: number;
   /** 上あごごと頭が持ち上がる角度、のどの底が下がる長さ、えらぶたが開く長さ */
@@ -43,7 +45,7 @@ export interface Follow {
   lower(s: number, below: number): number;
   /** 上唇が、下あごにつられて下がる割合。above は口の線からの高さ */
   upper(s: number, y: number, above: number): number;
-  /** 上あごの先と一緒に突き出す割合 */
+  /** 上あごの先と一緒に突き出す割合。上あごの先より前の皮は、負になって後ろへ畳まれる */
   reach(s: number, above: number): number;
   throat(s: number, y: number): number;
   gill(s: number, y: number, inside: number): number;
@@ -62,6 +64,7 @@ export function followOf(shape: Shape): Follow {
   const hinge = lerp(gill.y, top(gill.s), 0.55);
   /** すき間が見えるのは、えらの下のほうだけ */
   const gap = [lerp(gill.y, top(gill.s), -0.4), lerp(gill.y, top(gill.s), -0.05)] as const;
+  const under = jaw.under ?? 0;
   const clearOfEye = (s: number, y: number) => smoothstep(Math.hypot(s - eye.s, y - eye.y) / eye.radius, 0.95, 1.6);
   return {
     lower: (s, below) => (s <= end + 1e-6 ? 1 : lerp(seam(s), 1 - smoothstep(s, hub * 0.95, hub * 1.5), smoothstep(below, 0, 0.4))),
@@ -69,7 +72,7 @@ export function followOf(shape: Shape): Follow {
     upper: (s, y, above) =>
       (s > end ? seam(s) : Math.max(jaw.veil * smoothstep(s, end * 0.08, end * 0.62), smoothstep(s, end * 0.6, end))) *
       (1 - smoothstep(above, end * 0.05, end * 0.4)) * lerp(1, clearOfEye(s, y), smoothstep(above, 0, 0.004)),
-    reach: (s, above) => (1 - smoothstep(s, 0, end * 0.95)) * (1 - smoothstep(above, end * 0.08, end * 0.42)),
+    reach: (s, above) => (1 - smoothstep(s, 0, end * 0.95)) * (1 - smoothstep(above, end * 0.08, end * 0.42)) - (s < under ? (under - s) / jaw.reach[0] : 0),
     throat: (s, y) => smoothstep(line(s) - y, 0, deep * 0.6) * smoothstep(s, gill.s * 0.12, gill.s * 0.42) * (1 - smoothstep(s, gill.s * 0.45, gill.s * 0.74)),
     gill: (s, y, inside) => smoothstep(s, gill.s * 0.64, gill.s) * smoothstep(inside, -0.011, 0.002) * (1 - smoothstep(y, lerp(gill.y, hinge, 0.35), hinge)),
     parted: (s, y) => smoothstep(s, gill.s * 0.55, gill.s * 0.75) * (1 - smoothstep(y, ...gap)),

@@ -97,6 +97,9 @@ export interface Creature extends Quarry {
   breathTime: number;
   airTime: number;
   restTime: number;
+  /** 次に跳ぶまでの時間と、水面から跳び上がっている間か */
+  leapTime: number;
+  aloft: boolean;
   /** 落ちてくる時間帯が過ぎ、水面から飛び去るところか */
   leaving: boolean;
   /** 見えない餌を前に食べてからの時間 */
@@ -156,7 +159,8 @@ export function createCreature(
     woundTime: 0, limp: 1, bitten: false, angry: false,
     bite: null, scrape: null, scrapeWait: 0, peckClock: 0, grazeTime: 0, feast: null,
     // 全員がそろって上がらないよう、ずらしておく
-    breathTime: (species.breath ?? 0) * ((adult * 100) % 1), airTime: 0, restTime: 0, leaving: false,
+    breathTime: (species.breath ?? 0) * ((adult * 100) % 1), airTime: 0, restTime: 0,
+    leapTime: (species.leaps ?? 0) * (0.5 + ((adult * 10) % 1)), aloft: false, leaving: false,
     swimPhase: random() * 10, swimEffort: 0,
   };
   resize(c, size);

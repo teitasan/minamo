@@ -1,8 +1,8 @@
-# minamo の魚25種はどこで暮らすか
+# minamo の魚34種はどこで暮らすか
 
-[魚種定義](../src/creatures/species.ts) の魚25項目を、野外で出会う場所から引けるように整理した。魚名の下に実装の ID を示す。各表の区分は探すときの目安で、分布の境界ではない。
+[魚種定義](../src/creatures/species.ts) の魚34項目を、野外で出会う場所から引けるように整理した。魚名の下に実装の ID を示す。各表の区分は探すときの目安で、分布の境界ではない。
 
-- **生息域**はその魚が暮らす川の区間や湖沼など。日本各地の資料を合わせており、25種が一つの水系に自然分布するという意味ではない。
+- **生息域**はその魚が暮らす川の区間や湖沼など。日本各地の資料を合わせており、34種が一つの水系に自然分布するという意味ではない。
 - **よく使う場所**は、その水域の中での流れ、深さ、底質、岸や水草との関係。好みを比較した研究と、野外で多く見られる場所を記録した例の両方を含む。
 - **行動・条件**は採餌、繁殖、季節、成長などによる違い。産卵床の水深や避難時の位置を、普段の遊泳位置と混同しない。
 
@@ -62,6 +62,20 @@
 | **ナマズ**<br>`catfish` | 中下流、湖・池・沼 | 成魚は比較的浅く、隠れる場所が多い泥底を利用。緩い流れの砂泥底にもいる。 | 深い淵だけに限定すると、浅い泥底の利用を表現できない。 | [国交省・倉吉](https://www.cgr.mlit.go.jp/kurayoshi/river/mizube/zukan/s06.htm)<br>[埼玉県](https://www.pref.saitama.lg.jp/a0505/namazu.html) |
 | **イトウ**<br>`taimen` | 北海道の大河川下流、湿原の湖沼、湖と流入河川。海にも出る | 川の成魚には流れの弱い大きな淵と隠れ場所が重要。稚魚は小河川のごく浅い岸際で草木の根の下に入る。 | 春に上流の淵尻で産卵。朱鞠内湖では湖と流入河川を往来する生活史が推定されている。 | [道総研・稚魚](https://www.hro.or.jp/fisheries/publication/ima/o7u1kr000000546i.html)<br>[北海道北部の調査](https://www.jstage.jst.go.jp/article/hozen/28/2/28_2318/_html/-char/ja)<br>[道総研・朱鞠内湖](https://www.hro.or.jp/upload/41319/kenpou924itou.pdf#page=3) |
 
+## 河口と汽水
+
+| 魚 | 生息域 | よく使う場所 | 行動・条件 | 出典 |
+|---|---|---|---|---|
+| **スズキ**<br>`seabass` | 内湾、河口、川。海との間を行き来する | 春から秋は内湾や川の中で過ごす。宮川では河口から10km以上上流の淡水でも見られる。 | 冬に海で産む。幼魚はアマモ場や汽水域で育つ。 | [茨城県](https://www.pref.ibaraki.jp/nourinsuisan/naisuishi/gyogancho/documents/048_suzuki.pdf)<br>[三重県](https://www.pref.mie.lg.jp/suigi/hp/16222017537.htm) |
+| **アカメ**<br>`akame` | 高知県、宮崎県などの沿岸と河口。日本の固有種 | 四万十川では、河口から約9kmまでの汽水域で見つかる。昼はヨシ原やブロックの隙間で休む個体がいる。 | 夜に淵から瀬で餌をとる記録が多い。幼魚は河口の藻場で育つ。 | [海洋政策研究所・四万十川の調査](https://www.spf.org/opri/newsletter/289_2.html)<br>[大分県](https://www.pref.oita.jp/10550/reddata2011/pdf/rdb/08/gy016.pdf) |
+| **ボラ**<br>`mullet` | 内湾の浅場、汽水域、川 | 内湾の浅い所や汽水域に多い。幼魚は大きな群れで川を上る。 | 秋から冬に海で産む。 | [ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/bora/)<br>[三重県](https://www.pref.mie.lg.jp/suigi/hp/16183017496.htm) |
+| **クロダイ**<br>`blackbream` | 水深50mまでの沿岸と汽水域 | 河口の付近でも暮らす。冬は深い所へ移る。 | 春に産む。多くは雄から雌に変わる。 | [ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/kurodai/) |
+| **マルタ**<br>`maruta` | 沿岸と河口の汽水域。産むときに川へ上る | ふだんは河口近くの汽水域に多い。 | 春に川を上り、きれいな石の集まった川底に産む。 | [茨城県](https://www.pref.ibaraki.jp/nourinsuisan/naisuishi/gyogancho/documents/021_ugui.pdf)<br>[北海道](https://www.pref.hokkaido.lg.jp/sr/gid/fis008.html) |
+| **コノシロ**<br>`gizzardshad` | 内湾と、河口の汽水域 | 春から秋は塩分の低い河口に群れ、冬は深い所へ移る。 | 4〜5月に河口へ入り、日没後に産む。 | [千葉県](https://www.pref.chiba.lg.jp/shizen/sanbanze/database/seibutsu/konoshiro.html)<br>[日本語版ウィキペディア](https://ja.wikipedia.org/wiki/%E3%82%B3%E3%83%8E%E3%82%B7%E3%83%AD) |
+| **サヨリ**<br>`halfbeak` | 沿岸の表層。汽水域にも入る | 水面の近くを群れで泳ぐ。 | 春から初夏に、藻場や流れ藻に産む。 | [茨城県](https://www.pref.ibaraki.jp/nourinsuisan/suishi/teichaku/documents/r7sayori.pdf)<br>[ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/sayori/) |
+| **マハゼ**<br>`mahaze` | 内湾、河口の汽水域。淡水域に上ることもある | 砂泥底。若魚は夏に浅場や淡水域へ出る。 | 冬に、雄が砂泥に掘った穴で産む。 | [茨城県](https://www.pref.ibaraki.jp/nourinsuisan/naisuishi/gyogancho/documents/073_mahaze.pdf)<br>[ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/mahaze/) |
+| **クサフグ**<br>`puffer` | 浅い海、内湾、河口の汽水域 | 砂礫底や海藻の多い所。川の下流や、淡水へ上ることもある。 | 初夏の新月と満月のころ、大群で波打ち際に押し寄せて産む。肝臓、卵巣、皮、腸に毒がある。 | [日本語版ウィキペディア](https://ja.wikipedia.org/wiki/%E3%82%AF%E3%82%B5%E3%83%95%E3%82%B0)<br>[ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/kusafugu/)<br>[厚生労働省](https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/shokuhin/syokuchu/poison/animal_01.html) |
+
 ## 実物の大きさ
 
 図鑑に載る成魚の大きさ。多くは全長だが、断っていない資料もある。ふつうの大きさを載せるか、最大を載せるかも、資料ごとに違う。ゲームでの体長は [species.ts](../src/creatures/species.ts) にある。
@@ -93,6 +107,15 @@
 | **カムルチー**<br>`apex` | 70〜80cm | [国立環境研](https://www.nies.go.jp/biodiversity/invasive/DB/detail/50420.html) |
 | **ナマズ**<br>`catfish` | 60cmほど | [国交省・倉吉](https://www.cgr.mlit.go.jp/kurayoshi/river/mizube/zukan/s06.htm) |
 | **イトウ**<br>`taimen` | 雄は約40cm、雌は約60cm。釣りの図鑑では、最大で100〜150cm | [北海道](https://www.pref.hokkaido.lg.jp/sr/gid/fis016.html)<br>[ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/itou/) |
+| **スズキ**<br>`seabass` | 全長100cm。30cmまでをセイゴ、60cmまでをフッコと呼ぶ | [茨城県](https://www.pref.ibaraki.jp/nourinsuisan/naisuishi/gyogancho/documents/048_suzuki.pdf) |
+| **アカメ**<br>`akame` | 大型は全長1.3m以上 | [海洋政策研究所・四万十川の調査](https://www.spf.org/opri/newsletter/289_2.html) |
+| **ボラ**<br>`mullet` | 50cm前後が多く、最大で80cmを超える | [ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/bora/) |
+| **クロダイ**<br>`blackbream` | 最大で70cmほど。釣れるのは20〜50cm | [ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/kurodai/) |
+| **マルタ**<br>`maruta` | 体長35〜45cm | [北海道](https://www.pref.hokkaido.lg.jp/sr/gid/fis008.html) |
+| **コノシロ**<br>`gizzardshad` | 全長30cmほど。三番瀬では14〜25cm | [日本語版ウィキペディア](https://ja.wikipedia.org/wiki/%E3%82%B3%E3%83%8E%E3%82%B7%E3%83%AD)<br>[千葉県](https://www.pref.chiba.lg.jp/shizen/sanbanze/database/seibutsu/konoshiro.html) |
+| **サヨリ**<br>`halfbeak` | 1年で全長22cmほど、最大40cm | [茨城県](https://www.pref.ibaraki.jp/nourinsuisan/suishi/teichaku/documents/r7sayori.pdf) |
+| **マハゼ**<br>`mahaze` | 全長13〜25cm | [茨城県](https://www.pref.ibaraki.jp/nourinsuisan/naisuishi/gyogancho/documents/073_mahaze.pdf) |
+| **クサフグ**<br>`puffer` | 15cm前後、最大で25cmほど | [ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/kusafugu/) |
 
 ## ゲームで集まる所
 
@@ -125,6 +148,15 @@
 | **カムルチー**<br>`apex` | 水草のある浅い所。流れの緩い泥底を好む |
 | **ナマズ**<br>`catfish` | 物陰のある泥底。浅く緩い所を好む |
 | **イトウ**<br>`taimen` | 川では、深く流れの緩い、物陰のある所。湖では、決まった好みがない |
+| **スズキ**<br>`seabass` | 水草や岩のない、開けた深い所。流れの当たる所を好む |
+| **アカメ**<br>`akame` | 石、倒木、水草の陰。深い所を好む |
+| **ボラ**<br>`mullet` | 浅く、流れの緩い泥底 |
+| **クロダイ**<br>`blackbream` | 石や倒木のすぐそばの、水底近く |
+| **マルタ**<br>`maruta` | 流れの速い、砂れきの水底近く |
+| **コノシロ**<br>`gizzardshad` | 水底から離れた、水草や岩のない開けた所 |
+| **サヨリ**<br>`halfbeak` | 水面のすぐ下の、開けた所 |
+| **マハゼ**<br>`mahaze` | 流れの緩い、砂や泥の底 |
+| **クサフグ**<br>`puffer` | 浅く、流れの緩い砂底 |
 | **カゲロウの幼虫**<br>`mayflynymph` | 石と砂れきの上や、石の陰。流れの速い所を好む |
 | **カワゲラの幼虫**<br>`stoneflynymph` | 石と砂れきの上や、石の陰。流れの速い所を好む |
 
@@ -134,6 +166,8 @@
 - **ハス**は琵琶湖・淀川水系や三方湖に自然分布し、筑後川にはアユの放流に伴って移入された。日本在来の魚でも、水系によっては移入された魚になる。[国交省・筑後川](https://www.qsr.mlit.go.jp/chikugo/siryo/02-kawa/01_chikugo/gyorui/hasu.html)
 - **イトウ**は北海道の水系を参考にした。湖から川へ移動できるか、稚魚の隠れる岸があるかまで考えたい。湖の沖だけで一生を過ごす設定では、この生活史を表現できない。[道総研・河川環境](https://www.hro.or.jp/fisheries/publication/ima/o7u1kr000000546i.html)、[道総研・朱鞠内湖](https://www.hro.or.jp/upload/41319/kenpou924itou.pdf#page=3)
 - **カムルチー、ブルーギル、ニジマス**は国外から日本に持ち込まれた魚。環境が適することと、その水系に入ってきた履歴を区別する。[神奈川県・カムルチー](https://www.pref.kanagawa.jp/docs/a4y/images/kamuruti.html)、[国立環境研・ブルーギル](https://www.nies.go.jp/biodiversity/invasive/DB/detail/50310.html)、[国立環境研・ニジマス](https://www.nies.go.jp/biodiversity/invasive/DB/detail/50150.html)
+- **アカメとイトウ**が同じ川にいるのは、ゲームだけの演出。アカメは高知県や宮崎県などの暖かい沿岸と河口、イトウは北海道の川の魚で、分布は重ならない。
+- **クロダイ、サヨリ、コノシロ、クサフグ**は、もともと海や内湾の魚。ゲームには海がないので、河口で一生を過ごす。スズキ、ボラ、マハゼも、実際には海へ下って産む。
 
 ## minamo での表現案
 
