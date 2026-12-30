@@ -183,6 +183,21 @@ export const CONFIG = {
       mahaze: { coilTime: 0.05, coil: 0.2, open: 0.07, hold: 0.05, close: 0.09, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
       // 小さな口で、少しずつかじる
       puffer: { coilTime: 0, coil: 0, open: 0.05, hold: 0.03, close: 0.07, brake: 1, veer: 0, chews: 8, shakes: 0, shake: 0 },
+      // 田んぼ、沼、小川、渓流、湖の魚。水底で待つ種は溜めて飛び出し、小さな口の種は止まってついばむ
+      mosquitofish: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.07, brake: 0, veer: 1.5, chews: 2, shakes: 0, shake: 0 },
+      stickleback: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0.1, veer: 1.5, chews: 2, shakes: 0, shake: 0 },
+      higai: { coilTime: 0, coil: 0, open: 0.06, hold: 0.04, close: 0.08, brake: 0.5, veer: 0.7, chews: 3, shakes: 0, shake: 0 },
+      cobaltgoby: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
+      sculpin: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
+      torrentcatfish: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
+      pikegudgeon: { coilTime: 0, coil: 0, open: 0.08, hold: 0.08, close: 0.14, brake: 0.6, veer: 0, chews: 6, shakes: 0, shake: 0 },
+      eyespotperch: { coilTime: 0, coil: 0, open: 0.08, hold: 0.06, close: 0.11, brake: 1, veer: 0, chews: 5, shakes: 0, shake: 0 },
+      sleeper: { coilTime: 0.1, coil: 0.4, open: 0.05, hold: 0.08, close: 0.09, brake: 0.9, veer: 0.2, chews: 2, shakes: 0, shake: 0 },
+      gigi: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.07, close: 0.1, brake: 0.7, veer: 0.6, chews: 3, shakes: 1, shake: 0.15 },
+      dollyvarden: { coilTime: 0.1, coil: 0.4, open: 0.07, hold: 0.05, close: 0.09, brake: 0.3, veer: 1.5, chews: 2, shakes: 1, shake: 0.14 },
+      kokanee: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.03, close: 0.08, brake: 0, veer: 1.8, chews: 1, shakes: 0, shake: 0 },
+      swampeel: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.05, close: 0.08, brake: 0.5, veer: 0.5, chews: 2, shakes: 3, shake: 0.24 },
+      lakecatfish: { coilTime: 0.12, coil: 0.45, open: 0.09, hold: 0.09, close: 0.12, brake: 0.1, veer: 0.9, chews: 2, shakes: 1, shake: 0.2 },
       // 大あごでくわえ、頭を振ってかじり取る
       stoneflynymph: { coilTime: 0, coil: 0, open: 0.08, hold: 0.04, close: 0.08, brake: 0, veer: 0, chews: 4, shakes: 0, shake: 0 },
       // 前脚を開いて飛びかかり、抱え込んだまま長く離さない（mouth が前脚の開き）

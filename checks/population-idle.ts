@@ -8,7 +8,7 @@ const ref = file ? JSON.parse(fs.readFileSync(file, 'utf8')).zones : null;
 const rows = Object.entries(world.areas).flatMap(([id, a]) =>
   Object.values(a.groups).map((g) => ({ id, g, first: null, min: g.count, max: g.count })),
 );
-assert.equal(rows.length, 542);
+assert.equal(rows.length, 643);
 for (let t = 1; t <= +minutes * 12; t++) {
   world.step(5);
   for (const row of rows) {

@@ -5,6 +5,7 @@ import type { Area } from '../world/areas';
 import { surfaceFlow } from '../world/current';
 import { groundAt } from '../world/look/floor';
 import type { Obstacles } from '../world/obstacles';
+import { LAKE_SPRINGS } from '../world/lake/shape';
 import { floorHeight, waterAt } from '../world/terrain';
 
 const flow = new Vector3();
@@ -14,8 +15,8 @@ const { smoothstep } = MathUtils;
 export function lakeShelf(id: SpeciesId): number {
   switch (id) {
     case 'ricefish': case 'apex': case 'hunter': return 16;
-    case 'minnow': case 'moroko': case 'catfish': return 22;
-    case 'bitterling': return 30;
+    case 'minnow': case 'moroko': case 'catfish': case 'stickleback': case 'pikegudgeon': return 22;
+    case 'bitterling': case 'higai': case 'gigi': case 'wataka': return 30;
     default: return Infinity;
   }
 }
@@ -38,13 +39,14 @@ export function affinity(id: SpeciesId, area: Area, at: Vector3, scale: number, 
   const calm = 1 - smoothstep(speed, 0.5, 4);
   const swift = smoothstep(speed, 1, 5);
   const lake = area.id === 'lake';
-  const stage = fishStage(speciesOf(id), scale * 10);
+  const species = speciesOf(id);
+  const stage = fishStage(species, scale * 10);
   const adult = adultScore();
   if (stage === 'adult') return adult;
   // 成長に伴い、流れの弱い岸や遮蔽物から種ごとの餌場へ広がる。
-  const nursery = id === 'goby' || id === 'mahaze' || id === 'loach' || id === 'eel' || id === 'catfish'
+  const nursery = species.hugs
     ? 0.4 * bed + 0.35 * cover + 0.25 * calm
-    : id === 'smelt' || id === 'gizzardshad' || id === 'halfbeak' ? 0.55 * calm + 0.45 * surface
+    : id === 'smelt' || id === 'gizzardshad' || id === 'halfbeak' || id === 'willowgudgeon' || id === 'kokanee' ? 0.55 * calm + 0.45 * surface
     : 0.4 * shallow + 0.35 * calm + 0.25 * cover;
   return MathUtils.lerp(adult, nursery, stage === 'fry' ? 0.85 : 0.5);
 
@@ -112,6 +114,35 @@ export function affinity(id: SpeciesId, area: Area, at: Vector3, scale: number, 
         const { mud, sand } = groundAt(x, z, floor);
         return id === 'mahaze' ? 0.7 * (mud + sand) + 0.3 * calm : 0.5 * sand + 0.25 * shallow + 0.25 * calm;
       }
+      case 'mosquitofish': return 0.35 * shallow + 0.35 * calm + 0.3 * surface;
+      case 'goldenmoroko': return 0.4 * calm + 0.35 * weed + 0.25 * shallow;
+      case 'fieldgudgeon': return 0.4 * calm + 0.35 * bed + 0.25 * groundAt(x, z, floor).mud;
+      case 'rosybitterling': return 0.6 * calm + 0.4 * weed;
+      case 'oilybitterling': return 0.4 * cover + 0.35 * calm + 0.25 * bed;
+      // 湖では、湧き水のそばに集まる。流れでは、草のある緩い所
+      case 'stickleback': return lake ? 1 - smoothstep(Math.min(...LAKE_SPRINGS.map(([sx, sz]) => Math.hypot(x - sx, z - sz))), 12, 60) : 0.5 * weed + 0.5 * calm;
+      case 'hotokeloach': return 0.55 * weed + 0.45 * calm;
+      case 'willowgudgeon': return 0.4 * (1 - bed) + 0.35 * calm + 0.25 * smoothstep(depth, 8, 26);
+      case 'kokanee': return 0.65 * smoothstep(depth, 18, 42) + 0.35 * (1 - cover);
+      case 'lakecatfish': return 0.6 * smoothstep(depth, 18, 45) + 0.4 * (lake ? 1 : calm);
+      case 'wataka': return 0.45 * surface + 0.3 * weed + 0.25 * calm;
+      case 'ponyfish': return 0.4 * groundAt(x, z, floor).sand + 0.3 * calm + 0.3 * (1 - cover);
+      case 'biringo': return 0.4 * shallow + 0.35 * calm + 0.25 * groundAt(x, z, floor).mud;
+      case 'mudgudgeon': return 0.7 * groundAt(x, z, floor).mud + 0.3 * calm;
+      case 'pikegudgeon': return 0.75 * groundAt(x, z, floor).sand + 0.25 * (1 - cover);
+      case 'higai': return 0.45 * groundAt(x, z, floor).gravel + 0.3 * bed + 0.25 * cover;
+      // 早瀬の石の上と、その下
+      case 'cobaltgoby':
+      case 'sculpin':
+      case 'torrentcatfish': {
+        const { rock, gravel } = groundAt(x, z, floor);
+        return 0.5 * (rock + gravel) + (id === 'torrentcatfish' ? 0.4 * shelter + 0.1 * swift : 0.2 * shelter + 0.3 * swift);
+      }
+      case 'eyespotperch': return 0.6 * cover + 0.4 * calm;
+      case 'sleeper':
+      case 'gigi': return 0.75 * cover + (id === 'sleeper' ? 0.25 * calm : 0.25 * deep);
+      case 'swampeel': return 0.5 * groundAt(x, z, floor).mud + 0.3 * shallow + 0.2 * cover;
+      case 'dollyvarden': return 0.4 * shelter + 0.35 * calm + 0.25 * deep;
       default: return 0;
     }
   }

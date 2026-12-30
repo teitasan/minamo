@@ -333,7 +333,7 @@ export class Ecosystem {
   // ---- 見る ----
 
   private mood(species: Species): number {
-    if (species.id === 'catfish') return Math.max(huntingMood(this.sky), 10 - 20 * this.sky.light);
+    if (species.nocturnal) return Math.max(huntingMood(this.sky), 10 - 20 * this.sky.light);
     return huntsFish(species) ? huntingMood(this.sky) : 0;
   }
 
@@ -706,7 +706,8 @@ export class Ecosystem {
     } else {
       const arrived = position.distanceTo(c.goal) < 2 + c.scale;
       // 待ち伏せや定位採餌をする魚は、着いたら流れに逆らってその場に留まる
-      const waits = species.id === 'apex' || species.id === 'akame' || species.id === 'char' || species.id === 'amago' || species.id === 'cherrysalmon';
+      const waits = species.id === 'apex' || species.id === 'akame' || species.id === 'char' || species.id === 'amago' || species.id === 'cherrysalmon'
+        || species.id === 'dollyvarden' || species.id === 'eyespotperch' || species.id === 'sleeper';
       if (c.goalTime <= 0 || (arrived && !waits)) this.setOut(c);
       pace = grazes(c) ? dayPace(this.sky) : prowl(this.sky) * roamingPace(searching(c, this.mood(species)));
       desired.subVectors(c.goal, position).clampLength(0, 1);

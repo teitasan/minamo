@@ -10,7 +10,9 @@ export type SpeciesId =
   | 'treefrog' | 'pondfrog' | 'bullfrog' | 'tadpole' | 'pondturtle' | 'slider' | 'softshell' | 'alligatorsnapper' | 'newt' | 'salamander' | 'giantsalamander'
   | 'ricefish' | 'smelt' | 'minnow' | 'moroko' | 'bitterling' | 'dace' | 'fatminnow' | 'goby' | 'loach' | 'sweetfish' | 'hunter' | 'crucian' | 'whitecrucian' | 'redfin'
   | 'cherrysalmon' | 'amago' | 'char' | 'rainbowtrout' | 'barbel' | 'bass' | 'carp' | 'eel' | 'catfish' | 'apex' | 'taimen'
-  | 'mahaze' | 'halfbeak' | 'puffer' | 'gizzardshad' | 'maruta' | 'blackbream' | 'mullet' | 'seabass' | 'akame';
+  | 'mahaze' | 'halfbeak' | 'puffer' | 'gizzardshad' | 'maruta' | 'blackbream' | 'mullet' | 'seabass' | 'akame'
+  | 'mosquitofish' | 'goldenmoroko' | 'stickleback' | 'rosybitterling' | 'oilybitterling' | 'fieldgudgeon' | 'willowgudgeon' | 'higai' | 'ponyfish' | 'biringo' | 'cobaltgoby' | 'sculpin'
+  | 'torrentcatfish' | 'hotokeloach' | 'mudgudgeon' | 'pikegudgeon' | 'eyespotperch' | 'sleeper' | 'gigi' | 'wataka' | 'dollyvarden' | 'kokanee' | 'swampeel' | 'lakecatfish';
 
 /** 図鑑での仲間分け。並びも、この順 */
 export const KINDS = { fish: '魚', bug: '虫・ミミズ', crustacean: '甲殻類', herp: '両生類・爬虫類' } as const;
@@ -80,6 +82,8 @@ export interface Species {
   readonly runs?: boolean;
   /** 泳ぐ種のうち、水底に沿って動くか */
   readonly hugs?: boolean;
+  /** 夜に狩る種。暗いほど、腹が減っていなくても狩り、明るいと控える */
+  readonly nocturnal?: boolean;
   /** 水面へ息をしに上がる間隔（秒） */
   readonly breath?: number;
   readonly rests?: Rest;
@@ -314,7 +318,7 @@ export const SPECIES: readonly Species[] = [
     id: 'alligatorsnapper', kind: 'herp', name: 'ワニガメ', gives: 'bite',
     note: '尖った甲羅の、巨大なカメ。水底で口を開け、ミミズに似た舌を動かして魚を誘う。一噛みがとても重いので、近づかないこと。',
     motion: 'swim', size: [60, 80], giant: 110, population: 0, height: [2, 14], breath: 90, stance: 0.13, hugs: true, rests: { at: 'bed', share: 0.9 },
-    cruise: 0.8, burst: 12, sight: 12, alarm: 0, diet: [...SHRIMPS, ...CRAYFISHES, 'mittencrab', 'pondfrog', 'bullfrog', 'minnow', 'dace', 'moroko', 'bitterling', 'goby', 'loach', 'redfin', 'crucian', 'whitecrucian', 'hunter', 'bass'], hunt: { from: 88, full: 55 }, damage: 55, schools: 0,
+    cruise: 0.8, burst: 12, sight: 12, alarm: 0, diet: [...SHRIMPS, ...CRAYFISHES, 'mittencrab', 'pondfrog', 'bullfrog', 'minnow', 'dace', 'moroko', 'bitterling', 'goby', 'loach', 'redfin', 'crucian', 'whitecrucian', 'hunter', 'bass', 'rosybitterling', 'wataka', 'gigi', 'sleeper'], hunt: { from: 88, full: 55 }, damage: 55, schools: 0,
     life: { birth: 10, mature: 60, matureTime: 320, hunger: 0.09, brood: 2, cost: 37, rest: 260, graze: { rate: 1.6, until: 18, eats: { benthos: 1 } }, crowd: 1, call: 60 },
   },
   {
@@ -335,7 +339,7 @@ export const SPECIES: readonly Species[] = [
     id: 'giantsalamander', kind: 'herp', name: 'オオサンショウウオ', gives: 'bite',
     note: '世界最大級の両生類。川底の石になりきり、近づいた魚を一瞬で吸い込む。この川の主。',
     motion: 'swim', size: [50, 70], giant: 110, population: 0, height: [2, 16], breath: 110, stance: 0.07, hugs: true, rests: { at: 'bed', share: 0.9 },
-    cruise: 0.9, burst: 12, sight: 10, alarm: 0, diet: [...SHRIMPS, 'nativecrayfish', 'streamcrab', 'mittencrab', 'pondfrog', 'minnow', 'dace', 'sweetfish', 'hunter', 'bass', 'fatminnow', 'goby', 'cherrysalmon', 'amago', 'char'], hunt: { from: 72, full: 45 }, damage: 48, schools: 0,
+    cruise: 0.9, burst: 12, sight: 10, alarm: 0, diet: [...SHRIMPS, 'nativecrayfish', 'streamcrab', 'mittencrab', 'pondfrog', 'minnow', 'dace', 'sweetfish', 'hunter', 'bass', 'fatminnow', 'goby', 'cherrysalmon', 'amago', 'char', 'cobaltgoby', 'sculpin', 'dollyvarden'], hunt: { from: 72, full: 45 }, damage: 48, schools: 0,
     life: { birth: 9, mature: 50, matureTime: 300, hunger: 0.09, brood: 2, cost: 37, rest: 260, graze: { rate: 1.6, until: 16, eats: { benthos: 1 } }, crowd: 1, call: 60 },
   },
   {
@@ -353,11 +357,32 @@ export const SPECIES: readonly Species[] = [
     life: { birth: 1.2, mature: 3, matureTime: 50, hunger: 0.15, brood: 3, cost: 40, rest: 100, graze: { rate: 2, until: ALWAYS, eats: { plankton: 0.8, algae: 0.2 } }, crowd: 36 },
   },
   {
+    id: 'mosquitofish', kind: 'fish', name: 'カダヤシ', gives: 'swim',
+    note: 'メダカに似るが、尾びれが丸く、張った腹に黒い斑が透ける。濁った水路や沼の水面近くに群れる。',
+    motion: 'swim', size: [3, 5], girth: [0.079, 0.111], population: 0, height: [20, 28],
+    cruise: 1.8, burst: 6, sight: 5, alarm: 7, diet: ['mayfly', 'firefly'], hunt: { from: 92, full: 72 }, damage: 0, schools: 0,
+    life: { birth: 1.2, mature: 3, matureTime: 48, hunger: 0.15, brood: 3, cost: 40, rest: 95, graze: { rate: 1.9, until: ALWAYS, eats: { plankton: 0.6, benthos: 0.2, algae: 0.2 }, fry: { plankton: 1 } }, crowd: 1 },
+  },
+  {
     id: 'smelt', kind: 'fish', name: 'ワカサギ', gives: 'swim',
     note: '透きとおるように細い、銀色の魚。湖の沖の中ほどを群れで巡り、ミジンコを食べる。群れの下には、大物がついている。',
     motion: 'swim', size: [8, 12], girth: [0.05, 0.07], population: 0, height: [6, 24],
     cruise: 2.7, burst: 8, sight: 0, alarm: 9, diet: [], hunt: null, damage: 0, schools: 0,
     life: { birth: 2.5, mature: 8, matureTime: 75, hunger: 0.18, brood: 3, cost: 42, rest: 100, graze: { rate: 2.2, until: ALWAYS, eats: { plankton: 1 } }, crowd: 1 },
+  },
+  {
+    id: 'goldenmoroko', kind: 'fish', name: 'カワバタモロコ', gives: 'swim',
+    note: '大きな目と丸い腹をもつ小魚で、体長4cmを超えた雄は全身が金色に輝く。田んぼの水路で、小さな群れを探そう。',
+    motion: 'swim', size: [4, 6], girth: [0.051, 0.115], population: 0, height: [10, 24],
+    cruise: 2, burst: 6.8, sight: 0, alarm: 8, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 1.6, mature: 4, matureTime: 55, hunger: 0.16, brood: 3, cost: 41, rest: 102, graze: { rate: 2.1, until: ALWAYS, eats: { plankton: 0.5, algae: 0.3, benthos: 0.2 }, fry: { plankton: 1 } }, crowd: 1 },
+  },
+  {
+    id: 'stickleback', kind: 'fish', name: 'イトヨ', gives: 'guard',
+    note: '背に離れて立つ3本の棘が目印。湧き水の流れに群れ、5cmを超えた雄は、のどから腹が赤く、目が青くなる。',
+    motion: 'swim', size: [5, 8], girth: [0.067, 0.107], population: 0, height: [5, 22],
+    cruise: 2.2, burst: 8, sight: 7, alarm: 7, diet: ['mayfly', ...NYMPHS], hunt: { from: 92, full: 70 }, damage: 0, schools: 0,
+    life: { birth: 2, mature: 5, matureTime: 62, hunger: 0.17, brood: 3, cost: 42, rest: 108, graze: { rate: 2, until: ALWAYS, eats: { benthos: 0.6, plankton: 0.4 }, fry: { plankton: 0.8, benthos: 0.2 } }, crowd: 1 },
   },
   {
     id: 'moroko', kind: 'fish', name: 'モツゴ', gives: 'swim',
@@ -367,11 +392,46 @@ export const SPECIES: readonly Species[] = [
     life: { birth: 2.2, mature: 6, matureTime: 62, hunger: 0.18, brood: 3, cost: 43, rest: 110, graze: { rate: 2.2, until: ALWAYS, eats: { algae: 0.35, benthos: 0.35, plankton: 0.3 }, fry: { plankton: 0.8, algae: 0.2 } }, crowd: 39 },
   },
   {
+    id: 'rosybitterling', kind: 'fish', name: 'タイリクバラタナゴ', gives: 'swim',
+    note: '体高の高いひし形の体と、雄の青緑とばら色が目印の外来種。池や田んぼの、流れのない水草のそばで群れを探そう。',
+    motion: 'swim', size: [5, 8], girth: [0.055, 0.169], population: 8, height: [6, 20],
+    cruise: 2.1, burst: 7.3, sight: 0, alarm: 8, diet: [], hunt: null, damage: 0, schools: 1,
+    life: { birth: 2, mature: 5, matureTime: 60, hunger: 0.17, brood: 3, cost: 42, rest: 108, graze: { rate: 2.1, until: ALWAYS, eats: { algae: 0.6, plankton: 0.4 }, fry: { plankton: 0.8, algae: 0.2 } }, crowd: 12 },
+  },
+  {
     id: 'bitterling', kind: 'fish', name: 'タナゴ', gives: 'swim',
     note: '平たい銀の体に、青緑の細い線。育った雄は紅色に染まる。緩い流れを、小さな群れで泳ぐ。',
     motion: 'swim', size: [6, 9], girth: [0.05, 0.12], population: 16, height: [5, 18],
     cruise: 2.2, burst: 7.5, sight: 0, alarm: 8, diet: [], hunt: null, damage: 0, schools: 2,
     life: { birth: 2.2, mature: 6, matureTime: 66, hunger: 0.18, brood: 3, cost: 43, rest: 115, graze: { rate: 2.2, until: ALWAYS, eats: { algae: 0.5, plankton: 0.3, benthos: 0.2 }, fry: { plankton: 0.8, algae: 0.2 } }, crowd: 24 },
+  },
+  {
+    id: 'oilybitterling', kind: 'fish', name: 'アブラボテ', gives: 'swim',
+    note: '黒ずんだ褐色の体に、橙と黒で縁取られたひれと1対のひげをもつタナゴ。小川の細い流れで探そう。',
+    motion: 'swim', size: [5, 7], girth: [0.059, 0.145], population: 0, height: [4, 16],
+    cruise: 2.2, burst: 7.5, sight: 0, alarm: 8, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 2, mature: 5, matureTime: 62, hunger: 0.17, brood: 3, cost: 42, rest: 110, graze: { rate: 2.1, until: ALWAYS, eats: { algae: 0.5, benthos: 0.4, plankton: 0.1 }, fry: { plankton: 0.8, algae: 0.2 } }, crowd: 1 },
+  },
+  {
+    id: 'ponyfish', kind: 'fish', name: 'ヒイラギ', gives: 'swim',
+    note: '平たい銀色の体と、うなじの暗い斑が目印。河口の砂泥の上に群れ、口を斜め下へ筒のように伸ばして底の餌を吸う。',
+    motion: 'swim', size: [6, 10], girth: [0.054, 0.179], population: 0, height: [4, 18],
+    cruise: 2.3, burst: 7.8, sight: 0, alarm: 9, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 2.2, mature: 6, matureTime: 66, hunger: 0.17, brood: 3, cost: 42, rest: 106, graze: { rate: 2.1, until: ALWAYS, eats: { benthos: 0.7, plankton: 0.3 }, fry: { plankton: 1 } }, crowd: 1 },
+  },
+  {
+    id: 'fieldgudgeon', kind: 'fish', name: 'タモロコ', gives: 'swim',
+    note: '太い帯の下に点線のような筋が並び、口角に短いひげがある。用水路や小川の底近くを、小さな群れで泳ぐ。',
+    motion: 'swim', size: [7, 11], girth: [0.067, 0.098], population: 0, height: [4, 14],
+    cruise: 2.3, burst: 7.8, sight: 0, alarm: 8, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 2.4, mature: 7, matureTime: 72, hunger: 0.17, brood: 3, cost: 43, rest: 112, graze: { rate: 2.1, until: ALWAYS, eats: { benthos: 0.6, algae: 0.3, plankton: 0.1 }, fry: { plankton: 0.7, benthos: 0.3 } }, crowd: 1 },
+  },
+  {
+    id: 'willowgudgeon', kind: 'fish', name: 'ホンモロコ', gives: 'swim',
+    note: 'タモロコより細い銀色の体に、淡い帯が1本走る。湖の沖を群れで回り、春には産卵のため岸へ寄ってくる。',
+    motion: 'swim', size: [8, 13], girth: [0.053, 0.08], population: 0, height: [7, 25],
+    cruise: 2.8, burst: 8.6, sight: 0, alarm: 9, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 2.6, mature: 8, matureTime: 80, hunger: 0.18, brood: 3, cost: 43, rest: 108, graze: { rate: 2.2, until: ALWAYS, eats: { plankton: 0.9, benthos: 0.1 }, fry: { plankton: 1 } }, crowd: 1 },
   },
   {
     id: 'dace', kind: 'fish', name: 'カワムツ', gives: 'swim',
@@ -395,6 +455,13 @@ export const SPECIES: readonly Species[] = [
     life: { birth: 3, mature: 8, matureTime: 85, hunger: 0.2, brood: 3, cost: 44, rest: 120, graze: { rate: 2.1, until: ALWAYS, eats: { benthos: 0.55, algae: 0.45 }, fry: { benthos: 0.6, plankton: 0.4 } }, crowd: 1 },
   },
   {
+    id: 'higai', kind: 'fish', name: 'カワヒガイ', gives: 'swim',
+    note: '背びれを横切る黒い帯と、小さく丸い頭が目印。砂礫の近くを数匹で泳ぎ、育った雄はほおが紅色に染まる。',
+    motion: 'swim', size: [10, 15], girth: [0.065, 0.096], population: 0, height: [3, 13],
+    cruise: 2.4, burst: 8.6, sight: 7, alarm: 9, diet: ['earthworm', ...NYMPHS], hunt: { from: 90, full: 68 }, damage: 0, schools: 0,
+    life: { birth: 3, mature: 10, matureTime: 98, hunger: 0.17, brood: 3, cost: 43, rest: 130, graze: { rate: 1.9, until: ALWAYS, eats: { benthos: 0.85, algae: 0.15 }, fry: { plankton: 0.5, benthos: 0.5 } }, crowd: 1 },
+  },
+  {
     id: 'gizzardshad', kind: 'fish', name: 'コノシロ', gives: 'swim',
     note: '背びれの後ろの端が、糸のように長く伸びる。肩に黒い斑が1つ。河口を巡る大きな群れの下には、スズキがついている。',
     motion: 'swim', size: [16, 24], girth: [0.05, 0.12], population: 0, height: [10, 26],
@@ -416,6 +483,20 @@ export const SPECIES: readonly Species[] = [
     life: { birth: 1.8, mature: 5, matureTime: 70, hunger: 0.12, brood: 3, cost: 42, rest: 110, graze: { rate: 1.6, until: ALWAYS, eats: { benthos: 0.75, algae: 0.25 } }, crowd: 6, call: 60 },
   },
   {
+    id: 'biringo', kind: 'fish', name: 'ビリンゴ', gives: 'swim',
+    note: '体が淡く透ける、目の大きな小さいハゼ。産卵期の雌はひれが黒い。河口の浅場で、底から少し浮いて群れる。',
+    motion: 'swim', size: [4, 6], girth: [0.06, 0.07], population: 0, height: [3, 14],
+    cruise: 1.5, burst: 6.4, sight: 0, alarm: 7, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 1.6, mature: 4, matureTime: 56, hunger: 0.14, brood: 3, cost: 41, rest: 104, graze: { rate: 1.9, until: ALWAYS, eats: { benthos: 0.5, plankton: 0.5 }, fry: { plankton: 1 } }, crowd: 1 },
+  },
+  {
+    id: 'cobaltgoby', kind: 'fish', name: 'ルリヨシノボリ', gives: 'store',
+    note: 'ほおに瑠璃色の点が散る渓流のハゼ。雄は背びれが高く伸びる。早瀬の石の上に、吸盤で張りついている。',
+    motion: 'swim', size: [6, 10], girth: [0.082, 0.073], population: 0, height: [2, 24], stance: 0.115, hugs: true, rests: { at: 'bed', share: 0.85 },
+    cruise: 1.3, burst: 7.5, sight: 6, alarm: 6, diet: ['earthworm', 'marshshrimp', 'tadpole', ...NYMPHS], hunt: { from: 90, full: 65 }, damage: 0, schools: 0,
+    life: { birth: 2, mature: 6, matureTime: 76, hunger: 0.12, brood: 3, cost: 42, rest: 115, graze: { rate: 1.6, until: ALWAYS, eats: { algae: 0.5, benthos: 0.5 } }, crowd: 1, call: 60 },
+  },
+  {
     id: 'mahaze', kind: 'fish', name: 'マハゼ', gives: 'store',
     note: '河口の砂泥に伏せる、淡い砂色のハゼ。尾びれの上側にだけ点が並ぶ。短く跳ねては止まるので、止まった所を狙う。',
     motion: 'swim', size: [10, 18], girth: [0.07, 0.06], population: 0, height: [2, 20], stance: 0.1, hugs: true, rests: { at: 'bed', share: 0.8 },
@@ -423,11 +504,46 @@ export const SPECIES: readonly Species[] = [
     life: { birth: 3, mature: 10, matureTime: 95, hunger: 0.13, brood: 3, cost: 42, rest: 125, graze: { rate: 1.6, until: ALWAYS, eats: { benthos: 1 } }, crowd: 1, call: 60 },
   },
   {
+    id: 'sculpin', kind: 'fish', name: 'カジカ', gives: 'store',
+    note: '大きな頭と、縞のあるうちわ形の胸びれが目印。早瀬の石底に伏せて動かず、近くへ来た虫に飛びつく。',
+    motion: 'swim', size: [8, 14], girth: [0.092, 0.084], population: 0, height: [2, 24], stance: 0.086, hugs: true, rests: { at: 'bed', share: 0.85 },
+    cruise: 1.2, burst: 8, sight: 7, alarm: 6, diet: ['earthworm', 'marshshrimp', ...NYMPHS], hunt: { from: 88, full: 62 }, damage: 0, schools: 0,
+    life: { birth: 2.6, mature: 8, matureTime: 92, hunger: 0.12, brood: 3, cost: 42, rest: 128, graze: { rate: 1.6, until: ALWAYS, eats: { benthos: 1 } }, crowd: 1, call: 60 },
+  },
+  {
+    id: 'torrentcatfish', kind: 'fish', name: 'アカザ', gives: 'poison',
+    note: 'れんが色の体に4対のひげ。昼は浮き石の下に潜み、夜に出てくる。ひれの棘に刺されると、ひどく痛む。',
+    motion: 'swim', size: [7, 12], girth: [0.063, 0.066], population: 0, height: [2, 20], stance: 0.085, hugs: true, nocturnal: true, rests: { at: 'bed', share: 0.8 },
+    cruise: 1.2, burst: 7, sight: 6, alarm: 4, diet: ['earthworm', 'marshshrimp', ...NYMPHS], hunt: { from: 90, full: 65 }, damage: 0, schools: 0,
+    life: { birth: 2.4, mature: 7, matureTime: 88, hunger: 0.12, brood: 3, cost: 42, rest: 125, graze: { rate: 1.5, until: ALWAYS, eats: { benthos: 1 } }, crowd: 1, call: 60 },
+  },
+  {
+    id: 'hotokeloach', kind: 'fish', name: 'ホトケドジョウ', gives: 'store',
+    note: 'ドジョウより短く太い体に、4対のひげと丸い尾びれをもつ。底に潜らず、水草の間をふわりと泳ぐ。',
+    motion: 'swim', size: [4, 7], girth: [0.069, 0.075], population: 0, height: [4, 16],
+    cruise: 1.4, burst: 6.6, sight: 0, alarm: 6, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 1.6, mature: 4, matureTime: 60, hunger: 0.13, brood: 3, cost: 41, rest: 108, graze: { rate: 1.8, until: ALWAYS, eats: { benthos: 0.7, plankton: 0.2, algae: 0.1 }, fry: { plankton: 0.6, benthos: 0.4 } }, crowd: 1 },
+  },
+  {
+    id: 'mudgudgeon', kind: 'fish', name: 'ツチフキ', gives: 'store',
+    note: '丸く短い鼻先と大きな背びれが、カマツカとの違い。沼や下流の泥底に、数匹から十数匹で伏せている。',
+    motion: 'swim', size: [6, 9], girth: [0.068, 0.077], population: 0, height: [2, 18], stance: 0.071, hugs: true, rests: { at: 'bed', share: 0.75 },
+    cruise: 1.4, burst: 7, sight: 0, alarm: 6, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 2.2, mature: 6, matureTime: 72, hunger: 0.13, brood: 3, cost: 42, rest: 115, graze: { rate: 1.7, until: ALWAYS, eats: { benthos: 0.6, detritus: 0.4 } }, crowd: 1, call: 60 },
+  },
+  {
     id: 'loach', kind: 'fish', name: 'ドジョウ', gives: 'store',
     note: '口に10本のひげ。泥の上をくねり、ときどき水面へ上がって空気を吸う。上がるときが狙いめ。',
     motion: 'swim', size: [8, 13], girth: [0.05, 0.05], population: 4, height: [2, 18], breath: 55, stance: 0.06, hugs: true, rests: { at: 'bed', share: 0.7 },
     cruise: 1.4, burst: 7, sight: 0, alarm: 6, diet: [], hunt: null, damage: 0, schools: 0,
     life: { birth: 2.5, mature: 8, matureTime: 90, hunger: 0.12, brood: 3, cost: 42, rest: 120, graze: { rate: 1.6, until: ALWAYS, eats: { benthos: 0.55, detritus: 0.35, algae: 0.1 } }, crowd: 6, call: 60 },
+  },
+  {
+    id: 'pikegudgeon', kind: 'fish', name: 'カマツカ', gives: 'store',
+    note: '長い馬面の下に口があり、体側に暗い斑が並ぶ。開けた砂底に胸びれを広げて伏せ、砂ごと餌を吸い込む。',
+    motion: 'swim', size: [12, 20], girth: [0.071, 0.073], population: 0, height: [2, 16], stance: 0.067, hugs: true, rests: { at: 'bed', share: 0.7 },
+    cruise: 1.7, burst: 8.6, sight: 7, alarm: 9, diet: ['earthworm', ...NYMPHS], hunt: { from: 90, full: 65 }, damage: 0, schools: 0,
+    life: { birth: 3.2, mature: 12, matureTime: 115, hunger: 0.13, brood: 3, cost: 43, rest: 145, graze: { rate: 1.7, until: ALWAYS, eats: { benthos: 0.8, detritus: 0.1, algae: 0.1 } }, crowd: 1, call: 60 },
   },
   {
     id: 'crucian', kind: 'fish', name: 'ギンブナ', gives: 'store',
@@ -458,25 +574,53 @@ export const SPECIES: readonly Species[] = [
     life: { birth: 2.5, mature: 8, matureTime: 100, hunger: 0.13, brood: 3, cost: 42, rest: 130, graze: { rate: 1.5, until: ALWAYS, eats: { benthos: 1 } }, crowd: 1, call: 60 },
   },
   {
+    id: 'eyespotperch', kind: 'fish', name: 'オヤニラミ', gives: 'bite',
+    note: 'えらぶたの青緑の目玉模様と、頬の赤い筋が目印。流れの緩い物陰に1匹で浮き、通りかかる小魚やエビを吸い込む。',
+    motion: 'swim', size: [8, 13], girth: [0.068, 0.149], population: 0, height: [4, 18],
+    cruise: 1.8, burst: 9.5, sight: 9, alarm: 8, diet: ['mayfly', 'marshshrimp', 'shrimp', 'ricefish', 'minnow', 'fatminnow', 'goby', 'hotokeloach', ...NYMPHS], hunt: { from: 80, full: 55 }, damage: 16, schools: 0,
+    life: { birth: 3, mature: 8, matureTime: 98, hunger: 0.17, brood: 2, cost: 43, rest: 165, graze: { rate: 1.7, until: 6, later: 0.12, eats: { benthos: 0.6, plankton: 0.4 } }, crowd: 1, call: 60 },
+  },
+  {
+    id: 'sleeper', kind: 'fish', name: 'ドンコ', gives: 'bite',
+    note: '大きな頭と口、3つの黒い斑が目印の肉食魚。流木や水草の陰に伏せて待ち、小魚やエビを一口で吸い込む。',
+    motion: 'swim', size: [12, 22], girth: [0.101, 0.096], population: 0, height: [2, 16], stance: 0.1, hugs: true, nocturnal: true, rests: { at: 'bed', share: 0.9 },
+    cruise: 1.1, burst: 10.5, sight: 10, alarm: 6, diet: [...SHRIMPS, 'nativecrayfish', 'earthworm', 'tadpole', 'minnow', 'ricefish', 'moroko', 'fieldgudgeon', 'rosybitterling', 'mosquitofish', 'fatminnow', 'hotokeloach', 'mudgudgeon', 'goby', 'loach', ...NYMPHS], hunt: { from: 80, full: 52 }, damage: 26, schools: 0,
+    life: { birth: 3.4, mature: 12, matureTime: 135, hunger: 0.13, brood: 2, cost: 43, rest: 195, graze: { rate: 1.6, until: 8, later: 0.09, eats: { benthos: 1 } }, crowd: 1, call: 60 },
+  },
+  {
     id: 'hunter', kind: 'fish', name: 'ブルーギル', gives: 'bite',
     note: 'えらの後ろの黒い耳と、暗い横帯が目印。虫も小魚も食べる働き者。体が近い大きさなら無視される。',
     motion: 'swim', size: [15, 22], girth: [0.08, 0.21], population: 11, height: [6, 25],
-    cruise: 3.2, burst: 10.5, sight: 15, alarm: 13, diet: [...FALLEN, ...PONDBUGS, ...SHRIMPS, 'streamcrab', ...FROGS, 'minnow', 'dace', 'sweetfish', 'ricefish', 'moroko', 'bitterling', 'goby', ...NYMPHS, 'smelt'], hunt: { from: 75, full: 50 }, damage: 35, schools: 0,
+    cruise: 3.2, burst: 10.5, sight: 15, alarm: 13, diet: [...FALLEN, ...PONDBUGS, ...SHRIMPS, 'streamcrab', ...FROGS, 'minnow', 'dace', 'sweetfish', 'ricefish', 'moroko', 'bitterling', 'goby', ...NYMPHS, 'smelt', 'mosquitofish', 'goldenmoroko', 'rosybitterling', 'oilybitterling', 'fieldgudgeon', 'willowgudgeon', 'hotokeloach'], hunt: { from: 75, full: 50 }, damage: 35, schools: 0,
     life: { birth: 5, mature: 15, matureTime: 143, hunger: 0.23, brood: 3, cost: 46, rest: 240, graze: { rate: 1.6, until: 8, later: 0.12, eats: { benthos: 0.5, plankton: 0.3, algae: 0.2 }, fry: { plankton: 0.7, benthos: 0.3 } }, crowd: 15 },
   },
   {
     id: 'bass', kind: 'fish', name: 'ハス', gives: 'bite',
     note: '「へ」の字に裂けた大きな口で、ブルーギルまで丸呑みにする。腹が減ると、しつこく獲物を探し回る。',
     motion: 'swim', size: [24, 34], girth: [0.05, 0.09], population: 0, height: [6, 22],
-    cruise: 3.1, burst: 11.8, sight: 18, alarm: 14, diet: ['earthworm', ...SHRIMPS, ...FROGS, 'minnow', 'dace', 'sweetfish', 'hunter', 'moroko', 'bitterling', 'fatminnow', 'redfin', 'smelt'], hunt: { from: 65, full: 42 }, damage: 42, schools: 0,
+    cruise: 3.1, burst: 11.8, sight: 18, alarm: 14, diet: ['earthworm', ...SHRIMPS, ...FROGS, 'minnow', 'dace', 'sweetfish', 'hunter', 'moroko', 'bitterling', 'fatminnow', 'redfin', 'smelt', 'rosybitterling', 'willowgudgeon', 'higai', 'wataka'], hunt: { from: 65, full: 42 }, damage: 42, schools: 0,
     life: { birth: 6.5, mature: 24, matureTime: 195, hunger: 0.2, brood: 2, cost: 45, rest: 240, graze: { rate: 1.6, until: 11, eats: { plankton: 1 } }, crowd: 1 },
   },
   {
     id: 'apex', kind: 'fish', name: 'カムルチー', gives: 'bite',
     note: 'ライギョとも呼ばれる、大きな肉食の魚。体に並ぶ黒い斑紋が見えたら、水草か岩陰へ。',
     motion: 'swim', size: [35, 50], girth: [0.07, 0.08], giant: 90, population: 2, height: [6, 18],
-    cruise: 3, burst: 13, sight: 22, alarm: 14, diet: [...FROGS, 'bullfrog', ...CRAYFISHES, 'minnow', 'dace', 'sweetfish', 'hunter', 'bass', 'crucian', 'whitecrucian', 'loach', 'redfin', 'smelt'], hunt: { from: 64, full: 40 }, damage: 50, schools: 0,
+    cruise: 3, burst: 13, sight: 22, alarm: 14, diet: [...FROGS, 'bullfrog', ...CRAYFISHES, 'minnow', 'dace', 'sweetfish', 'hunter', 'bass', 'crucian', 'whitecrucian', 'loach', 'redfin', 'smelt', 'rosybitterling', 'fieldgudgeon', 'wataka', 'mudgudgeon', 'sleeper'], hunt: { from: 64, full: 40 }, damage: 50, schools: 0,
     life: { birth: 8, mature: 35, matureTime: 245, hunger: 0.18, brood: 2, cost: 37, rest: 228, graze: { rate: 1.6, until: 13, eats: { plankton: 0.6, benthos: 0.4 } }, crowd: 3 },
+  },
+  {
+    id: 'wataka', kind: 'fish', name: 'ワタカ', gives: 'store',
+    note: '小さな頭と大きな目、上を向いた口が目印。水面近くを群れで速く泳ぎ、水草をついばむ。魚は襲わない。',
+    motion: 'swim', size: [18, 28], girth: [0.048, 0.106], population: 0, height: [14, 28],
+    cruise: 3.1, burst: 10.5, sight: 0, alarm: 11, diet: [], hunt: null, damage: 0, schools: 0,
+    life: { birth: 4.5, mature: 18, matureTime: 150, hunger: 0.16, brood: 3, cost: 44, rest: 170, graze: { rate: 2, until: ALWAYS, eats: { algae: 0.75, plankton: 0.25 }, fry: { plankton: 0.8, algae: 0.2 } }, crowd: 1 },
+  },
+  {
+    id: 'gigi', kind: 'fish', name: 'ギギ', gives: 'store',
+    note: '深い二股の尾と、棘の立つ背びれ。昼は岩のすき間に隠れ、夜に小魚を襲う。ひれの棘には毒がある。',
+    motion: 'swim', size: [15, 25], girth: [0.067, 0.072], giant: 30, population: 0, height: [2, 16], stance: 0.105, hugs: true, nocturnal: true, rests: { at: 'bed', share: 0.75 },
+    cruise: 1.8, burst: 9.6, sight: 9, alarm: 7, diet: ['earthworm', ...SHRIMPS, 'goby', 'loach', 'mudgudgeon', 'pikegudgeon', ...NYMPHS], hunt: { from: 86, full: 58 }, damage: 0, schools: 0,
+    life: { birth: 4, mature: 15, matureTime: 150, hunger: 0.13, brood: 2, cost: 42, rest: 190, graze: { rate: 1.4, until: ALWAYS, eats: { benthos: 1 } }, crowd: 1, call: 60 },
   },
   {
     id: 'maruta', kind: 'fish', name: 'マルタ', gives: 'swim',
@@ -521,17 +665,31 @@ export const SPECIES: readonly Species[] = [
     life: { birth: 4, mature: 15, matureTime: 140, hunger: 0.18, brood: 2, cost: 43, rest: 180, graze: { rate: 1.8, until: ALWAYS, eats: { benthos: 1 } }, crowd: 1, call: 60 },
   },
   {
+    id: 'dollyvarden', kind: 'fish', name: 'オショロコマ', gives: 'swim',
+    note: '体側に散る朱色の点と、腹側のひれの白い縁が目印。いちばん上流の冷たい流れに、数匹だけがすむ。',
+    motion: 'swim', size: [15, 23], girth: [0.06, 0.099], population: 0, height: [4, 24],
+    cruise: 2.8, burst: 11.2, sight: 12, alarm: 12, diet: [...FALLEN, 'earthworm', 'marshshrimp', 'cobaltgoby', 'sculpin', ...NYMPHS], hunt: { from: 86, full: 58 }, damage: 0, schools: 0,
+    life: { birth: 4, mature: 15, matureTime: 145, hunger: 0.17, brood: 2, cost: 43, rest: 185, graze: { rate: 1.8, until: ALWAYS, eats: { benthos: 1 } }, crowd: 1, call: 60 },
+  },
+  {
     id: 'char', kind: 'fish', name: 'イワナ', gives: 'bite',
     note: '暗い体に、白い点が散る。渓流の岩陰に構え、サワガニも小魚も丸呑みにする。小さいうちは近寄らないこと。',
     motion: 'swim', size: [20, 30], girth: [0.06, 0.1], population: 0, height: [3, 20],
-    cruise: 2.6, burst: 11, sight: 13, alarm: 12, diet: [...FALLEN, 'earthworm', 'marshshrimp', 'streamcrab', 'minnow', 'dace', 'fatminnow', 'goby', ...NYMPHS], hunt: { from: 74, full: 50 }, damage: 32, schools: 0,
+    cruise: 2.6, burst: 11, sight: 13, alarm: 12, diet: [...FALLEN, 'earthworm', 'marshshrimp', 'streamcrab', 'minnow', 'dace', 'fatminnow', 'goby', ...NYMPHS, 'cobaltgoby', 'sculpin'], hunt: { from: 74, full: 50 }, damage: 32, schools: 0,
     life: { birth: 5, mature: 20, matureTime: 180, hunger: 0.18, brood: 2, cost: 43, rest: 220, graze: { rate: 1.6, until: 12, later: 0.09, eats: { benthos: 1 } }, crowd: 1, call: 60 },
+  },
+  {
+    id: 'kokanee', kind: 'fish', name: 'ヒメマス', gives: 'swim',
+    note: '黒い点のない銀色の体と、深い二股の尾が目印。湖の深みを泳ぎ、育つと体が紅く頭が緑になるものもいる。',
+    motion: 'swim', size: [22, 35], girth: [0.055, 0.1], population: 0, height: [4, 20],
+    cruise: 3.3, burst: 11.8, sight: 14, alarm: 13, diet: ['mayfly', 'smelt', 'willowgudgeon'], hunt: { from: 82, full: 56 }, damage: 0, schools: 0,
+    life: { birth: 5.5, mature: 22, matureTime: 180, hunger: 0.17, brood: 2, cost: 43, rest: 200, graze: { rate: 1.9, until: ALWAYS, eats: { plankton: 0.9, benthos: 0.1 }, fry: { plankton: 1 } }, crowd: 1, call: 60 },
   },
   {
     id: 'rainbowtrout', kind: 'fish', name: 'ニジマス', gives: 'bite',
     note: '体の横を走る、桃色の帯。瀬の下で流れに乗り、虫にも小魚にも勢いよく飛びかかる。',
     motion: 'swim', size: [28, 42], girth: [0.06, 0.11], giant: 70, population: 0, height: [6, 24],
-    cruise: 3.4, burst: 12.2, sight: 17, alarm: 14, diet: [...FALLEN, 'earthworm', ...SHRIMPS, ...FROGS, 'minnow', 'dace', 'sweetfish', 'redfin', ...NYMPHS, 'smelt'], hunt: { from: 68, full: 44 }, damage: 42, schools: 0,
+    cruise: 3.4, burst: 12.2, sight: 17, alarm: 14, diet: [...FALLEN, 'earthworm', ...SHRIMPS, ...FROGS, 'minnow', 'dace', 'sweetfish', 'redfin', ...NYMPHS, 'smelt', 'willowgudgeon', 'cobaltgoby', 'kokanee'], hunt: { from: 68, full: 44 }, damage: 42, schools: 0,
     life: { birth: 7, mature: 28, matureTime: 215, hunger: 0.18, brood: 2, cost: 43, rest: 240, graze: { rate: 1.6, until: 13, later: 0.09, eats: { benthos: 0.8, plankton: 0.2 }, fry: { benthos: 0.5, plankton: 0.5 } }, crowd: 1, call: 60 },
   },
   {
@@ -545,35 +703,49 @@ export const SPECIES: readonly Species[] = [
     id: 'eel', kind: 'fish', name: 'ウナギ', gives: 'store',
     note: 'ひものように長い体。昼も夜も水底に伏せ、エビやザリガニを探して這うように泳ぐ。',
     motion: 'swim', size: [34, 50], girth: [0.03, 0.03], giant: 100, population: 0, height: [2, 10], stance: 0.045, hugs: true, rests: { at: 'bed', share: 0.8 },
-    cruise: 1.6, burst: 9, sight: 9, alarm: 9, diet: ['earthworm', ...SHRIMPS, ...CRAYFISHES, 'tadpole', 'goby', 'mahaze', 'loach', 'stoneflynymph'], hunt: { from: 88, full: 58 }, damage: 0, schools: 0,
+    cruise: 1.6, burst: 9, sight: 9, alarm: 9, diet: ['earthworm', ...SHRIMPS, ...CRAYFISHES, 'tadpole', 'goby', 'mahaze', 'loach', 'stoneflynymph', 'cobaltgoby', 'biringo', 'mudgudgeon'], hunt: { from: 88, full: 58 }, damage: 0, schools: 0,
     life: { birth: 7, mature: 34, matureTime: 230, hunger: 0.11, brood: 2, cost: 40, rest: 230, graze: { rate: 0.5, until: ALWAYS, eats: { benthos: 1 } }, crowd: 1, call: 60 },
+  },
+  {
+    id: 'swampeel', kind: 'fish', name: 'タウナギ', gives: 'store',
+    note: '赤褐色の細長い体に、ひれが見当たらない。昼は田んぼや沼の泥底にひそみ、時々水面へ息をしに上がる。',
+    motion: 'swim', size: [35, 55], girth: [0.025, 0.027], giant: 80, population: 0, height: [2, 16], breath: 65, stance: 0.03, hugs: true, nocturnal: true, rests: { at: 'bed', share: 0.85 },
+    cruise: 1.4, burst: 9, sight: 9, alarm: 8, diet: ['earthworm', ...SHRIMPS, ...CRAYFISHES, 'tadpole', 'pondfrog', 'ricefish', 'mosquitofish', 'goldenmoroko', 'fieldgudgeon', 'loach'], hunt: { from: 86, full: 56 }, damage: 0, schools: 0,
+    life: { birth: 7, mature: 35, matureTime: 235, hunger: 0.11, brood: 2, cost: 40, rest: 230, graze: { rate: 0.6, until: ALWAYS, eats: { benthos: 1 } }, crowd: 1, call: 60 },
   },
   {
     id: 'catfish', kind: 'fish', name: 'ナマズ', gives: 'bite',
     note: '平たい大きな頭に、長いひげ。濁った水底に伏せて待ち、通りかかった魚を一息に吸い込む。',
-    motion: 'swim', size: [34, 50], girth: [0.07, 0.09], giant: 70, population: 2, height: [2, 14], stance: 0.12, hugs: true, rests: { at: 'bed', share: 0.8 },
-    cruise: 1.7, burst: 12, sight: 14, alarm: 10, diet: [...SHRIMPS, ...CRAYFISHES, ...FROGS, 'minnow', 'sweetfish', 'hunter', 'moroko', 'bitterling', 'loach', 'goby', 'mahaze', 'crucian', 'smelt'], hunt: { from: 66, full: 42 }, damage: 46, schools: 0,
+    motion: 'swim', size: [34, 50], girth: [0.07, 0.09], giant: 70, population: 2, height: [2, 14], stance: 0.12, hugs: true, nocturnal: true, rests: { at: 'bed', share: 0.8 },
+    cruise: 1.7, burst: 12, sight: 14, alarm: 10, diet: [...SHRIMPS, ...CRAYFISHES, ...FROGS, 'minnow', 'sweetfish', 'hunter', 'moroko', 'bitterling', 'loach', 'goby', 'mahaze', 'crucian', 'smelt', 'fieldgudgeon', 'goldenmoroko', 'rosybitterling', 'mosquitofish', 'mudgudgeon', 'higai', 'pikegudgeon', 'sleeper', 'wataka'], hunt: { from: 66, full: 42 }, damage: 46, schools: 0,
     life: { birth: 8, mature: 34, matureTime: 240, hunger: 0.13, brood: 2, cost: 38, rest: 230, graze: { rate: 1.6, until: 13, eats: { benthos: 1 } }, crowd: 3, call: 60 },
   },
   {
     id: 'seabass', kind: 'fish', name: 'スズキ', gives: 'bite',
     note: '銀色の大きな体と、しゃくれた下あご。小魚の群れに、離れた所から一気に突っ込む。河口の開けた所では、気を抜かないこと。',
     motion: 'swim', size: [50, 80], girth: [0.06, 0.1], giant: 100, population: 0, height: [5, 25],
-    cruise: 3.6, burst: 13.5, sight: 22, alarm: 14, diet: [...SHRIMPS, 'gizzardshad', 'mullet', 'halfbeak', 'mahaze', 'minnow', 'redfin'], hunt: { from: 64, full: 40 }, damage: 52, schools: 0,
+    cruise: 3.6, burst: 13.5, sight: 22, alarm: 14, diet: [...SHRIMPS, 'gizzardshad', 'mullet', 'halfbeak', 'mahaze', 'minnow', 'redfin', 'ponyfish', 'biringo'], hunt: { from: 64, full: 40 }, damage: 52, schools: 0,
     life: { birth: 10, mature: 50, matureTime: 290, hunger: 0.17, brood: 2, cost: 37, rest: 240, graze: { rate: 1.6, until: 23, eats: { benthos: 0.6, plankton: 0.4 } }, crowd: 1, call: 60 },
   },
   {
     id: 'taimen', kind: 'fish', name: 'イトウ', gives: 'bite',
     note: '幻とも呼ばれる、大きなサケの仲間。川の深みをゆっくり巡り、自分の半分ほどの魚まで襲う。',
     motion: 'swim', size: [38, 50], girth: [0.06, 0.09], giant: 110, population: 0, height: [4, 18],
-    cruise: 3, burst: 13, sight: 21, alarm: 14, diet: ['bullfrog', 'minnow', 'sweetfish', 'hunter', 'bass', 'redfin', 'crucian', 'whitecrucian', 'cherrysalmon', 'smelt', 'mullet', 'gizzardshad', 'halfbeak', 'maruta'], hunt: { from: 64, full: 40 }, damage: 52, schools: 0,
+    cruise: 3, burst: 13, sight: 21, alarm: 14, diet: ['bullfrog', 'minnow', 'sweetfish', 'hunter', 'bass', 'redfin', 'crucian', 'whitecrucian', 'cherrysalmon', 'smelt', 'mullet', 'gizzardshad', 'halfbeak', 'maruta', 'willowgudgeon', 'higai', 'wataka', 'kokanee'], hunt: { from: 64, full: 40 }, damage: 52, schools: 0,
     life: { birth: 8, mature: 38, matureTime: 250, hunger: 0.17, brood: 2, cost: 37, rest: 230, graze: { rate: 1.6, until: 13, eats: { benthos: 1 } }, crowd: 1, call: 60 },
+  },
+  {
+    id: 'lakecatfish', kind: 'fish', name: 'ビワコオオナマズ', gives: 'bite',
+    note: 'しゃくれた大口と、紫に光る青黒い体。夜の沖を泳ぎ回り、大きな魚まで襲う湖のヌシ。沖へ出る前に、影を探すこと。',
+    motion: 'swim', size: [70, 95], girth: [0.073, 0.08], giant: 120, population: 0, height: [3, 22], stance: 0.115, nocturnal: true, rests: { at: 'bed', share: 0.3 },
+    cruise: 2.8, burst: 13.5, sight: 22, alarm: 14, diet: [...SHRIMPS, 'smelt', 'willowgudgeon', 'wataka', 'minnow', 'moroko', 'redfin', 'higai', 'crucian', 'whitecrucian', 'hunter', 'bass', 'rainbowtrout', 'kokanee'], hunt: { from: 62, full: 38 }, damage: 64, schools: 0,
+    life: { birth: 13, mature: 70, matureTime: 340, hunger: 0.13, brood: 2, cost: 37, rest: 270, graze: { rate: 1.6, until: 30, eats: { benthos: 0.6, plankton: 0.4 } }, crowd: 1, call: 60 },
   },
   {
     id: 'akame', kind: 'fish', name: 'アカメ', gives: 'bite',
     note: '暗がりで赤く光る目と、盛り上がった背。河口の深みの物陰で待ち、通りかかった魚を水ごと吸い込む。河口でいちばん大きな魚。',
     motion: 'swim', size: [60, 90], girth: [0.07, 0.14], giant: 130, population: 0, height: [3, 14],
-    cruise: 2.4, burst: 14, sight: 20, alarm: 14, diet: [...SHRIMPS, 'redclawcrab', 'mittencrab', 'mullet', 'gizzardshad', 'blackbream', 'redfin', 'crucian', 'minnow'], hunt: { from: 62, full: 38 }, damage: 62, schools: 0,
+    cruise: 2.4, burst: 14, sight: 20, alarm: 14, diet: [...SHRIMPS, 'redclawcrab', 'mittencrab', 'mullet', 'gizzardshad', 'blackbream', 'redfin', 'crucian', 'minnow', 'ponyfish'], hunt: { from: 62, full: 38 }, damage: 62, schools: 0,
     life: { birth: 12, mature: 60, matureTime: 330, hunger: 0.14, brood: 2, cost: 37, rest: 260, graze: { rate: 1.6, until: 28, eats: { benthos: 0.6, plankton: 0.4 } }, crowd: 1, call: 60 },
   },
 ];

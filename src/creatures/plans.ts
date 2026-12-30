@@ -1,29 +1,46 @@
+import { ABURABOTE } from './aburabote/skin';
 import { ABURAHAYA } from './aburahaya/skin';
 import { ABURAZEMI } from './aburazemi/skin';
 import { AKAME } from './akame/skin';
 import { AKATEGANI } from './akategani/skin';
+import { AKAZA } from './akaza/skin';
 import { AKIAKANE } from './akiakane/skin';
 import { AMAGAERU } from './amagaeru/skin';
 import { AMAGO } from './amago/skin';
 import { AMENBO } from './amenbo/skin';
 import { AYU } from './ayu/skin';
+import { BARATANAGO } from './baratanago/skin';
+import { BIRINGO } from './biringo/skin';
+import { BIWAKOONAMAZU } from './biwakoonamazu/skin';
 import { BLUEGILL } from './bluegill/skin';
 import { BORA } from './bora/skin';
 import { CRAYFISH } from './crayfish/skin';
 import { DOJO } from './dojo/skin';
+import { DONKO } from './donko/skin';
 import { GENGORO } from './gengoro/skin';
+import { GIGI } from './gigi/skin';
 import { GINBUNA } from './ginbuna/skin';
 import { HASU } from './hasu/skin';
 import { HERABUNA } from './herabuna/skin';
 import { HIGURASHI } from './higurashi/skin';
+import { HIIRAGI } from './hiiragi/skin';
+import { HIMEMASU } from './himemasu/skin';
+import { HONMOROKO } from './honmoroko/skin';
 import { HOTARU } from './hotaru/skin';
+import { HOTOKEDOJO } from './hotokedojo/skin';
 import { IMORI } from './imori/skin';
 import { ITOU } from './itou/skin';
+import { ITOYO } from './itoyo/skin';
 import { IWANA } from './iwana/skin';
+import { KADAYASHI } from './kadayashi/skin';
 import { KAGERO } from './kagero/skin';
+import { KAJIKA } from './kajika/skin';
+import { KAMATSUKA } from './kamatsuka/skin';
 import { KAMURUCHI } from './kamuruchi/skin';
 import { KASUMISANSHO } from './kasumisansho/skin';
+import { KAWABATAMOROKO } from './kawabatamoroko/skin';
 import { KAWAGERA } from './kawagera/skin';
+import { KAWAHIGAI } from './kawahigai/skin';
 import { KAWAMUTSU } from './kawamutsu/skin';
 import { KOI } from './koi/skin';
 import { KONOSHIRO } from './konoshiro/skin';
@@ -45,8 +62,11 @@ import { NUMAEBI } from './numaebi/skin';
 import { OIKAWA } from './oikawa/skin';
 import { ONIYANMA } from './oniyanma/skin';
 import { OSANSHO } from './osansho/skin';
+import { OSHOROKOMA } from './oshorokoma/skin';
 import { OTAMAJAKUSHI } from './otamajakushi/skin';
+import { OYANIRAMI } from './oyanirami/skin';
 import type { View } from './portraits';
+import { RURIYOSHINOBORI } from './ruriyoshinobori/skin';
 import { SAWAGANI } from './sawagani/skin';
 import { SAYORI } from './sayori/skin';
 import type { Plan } from './shoal';
@@ -56,16 +76,20 @@ import { SUJIEBI } from './sujiebi/skin';
 import { SUPPON } from './suppon/skin';
 import { SUZUKI } from './suzuki/skin';
 import { TAGAME } from './tagame/skin';
+import { TAMOROKO } from './tamoroko/skin';
 import { TANAGO } from './tanago/skin';
 import { TANIGAWA } from './tanigawa/skin';
+import { TAUNAGI } from './taunagi/skin';
 import { TENAGAEBI } from './tenagaebi/skin';
 import { TONOSAMABATTA } from './tonosamabatta/skin';
 import { TONOSAMAGAERU } from './tonosamagaeru/skin';
+import { TSUCHIFUKI } from './tsuchifuki/skin';
 import { UGUI } from './ugui/skin';
 import { UNAGI } from './unagi/skin';
 import { USHIGAERU } from './ushigaeru/skin';
 import { WAKASAGI } from './wakasagi/skin';
 import { WANIGAME } from './wanigame/skin';
+import { WATAKA } from './wataka/skin';
 import { YAMAME } from './yamame/skin';
 import { YOSHINOBORI } from './yoshinobori/skin';
 
@@ -138,6 +162,30 @@ export const PLANS: Readonly<Record<SpeciesId, Plan>> = {
   halfbeak: SAYORI,
   mahaze: MAHAZE,
   puffer: KUSAFUGU,
+  mosquitofish: KADAYASHI,
+  goldenmoroko: KAWABATAMOROKO,
+  stickleback: ITOYO,
+  rosybitterling: BARATANAGO,
+  oilybitterling: ABURABOTE,
+  fieldgudgeon: TAMOROKO,
+  willowgudgeon: HONMOROKO,
+  higai: KAWAHIGAI,
+  ponyfish: HIIRAGI,
+  biringo: BIRINGO,
+  cobaltgoby: RURIYOSHINOBORI,
+  sculpin: KAJIKA,
+  torrentcatfish: AKAZA,
+  hotokeloach: HOTOKEDOJO,
+  mudgudgeon: TSUCHIFUKI,
+  pikegudgeon: KAMATSUKA,
+  eyespotperch: OYANIRAMI,
+  sleeper: DONKO,
+  gigi: GIGI,
+  wataka: WATAKA,
+  dollyvarden: OSHOROKOMA,
+  kokanee: HIMEMASU,
+  swampeel: TAUNAGI,
+  lakecatfish: BIWAKOONAMAZU,
 };
 
 /** 図鑑で、真横から見ると形が分かりにくい種 */

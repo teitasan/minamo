@@ -10,7 +10,7 @@ import { Population } from './population';
 test('全区間で個体数が保存され、区間間の移入と移出が釣り合う', () => {
   const world = new Population(1);
   expect(Object.keys(world.areas)).toEqual(AREAS.map((a) => a.id));
-  expect(world.all.length).toBe(542);
+  expect(world.all.length).toBe(643);
   expect(world.step(4.99)).toBe(false);
   expect(world.step(0.01)).toBe(true);
   world.step(175);
