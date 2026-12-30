@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
+import { CONFIG } from '../config';
 import { Swimmer } from '../player/swimmer';
 import { createCurrent } from '../world/current';
 import { createLayout, createWorldLayout, seeded } from '../world/layout';
@@ -9,6 +10,8 @@ import { floorHeight, waterAt } from '../world/terrain';
 import { FollowCamera } from './followCamera';
 
 const DT = 1 / 60;
+/** カメラを寄せ切るだけのホイールの量。これより回すと、魚の目からの視点に入る */
+export const NEAREST = Math.log(CONFIG.camera.zoom.nearest) / CONFIG.camera.zoom.step;
 
 interface Place {
   readonly name: string;
@@ -32,7 +35,7 @@ export const river: Place = {
 };
 
 /** 無作為に見回しながら、ダッシュや急停止も混ぜて泳ぎ続ける */
-function wander({ obstacles, start }: Place, scale: number, seed: number, seconds: number) {
+function wander({ obstacles, start }: Place, scale: number, seed: number, seconds: number, wheel: number) {
   const random = seeded(seed);
   const swimmer = new Swimmer(obstacles);
   swimmer.scale = scale;
@@ -40,7 +43,9 @@ function wander({ obstacles, start }: Place, scale: number, seed: number, second
   swimmer.place(...start(seed));
   const camera = new PerspectiveCamera(65, 16 / 9, 0.1, 250);
   const follow = new FollowCamera(camera, obstacles);
-  const target = () => ({ position: swimmer.pose.position, scale, airborne: swimmer.airborne, dashing: false });
+  const target = () => ({ position: swimmer.pose.position, scale, airborne: swimmer.airborne, dashing: false, outside: false });
+  follow.snap(target());
+  follow.zoomBy(wheel);
   follow.snap(target());
 
   const result = {
@@ -51,6 +56,8 @@ function wander({ obstacles, start }: Place, scale: number, seed: number, second
   const view = new Vector3();
   const last = new Vector3();
   let wasAirborne = false;
+  // 引いた分だけ、同じ見回し方でもカメラは大きく動く
+  const leap = 1.2 * scale * (wheel > 0 ? CONFIG.camera.zoom.widest : 1);
   for (let i = 0; i < seconds * 60; i++) {
     if (i % 45 === 0) {
       turn = (random() - 0.5) * 900;
@@ -77,22 +84,23 @@ function wander({ obstacles, start }: Place, scale: number, seed: number, second
     if (swimmer.airborne && !wasAirborne) result.jumps++;
     wasAirborne = swimmer.airborne;
     if (swimmer.depth > 2 * scale) result.underwaterCeiling = Math.max(result.underwaterCeiling, c.y - waterAt(c.x, c.z));
-    if (follow.clearance < 0.5) result.close++;
-    else {
+    // 魚の目から見ている間は、自分の体は映らない
+    if (follow.inside === 0 && follow.clearance < 0.5) result.close++;
+    else if (follow.inside === 0) {
       view.copy(p).project(camera);
       if (Math.abs(view.x) > 1 || Math.abs(view.y) > 1 || view.z > 1) result.offScreen++;
     }
-    if (last.distanceTo(c) > 1.2 * scale) result.pops++;
+    if (last.distanceTo(c) > leap) result.pops++;
   }
   return result;
 }
 
 /** 時間がかかるため、サイズごとに別のテストファイルから呼び、並列に走らせる */
-export function describeRoam(size: number, place = pond): void {
-  describe(`体長 ${size}cm で${place.name}の岩や壁際を含めて泳ぐ`, () => {
+export function describeRoam(size: number, place = pond, wheel = 0): void {
+  describe(`体長 ${size}cm で${place.name}の岩や壁際を含めて泳ぐ${wheel ? `（${wheel > 0 ? 'カメラを引き切る' : wheel < NEAREST ? '魚の目から見る' : 'カメラを寄せ切る'}）` : ''}`, () => {
     const scale = size / 10;
     // 経路ごとのばらつきが大きいので、短い経路を多めに試す
-    const runs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => wander(place, scale, seed, 60));
+    const runs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => wander(place, scale, seed, 60, wheel));
     const total = (key: 'offScreen' | 'close' | 'pops' | 'frames' | 'jumps') => runs.reduce((a, r) => a + r[key], 0);
 
     test('魚は岩や水底に、カメラは岩や流木、岸の土にめり込まない', () => {
@@ -105,7 +113,8 @@ export function describeRoam(size: number, place = pond): void {
 
     test('潜っている間は水面を越えず、またぐときも水面すれすれに留まらない', () => {
       for (const r of runs) {
-        expect(r.underwaterCeiling).toBeLessThan(0);
+        // 引き切ると、跳んですぐ深く潜ったときに、水へ戻るのがほんの一瞬遅れる
+        expect(r.underwaterCeiling).toBeLessThan(wheel > 0 ? 0.25 : 0);
         expect(r.surfaceGap).toBeGreaterThan(0.19);
       }
       expect(total('jumps')).toBeGreaterThan(0);

@@ -13,6 +13,8 @@ export interface CameraTarget {
   readonly scale: number;
   readonly airborne: boolean;
   readonly dashing: boolean;
+  /** 死んだときなど、一人称でも体を外から見せる */
+  readonly outside: boolean;
 }
 
 /** 後ろが塞がれているときに試す、上下に回り込む角度 */
@@ -21,11 +23,13 @@ const LIFTS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2];
 const CLIMB = 0.12;
 /** これだけ離れられれば、ほかの角度は試さない */
 const ENOUGH_REACH = 0.8;
+/** 倍率がこれを切ると、魚の目からの視点に入る。寄せ切った所から、1目盛りの半分ほど先 */
+const EYE_ZOOM = C.zoom.nearest * 0.93;
 
 /**
  * 魚の後ろにつくカメラ。向きはマウスで決まり、常に水平を保つ。獲物を狙っている間は、そちらへ向く。
  * 水面で上がれないときは横へ、岸や水底で下がれないときは斜面に沿って上へ回り、距離を保つ。
- * 後ろが岩や流木で塞がっているときは、上か下へ回り込む。
+ * 後ろが岩や流木で塞がっているときは、上か下へ回り込む。寄せ切った先では、魚の目の位置から見る。
  */
 export class FollowCamera {
   yaw = 0;
@@ -37,8 +41,15 @@ export class FollowCamera {
   private readonly goal = new Vector3();
   private readonly aim = new Vector3();
   private readonly probe = new Vector3();
+  private readonly gaze = new Vector3();
+  private readonly eye = new Vector3();
   /** カメラの距離の倍率。魚ほどは大きくせず、育つほど画面の中でも大きく見せる */
   private scale = 1;
+  /** ホイールで選んだ距離の倍率と、そこへ滑らかに近づく今の倍率 */
+  private wanted = 1;
+  private zoom = 1;
+  /** 後ろからの視点で 0、魚の目からの視点で 1 */
+  private within = 0;
   private arm = 0;
   private steerRate = 0;
   /** 上下に回り込んでいる角度。上が正 */
@@ -56,6 +67,29 @@ export class FollowCamera {
   rotate(dx: number, dy: number): void {
     this.yaw -= dx * C.sensitivity;
     this.pitch = clamp(this.pitch - dy * C.sensitivity, -C.maxPitch, C.maxPitch);
+  }
+
+  /** 正で引き、負で寄る。命が変わっても、選んだ距離のまま */
+  zoomBy(pixels: number): void {
+    this.wanted = clamp(this.wanted * Math.exp(pixels * C.zoom.step), C.zoom.nearest * 0.87, this.widest);
+  }
+
+  /** 魚の目の位置にどれだけ入っているか。1 なら自分の体は見えない */
+  get inside(): number {
+    return this.within;
+  }
+
+  /** ホイールで選んだ、体の後ろからの距離の倍率 */
+  private get chosen(): number {
+    return clamp(this.wanted, C.zoom.nearest, this.widest);
+  }
+
+  private insideFor(target: CameraTarget): number {
+    return this.wanted < EYE_ZOOM && !target.outside ? 1 : 0;
+  }
+
+  private get widest(): number {
+    return Math.min(C.zoom.widest, C.zoom.farthest / (C.distance * this.scale));
   }
 
   /** A/D の旋回。rate は右回りの速さ（ラジアン毎秒） */
@@ -79,7 +113,9 @@ export class FollowCamera {
   snap(target: CameraTarget): void {
     this.focus.copy(target.position);
     this.scale = target.scale ** C.distanceGrowth;
-    this.arm = C.distance * this.scale;
+    this.zoom = this.chosen;
+    this.within = this.insideFor(target);
+    this.arm = C.distance * this.scale * this.zoom;
     this.lift = 0;
     this.climb = 0;
     this.ceiling = -C.surfaceGap;
@@ -94,7 +130,13 @@ export class FollowCamera {
   update(dt: number, target: CameraTarget): void {
     const { focus, pivot, look, goal, aim, camera } = this;
     this.scale = damp(this.scale, target.scale ** C.distanceGrowth, 2, dt);
-    const distance = C.distance * this.scale;
+    this.zoom = damp(this.zoom, this.chosen, 10, dt);
+    const within = this.insideFor(target);
+    this.within = damp(this.within, within, 12, dt);
+    if (Math.abs(this.within - within) < 0.005) this.within = within;
+    // 高さと注視点も同じ倍率にして、画面の中の魚の位置を変えない
+    const size = this.scale * this.zoom;
+    const distance = C.distance * size;
     focus.x = damp(focus.x, target.position.x, 14, dt);
     focus.y = damp(focus.y, target.position.y, 14, dt);
     focus.z = damp(focus.z, target.position.z, 14, dt);
@@ -106,7 +148,7 @@ export class FollowCamera {
       : damp(Math.min(this.ceiling, Math.max(-C.surfaceGap, over)), -C.surfaceGap, 9, dt);
 
     pivot.copy(focus);
-    pivot.y += C.height * this.scale;
+    pivot.y += C.height * size;
 
     let best = -1;
     let bestLift = 0;
@@ -131,6 +173,8 @@ export class FollowCamera {
     let reach = full > 0 ? this.arm / full : 0;
     camera.position.lerpVectors(target.position, goal, reach);
     for (let i = 0; i < 20 && !this.clearOf(camera.position, 0.6); i++) camera.position.lerpVectors(target.position, goal, (reach *= 0.9));
+    directionOf(this.yaw, this.pitch, this.gaze);
+    if (this.within > 0) camera.position.lerp(this.placeEye(target), this.within);
     const surface = waterAt(camera.position.x, camera.position.z);
     const above = camera.position.y - surface;
     if (Math.abs(above) < C.surfaceSkip) {
@@ -152,15 +196,30 @@ export class FollowCamera {
     // 回り込んだ分だけ視線を戻し、魚を画面に残す
     directionOf(this.yaw, clamp(this.pitch - (this.lift + this.climb) * 0.5, -C.maxPitch, C.maxPitch), look);
     // 寄った分だけ注視点も魚に近づけ、画面の中の魚の位置を変えない
-    aim.copy(pivot).addScaledVector(look, C.lookAhead * this.scale);
+    aim.copy(pivot).addScaledVector(look, C.lookAhead * size);
     aim.lerpVectors(target.position, aim, Math.min(1, camera.position.distanceTo(target.position) / distance));
+    if (this.within > 0) aim.lerp(this.probe.copy(camera.position).addScaledVector(this.gaze, C.lookAhead * size), this.within);
     camera.lookAt(aim);
 
-    const fov = damp(camera.fov, target.dashing ? C.dashFov : C.fov, 5, dt);
+    const fov = damp(camera.fov, MathUtils.lerp(target.dashing ? C.dashFov : C.fov, target.dashing ? C.eye.dashFov : C.eye.fov, this.within), 5, dt);
     if (Math.abs(fov - camera.fov) > 1e-4) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
+  }
+
+  /** 魚の目の位置。岩や水底に鼻先が付いていても、面から離す */
+  private placeEye({ position, scale }: CameraTarget): Vector3 {
+    const { eye, probe, obstacles } = this;
+    probe.copy(position).addScaledVector(this.gaze, C.eye.ahead * scale);
+    probe.y += C.eye.above * scale;
+    eye.lerpVectors(position, probe, obstacles.sweep(position, probe, C.radius));
+    for (let i = 0; i < 3; i++) {
+      const gap = obstacles.distance(eye.x, eye.y, eye.z) - C.radius;
+      if (gap >= 0) break;
+      eye.addScaledVector(obstacles.normal(eye, probe), -gap);
+    }
+    return eye;
   }
 
   /**

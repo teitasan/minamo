@@ -218,6 +218,7 @@ const target = () => ({
   scale: game.player.scale,
   airborne: game.player.airborne,
   dashing: game.dashing,
+  outside: !!game.death || !!game.next,
 });
 
 /** 新しい体で泳ぎ始める */
@@ -243,6 +244,7 @@ function begin(lineage = FIRST, observing = false) {
 
 const input = createInput(renderer.domElement, {
   look: (dx, dy) => follow.rotate(dx, dy),
+  zoom: (pixels) => follow.zoomBy(pixels),
   bite: () => game.bite(),
   aim() {
     if (!game.toggleLock(follow.yaw, follow.pitch) && !game.death) hud.say('狙える相手がいない');
@@ -391,7 +393,8 @@ function drawPlayer(dt: number) {
   fish.end();
   // 近すぎるときは透かして前を見えるようにし、噛まれた直後は点滅させる
   const blink = safeTime > 0 && game.bites > 0 && Math.sin(safeTime * 28) > 0 ? 0.4 : 1;
-  fish.setVisibility((0.25 + 0.75 * follow.clearance) * blink, player.airborne);
+  fish.setVisibility((0.25 + 0.75 * follow.clearance) * blink * (1 - follow.inside), player.airborne);
+  fish.group.visible = follow.inside < 1;
 }
 
 /** 食べた獲物を、口の奥へ引き込みながら小さくする */
@@ -465,12 +468,17 @@ function bearingTo(point: THREE.Vector3): number {
   return Math.atan2(view.x, view.z > 0 ? Math.min(up, -Math.abs(view.z) * 0.5) : up);
 }
 
+/** 自分の体が画面に映る所。魚の目から見ている間は、画面の真ん中とする */
+function bodyInView(out: THREE.Vector3): THREE.Vector3 {
+  return follow.inside > 0.5 ? camera.getWorldDirection(out).multiplyScalar(3 * game.player.scale).add(camera.position) : out.copy(pose.position);
+}
+
 /** スタミナを出す所。弧は、後ろから見た体にかからない大きさにする */
 function breathOf(): Breath | null {
   if (game.death || game.next) return null;
   const { scale } = game.player;
-  const away = camera.position.distanceTo(pose.position);
-  view.copy(pose.position).project(camera);
+  const away = camera.position.distanceTo(bodyInView(view));
+  view.project(camera);
   if (view.z > 1) return null;
   const pixels = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / away;
   return {
@@ -485,11 +493,12 @@ function breathOf(): Breath | null {
 function drawTug() {
   const { fight, tip, warning } = game.angler;
   if (!fight) return hud.tug(null);
-  view.copy(pose.position).project(camera);
+  const body = bodyInView(place).clone();
+  view.copy(body).project(camera);
   const x = ((view.x + 1) / 2) * innerWidth;
   const y = ((1 - view.y) / 2) * innerHeight;
   // 魚のそばの糸を画面に写し、見えている糸と矢印の向きを必ず揃える
-  view.subVectors(tip, pose.position).setLength(game.player.scale).add(pose.position).project(camera);
+  view.subVectors(tip, pose.position).setLength(game.player.scale).add(body).project(camera);
   const angle = Math.atan2(((view.x + 1) / 2) * innerWidth - x, y - ((1 - view.y) / 2) * innerHeight);
   hud.tug({
     x,

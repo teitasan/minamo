@@ -437,6 +437,13 @@ export const CONFIG = {
     distance: 3.8,
     /** 体長に対する距離の伸び */
     distanceGrowth: 0.85,
+    /**
+     * ホイールで変える距離の倍率。nearest から widest まで。step はホイール1pxあたりの変わり方で、1目盛り（100px）で約15%。
+     * 大きな魚で引きすぎると濁りで自分が見えなくなるので、farthest より遠くへは引かない
+     */
+    zoom: { nearest: 0.45, widest: 2.5, farthest: 30, step: 0.0014 },
+    /** 寄せ切ってもう1目盛り回すと入る、魚の目からの視点。体の中心から前と上への位置（体長に対する割合）と、見える広さ */
+    eye: { ahead: 0.4, above: 0.08, fov: 78, dashFov: 86 },
     height: 0.6,
     /** 魚のどれだけ先を見るか */
     lookAhead: 1.6,

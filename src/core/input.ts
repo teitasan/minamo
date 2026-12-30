@@ -10,9 +10,12 @@ export interface Input {
   lock(): Promise<boolean>;
 }
 
+/** ホイールの量を行で知らせるブラウザでの、1行の高さ（px） */
+const LINE = 33;
+
 export function createInput(
   element: HTMLElement,
-  on: { look(dx: number, dy: number): void; bite(): void; aim(): void; cruise(): void; lockChange(locked: boolean): void },
+  on: { look(dx: number, dy: number): void; zoom(pixels: number): void; bite(): void; aim(): void; cruise(): void; lockChange(locked: boolean): void },
 ): Input {
   const keys = new Set<string>();
   const isLocked = () => document.pointerLockElement === element;
@@ -58,6 +61,16 @@ export function createInput(
   addEventListener('mousemove', (e) => {
     if (isLocked()) on.look(e.movementX, e.movementY);
   });
+  addEventListener(
+    'wheel',
+    (e) => {
+      if (!isLocked()) return;
+      // トラックパッドのつまむ操作で、ページごと拡大されないようにする
+      e.preventDefault();
+      on.zoom(e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1));
+    },
+    { passive: false },
+  );
   document.addEventListener('pointerlockchange', () => {
     release();
     on.lockChange(isLocked());
