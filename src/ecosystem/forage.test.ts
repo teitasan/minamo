@@ -26,15 +26,15 @@ function setup(seed: number, stream = 0) {
   const put = (id: SpeciesId, size: number, x: number, z: number, max: number, school = -1) => {
     const y = id === 'shrimp' ? floorHeight(x, z) + 0.1 : 18;
     const c = createCreature(speciesOf(id), size, school, new Vector3(x, y, z), seeded(seed));
-    c.energy = { max, current: max, exhausted: false };
+    c.energy = { health: 100, belly: max, stamina: 100, exhausted: false };
     eco.creatures.push(c);
     return c;
   };
   /** 満腹や空腹のまま seconds 秒過ごさせる */
   const run = (seconds: number, each?: () => void) => {
-    const held = eco.creatures.map((c) => [c, c.energy.max] as const);
+    const held = eco.creatures.map((c) => [c, c.energy.belly] as const);
     for (let i = 0; i < seconds * 60; i++) {
-      for (const [c, max] of held) c.energy = { max, current: max, exhausted: false };
+      for (const [c, max] of held) c.energy = { health: 100, belly: max, stamina: 100, exhausted: false };
       eco.step(DT, nobody);
       each?.();
     }

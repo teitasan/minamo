@@ -25,7 +25,7 @@ const cover = createCover(layout);
 const visitor = { position: new Vector3(...area.start), velocity: new Vector3(), size: 10, alive: false };
 const tally = (): Record<string, number> => Object.fromEntries(SPECIES.map((s) => [s.id, 0]));
 const meals = tally(), eaten = tally(), births = tally(), count = tally();
-/** 食べられたほかの死に方。spent は子を産んで1分以内、wounded は噛まれて1分以内に、腹が尽きたもの */
+/** 食べられたほかの死に方。spent は子を産んで1分以内、wounded は噛まれて1分以内に、HPが尽きたもの */
 const deaths = { starved: tally(), spent: tally(), wounded: tally() };
 const eco = new Ecosystem(
   obstacles,
@@ -61,7 +61,7 @@ inner.live = (c, dt) => {
 };
 inner.perish = (c) => {
   const lately = (at?: number) => at !== undefined && now - at < 60;
-  // 産んだその場で尽きたものは、産む側の処理の中で死ぬ
+  // 出産直後・負傷直後は時刻による分類。直接の死因とは限らない。
   const spent = lately(bred.get(c)) || (c.breedTime > 0 && c.breedTime > c.species.life!.rest * 0.79);
   deaths[spent ? 'spent' : lately(bitten.get(c)) ? 'wounded' : 'starved'][c.species.id]!++;
   perish.call(eco, c);
@@ -87,8 +87,8 @@ eco.populate(visitor);
 const tracked = SPECIES.filter((s) => !s.hours && s.id !== 'tadpole' && stockOf(area, s).population > 0);
 const start = Object.fromEntries(tracked.map((s) => [s.id, eco.count(s.id)]));
 const low = { ...start }, extinct: Record<string, number> = {};
-/** 種ごとの、活力の最大値の合計と数。腹の具合をならして見る */
-const fed = tally(), seen = tally();
+/** 種ごとの、満腹度の合計と数。腹の具合をならして見る */
+const fed = tally(), health = tally(), stamina = tally(), seen = tally();
 /** 1m 四方にいる、産んで増える生き物の数。いちばん混んだ所を、10秒ごとに足す */
 let packed = 0, packs = 0;
 let peak = 0;
@@ -98,6 +98,8 @@ console.log(
 );
 const round = (values: Record<string, number>, digits = 0) =>
   Object.fromEntries(Object.entries(values).filter(([, v]) => v).map(([k, v]) => [k, +v.toFixed(digits)]));
+const mean = (values: Record<string, number>) =>
+  Object.fromEntries(Object.keys(seen).filter((k) => seen[k]).map((k) => [k, Math.round(values[k]! / seen[k]!)]));
 for (let i = 0; i < +minutes * 3600; ++i) {
   now = i / 60;
   eco.sky = skyAt((CONFIG.day.start + i / 60 / CONFIG.day.length) % 1);
@@ -116,7 +118,9 @@ for (let i = 0; i < +minutes * 3600; ++i) {
     const cells = new Map<string, number>();
     for (const c of eco.creatures) {
       if (!c.species.life) continue;
-      fed[c.species.id]! += c.energy.max;
+      fed[c.species.id]! += c.energy.belly;
+      health[c.species.id]! += c.energy.health;
+      stamina[c.species.id]! += c.energy.stamina;
       seen[c.species.id]!++;
       const key = `${Math.floor(c.position.x / 10)},${Math.floor(c.position.z / 10)}`;
       cells.set(key, (cells.get(key) ?? 0) + 1);
@@ -136,7 +140,10 @@ for (let i = 0; i < +minutes * 3600; ++i) {
       eaten: round(eaten),
       births: round(births),
       deaths: Object.fromEntries(Object.entries(deaths).map(([cause, values]) => [cause, round(values)])),
-      energy: Object.fromEntries(Object.keys(seen).filter((k) => seen[k]).map((k) => [k, Math.round(fed[k]! / seen[k]!)])),
+      energy: mean(fed), // 旧形式の集計用
+      belly: mean(fed),
+      health: mean(health),
+      stamina: mean(stamina),
       wanted: round(wanted),
       taken: round(taken),
       diets: Object.fromEntries(Object.entries(diets).map(([k, v]) => [k, round(v)])),
@@ -144,7 +151,7 @@ for (let i = 0; i < +minutes * 3600; ++i) {
       msPerStep: +((performance.now() - began) / (i + 1)).toFixed(4),
     }),
   );
-  for (const values of [meals, eaten, births, fed, seen, ...Object.values(deaths)]) for (const s of SPECIES) values[s.id] = 0;
+  for (const values of [meals, eaten, births, fed, health, stamina, seen, ...Object.values(deaths)]) for (const s of SPECIES) values[s.id] = 0;
   for (const food in wanted) wanted[food] = taken[food] = 0;
   for (const k in diets) delete diets[k];
   packed = packs = 0;

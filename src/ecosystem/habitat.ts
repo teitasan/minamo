@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
-import type { SpeciesId } from '../creatures/species';
+import { fishStage } from '../rules/fishStages';
+import { speciesOf, type SpeciesId } from '../creatures/species';
 import type { Area } from '../world/areas';
 import { surfaceFlow } from '../world/current';
 import { groundAt } from '../world/look/floor';
@@ -37,57 +38,69 @@ export function affinity(id: SpeciesId, area: Area, at: Vector3, scale: number, 
   const calm = 1 - smoothstep(speed, 0.5, 4);
   const swift = smoothstep(speed, 1, 5);
   const lake = area.id === 'lake';
-  switch (id) {
-    case 'char': return 0.55 * shelter + 0.3 * calm + 0.15 * bed;
-    case 'cherrysalmon': {
-      // 速い筋と緩い淵の境。足元と少し離れた場所での流速差を見る。
-      const edge = Math.max(Math.abs(speed - surfaceFlow(x + 5, z, flow).length()),
-        Math.abs(speed - surfaceFlow(x, z + 5, flow).length()));
-      return 0.45 * smoothstep(edge, 0, 3) + 0.35 * bed + 0.2 * deep;
+  const stage = fishStage(speciesOf(id), scale * 10);
+  const adult = adultScore();
+  if (stage === 'adult') return adult;
+  // 成長に伴い、流れの弱い岸や遮蔽物から種ごとの餌場へ広がる。
+  const nursery = id === 'goby' || id === 'loach' || id === 'eel' || id === 'catfish'
+    ? 0.4 * bed + 0.35 * cover + 0.25 * calm
+    : id === 'smelt' ? 0.55 * calm + 0.45 * surface
+    : 0.4 * shallow + 0.35 * calm + 0.25 * cover;
+  return MathUtils.lerp(adult, nursery, stage === 'fry' ? 0.85 : 0.5);
+
+  function adultScore(): number {
+    switch (id) {
+      case 'char': return 0.55 * shelter + 0.3 * calm + 0.15 * bed;
+      case 'cherrysalmon': {
+        // 速い筋と緩い淵の境。足元と少し離れた場所での流速差を見る。
+        const edge = Math.max(Math.abs(speed - surfaceFlow(x + 5, z, flow).length()),
+          Math.abs(speed - surfaceFlow(x, z + 5, flow).length()));
+        return 0.45 * smoothstep(edge, 0, 3) + 0.35 * bed + 0.2 * deep;
+      }
+      case 'amago': {
+        if (scale < 1) return 0.5 * shallow + 0.5 * calm;
+        const rise = Math.max(floorHeight(x + 4, z), floorHeight(x - 4, z), floorHeight(x, z + 4), floorHeight(x, z - 4)) - floor;
+        return 0.45 * deep + 0.3 * smoothstep(rise, 0, 3) + 0.25 * calm;
+      }
+      case 'rainbowtrout': return lake ? 0.5 : swift;
+      case 'fatminnow': return 0.7 * bed + 0.3 * calm;
+      case 'sweetfish': {
+        const g = groundAt(x, z, floor);
+        return 0.4 * swift + 0.35 * Math.max(g.rock + g.gravel, shelter) + 0.25 * g.algae;
+      }
+      case 'minnow': return 0.55 * shallow + 0.25 * (1 - cover) + 0.2 * swift;
+      case 'dace': return 0.4 * surface + 0.25 * calm + 0.2 * cover + 0.15 * deep;
+      case 'redfin': return 0.6 * deep + 0.4 * calm;
+      case 'bass': return 0.6 * calm + 0.4 * (1 - cover);
+      case 'ricefish': return 0.4 * shallow + 0.3 * surface + 0.3 * calm;
+      // 岸から離れた、開けた水の中ほど
+      case 'smelt': return 0.5 * smoothstep(depth, 14, 38) + 0.3 * (1 - bed) + 0.2 * (1 - cover);
+      // 流れの当たる石の上と、その陰
+      case 'mayflynymph':
+      case 'stoneflynymph': {
+        const { rock, gravel } = groundAt(x, z, floor);
+        return 0.7 * Math.max(rock + gravel, shelter) + 0.3 * swift;
+      }
+      case 'moroko': return 0.5 * calm + 0.5 * groundAt(x, z, floor).mud;
+      case 'bitterling': return calm;
+      case 'loach':
+      case 'crucian':
+      case 'carp':
+      case 'catfish': {
+        const { mud, sand } = groundAt(x, z, floor);
+        if (id === 'catfish') return 0.35 * cover + 0.3 * mud + 0.2 * shallow + 0.15 * calm;
+        if (id === 'loach') return 0.4 * calm + 0.6 * mud + 0.3 * sand;
+        return 0.35 * bed + 0.25 * calm + 0.4 * (mud + (id === 'carp' ? sand : 0));
+      }
+      case 'whitecrucian': return 0.6 * (1 - bed) + 0.4 * calm;
+      case 'hunter': return 0.65 * weed + 0.35 * calm;
+      case 'goby': return groundAt(x, z, floor).gravel;
+      case 'barbel': return 0.5 * groundAt(x, z, floor).sand + 0.3 * bed + 0.2 * calm;
+      case 'eel': return 0.7 * cover + 0.3 * (scale < 2 ? shallow : deep);
+      case 'apex': return 0.38 * weed + 0.35 * shallow + 0.15 * calm + 0.12 * groundAt(x, z, floor).mud;
+      case 'taimen': return lake ? 0.5 : 0.5 * deep + 0.3 * calm + 0.2 * shelter;
+      default: return 0;
     }
-    case 'amago': {
-      if (scale < 1) return 0.5 * shallow + 0.5 * calm;
-      const rise = Math.max(floorHeight(x + 4, z), floorHeight(x - 4, z), floorHeight(x, z + 4), floorHeight(x, z - 4)) - floor;
-      return 0.45 * deep + 0.3 * smoothstep(rise, 0, 3) + 0.25 * calm;
-    }
-    case 'rainbowtrout': return lake ? 0.5 : swift;
-    case 'fatminnow': return 0.7 * bed + 0.3 * calm;
-    case 'sweetfish': {
-      const g = groundAt(x, z, floor);
-      return 0.4 * swift + 0.35 * Math.max(g.rock + g.gravel, shelter) + 0.25 * g.algae;
-    }
-    case 'minnow': return 0.55 * shallow + 0.25 * (1 - cover) + 0.2 * swift;
-    case 'dace': return 0.4 * surface + 0.25 * calm + 0.2 * cover + 0.15 * deep;
-    case 'redfin': return 0.6 * deep + 0.4 * calm;
-    case 'bass': return 0.6 * calm + 0.4 * (1 - cover);
-    case 'ricefish': return 0.4 * shallow + 0.3 * surface + 0.3 * calm;
-    // 岸から離れた、開けた水の中ほど
-    case 'smelt': return 0.5 * smoothstep(depth, 14, 38) + 0.3 * (1 - bed) + 0.2 * (1 - cover);
-    // 流れの当たる石の上と、その陰
-    case 'mayflynymph':
-    case 'stoneflynymph': {
-      const { rock, gravel } = groundAt(x, z, floor);
-      return 0.7 * Math.max(rock + gravel, shelter) + 0.3 * swift;
-    }
-    case 'moroko': return 0.5 * calm + 0.5 * groundAt(x, z, floor).mud;
-    case 'bitterling': return calm;
-    case 'loach':
-    case 'crucian':
-    case 'carp':
-    case 'catfish': {
-      const { mud, sand } = groundAt(x, z, floor);
-      if (id === 'catfish') return 0.35 * cover + 0.3 * mud + 0.2 * shallow + 0.15 * calm;
-      if (id === 'loach') return 0.4 * calm + 0.6 * mud + 0.3 * sand;
-      return 0.35 * bed + 0.25 * calm + 0.4 * (mud + (id === 'carp' ? sand : 0));
-    }
-    case 'whitecrucian': return 0.6 * (1 - bed) + 0.4 * calm;
-    case 'hunter': return 0.65 * weed + 0.35 * calm;
-    case 'goby': return groundAt(x, z, floor).gravel;
-    case 'barbel': return 0.5 * groundAt(x, z, floor).sand + 0.3 * bed + 0.2 * calm;
-    case 'eel': return 0.7 * cover + 0.3 * (scale < 2 ? shallow : deep);
-    case 'apex': return 0.38 * weed + 0.35 * shallow + 0.15 * calm + 0.12 * groundAt(x, z, floor).mud;
-    case 'taimen': return lake ? 0.5 : 0.5 * deep + 0.3 * calm + 0.2 * shelter;
-    default: return 0;
   }
 }
 

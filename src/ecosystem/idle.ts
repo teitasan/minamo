@@ -11,6 +11,7 @@ import { createCurrent } from '../world/current';
 import { createWorldLayout, seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
 import { waterAt } from '../world/terrain';
+import { Population } from './population';
 import { Ecosystem, type Visitor } from './ecosystem';
 
 const DT = 1 / 60;
@@ -24,12 +25,21 @@ function observe(area: Area, seed: number, minutes: number) {
   const visitor: Visitor = { position: new Vector3(...area.start), velocity: new Vector3(), size: 10, alive: false };
   const eco = new Ecosystem(obstacles, cover, seeded(seed), {
     eaten(prey, by) {
-      expect(biteChance(by.size, prey.size, prey.energy.max)).toBeGreaterThan(0);
+      expect(biteChance(by.size, prey.size, prey.energy.health)).toBeGreaterThan(0);
       meals[by.species.id] = (meals[by.species.id] ?? 0) + 1;
     },
   }, area, createCurrent(obstacles, cover));
+  const world = new Population(seed);
+  const zone = world.areas[area.id]!;
+  eco.population = zone;
   eco.populate(visitor);
-  const lowest: Record<string, number> = Object.fromEntries(SPECIES.map((s) => [s.id, eco.count(s.id)]));
+  // 実体がいない間も、背景を含む実数で絶滅を判定する。
+  const census = (s: typeof SPECIES[number]) => {
+    const g = zone.groups[s.id];
+    return g ? g.count : eco.count(s.id);
+  };
+  const lowest: Record<string, number> = Object.fromEntries(SPECIES.map((s) => [s.id, census(s)]));
+  const initial = { ...lowest };
   let deepest = Infinity;
   let highest = -Infinity;
   let farthest = 0;
@@ -39,8 +49,9 @@ function observe(area: Area, seed: number, minutes: number) {
   for (let i = 0; i < minutes * 3600; i++) {
     eco.sky = skyAt((CONFIG.day.start + (i * DT) / CONFIG.day.length) % 1);
     eco.step(DT, visitor);
+    if (world.step(DT)) eco.replenish(visitor);
     if (i % 30) continue;
-    for (const s of SPECIES) lowest[s.id] = Math.min(lowest[s.id]!, eco.count(s.id));
+    for (const s of SPECIES) lowest[s.id] = Math.min(lowest[s.id]!, census(s));
     for (const c of eco.creatures) {
       const { x, y, z } = c.position;
       if (!c.leaving && y <= waterAt(x, z) + 0.01) deepest = Math.min(deepest, obstacles.distance(x, y, z));
@@ -54,7 +65,10 @@ function observe(area: Area, seed: number, minutes: number) {
     }
     most = Math.max(most, eco.creatures.length);
   }
-  return { meals, lowest, deepest, highest, farthest, most, oversize };
+  // 実体同士の捕食が成立し、個体群との合算でも各捕食者が食べていること。
+  expect(Object.values(meals).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+  for (const g of Object.values(zone.groups)) meals[g.speciesId] = (meals[g.speciesId] ?? 0) + g.meals;
+  return { meals, initial, lowest, deepest, highest, farthest, most, oversize };
 }
 
 /** 普段は代表区間だけを動かす。配置を変えたら、地形の違う区間も同じ基準で調べる。 */
@@ -64,7 +78,7 @@ export function testReaches(reaches: readonly Area[], representative: number): v
 }
 
 export function testIdle(area: Area): void {
-  test(`${area.name}（${area.id}）：よそからの補充なしで、昼夜をまたいで10分放置しても、どの種も絶えず、増えすぎもせず、食物連鎖が回り続ける`, () => {
+  test(`${area.name}（${area.id}）：個体群と実体を連動して、昼夜をまたいで10分放置しても、どの種も絶えず、増えすぎもせず、食物連鎖が回り続ける`, () => {
     const r = observe(area, 1, 10);
     /** 一番減ったときの数を、乱数を変えた3回で平均する。1回では、わずかな違いで大きく揺れる。時間がかかるので、足りない種があるときだけ動かす */
     let runs: Record<string, number>[] | null = null;
@@ -82,7 +96,8 @@ export function testIdle(area: Area): void {
       const least = r.lowest[s.id]!;
       // 一度でも絶えたら、ほかの回がどうであっても落とす
       expect(least, s.name).toBeGreaterThanOrEqual(Math.min(1, population));
-      if (least < population / 3) expect(usual(s.id), `${s.name}（3回の平均）`).toBeGreaterThanOrEqual(population / 3);
+      const third = r.initial[s.id]! / 3;
+      if (least < third) expect(usual(s.id), `${s.name}（3回の平均）`).toBeGreaterThanOrEqual(third);
       // 大きな魚は10分に数回しか食べないので、相手の種までは問わない。
       // 藻だけで生きられるものは、広い川や、数匹しかいない種では、一度も狩らないことがある
       const grazer = (area.id !== 'pond' || population <= 3) && s.life?.graze.until === Infinity && s.life.graze.rate > 0;

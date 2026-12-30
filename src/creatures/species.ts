@@ -22,9 +22,9 @@ export interface Life {
   readonly mature: number;
   /** 満腹のまま成熟するまでの秒数 */
   readonly matureTime: number;
-  /** 空腹で活力の最大値が減る速さ（毎秒） */
+  /** 満腹度が減る速さ（毎秒） */
   readonly hunger: number;
-  /** 一度に産む数と、両親がそれぞれ失う活力の最大値、次に産めるまでの秒数 */
+  /** 一度に産む数と、両親がそれぞれ失う満腹度、次に産めるまでの秒数 */
   readonly brood: number;
   readonly cost: number;
   readonly rest: number;
@@ -90,7 +90,7 @@ export interface Species {
   readonly diet: readonly SpeciesId[];
   /** どれだけ腹が減ると狩りをするか。獲物を食べない種は null。小さな種はまめに食べ、大きな種ほど待つ。産める値（CONFIG.life.breedAt）を大きく下回るまで待たせると、子が産まれず絶えやすい */
   readonly hunt: Hunt | null;
-  /** 大人がプレイヤーに噛みついたときに、活力の最大値を削る量 */
+  /** 大人がプレイヤーに噛みついたときに、HPを削る量 */
   readonly damage: number;
   /** 群れの数。0 なら単独 */
   readonly schools: number;
@@ -203,7 +203,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'shrimp', kind: 'crustacean', name: 'テナガエビ', gives: 'guard',
     note: '体ほどもある長いはさみ脚で、水底の藻や死骸を食べる。驚くと後ろへ跳ねて砂に潜る。そっと近づくこと。',
-    motion: 'bottom', size: [5, 8], population: 26, height: [0, 8],
+    motion: 'bottom', size: [5, 8], population: 26, height: [0, 20],
     cruise: 0.5, burst: 9, sight: 0, alarm: 5, diet: [], hunt: null, damage: 0, schools: 0,
     life: { birth: 2, mature: 5, matureTime: 60, hunger: 0.29, brood: 2, cost: 46, rest: 30, graze: { rate: 2.5, until: ALWAYS, eats: { benthos: 0.45, detritus: 0.35, algae: 0.2 } }, crowd: 40 },
   },

@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import type { Species } from '../creatures/species';
-import { fullEnergy, type Energy } from '../rules/energy';
+import { fullVitals, type Vitals } from '../rules/vitals';
 import { growthTo, type Growth } from '../rules/growth';
 import type { Bite, Scrape } from './feeding';
 
@@ -35,8 +35,8 @@ export interface Creature extends Quarry {
   speed: number;
   /** 育ち方。育たない種は null */
   readonly growth: Growth | null;
-  /** 活力。プレイヤーと同じ仕組みで、max が空腹と耐久、current がスタミナ */
-  energy: Energy;
+  /** 体力・満腹度・スタミナはそれぞれ独立 */
+  energy: Vitals;
   /** 生まれてからの秒数。最初からいるものは Infinity */
   age: number;
   /** 次に産めるまでの時間 */
@@ -138,7 +138,7 @@ export function createCreature(
     // 乱数を余分に使うと暮らしの結果まで変わるので、育つ大きさの端数から作る
     species, quirk: (adult * 1000) % 1, size: 0, scale: 0, speed: 1, becomes, school,
     growth: life && growthTo(adult, life.birth, life.mature, life.matureTime),
-    energy: fullEnergy(), age: Infinity, breedTime: 0,
+    energy: fullVitals(), age: Infinity, breedTime: 0,
     position: position.clone(),
     velocity: new Vector3(),
     flow: new Vector3(),

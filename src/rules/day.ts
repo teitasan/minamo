@@ -33,7 +33,7 @@ export function isHour({ light, twilight }: Sky, hours: Hours): boolean {
   return hours === 'day' ? light > 0.6 : light < 0.25;
 }
 
-/** 魚を食べる魚が、普段よりどれだけ早い空腹で狩りを始めるか（活力の最大値の差）。朝夕は早く、昼は少し、夜は大きく控える */
+/** 魚を食べる魚が、普段よりどれだけ早い空腹で狩りを始めるか（満腹度の差）。朝夕は早く、昼は少し、夜は大きく控える */
 export const huntingMood = ({ light, twilight }: Sky): number =>
   H.duskHunt * twilight - (1 - twilight) * (H.dayCalm * light + H.nightRest * (1 - light));
 

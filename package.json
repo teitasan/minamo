@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "wiki": "rolldown wiki/build.ts -p node -f esm -o node_modules/.cache/wiki.mjs -e three && node node_modules/.cache/wiki.mjs"
+    "wiki": "rolldown wiki/build.ts -p node -f esm -o node_modules/.cache/wiki.mjs -e three && node node_modules/.cache/wiki.mjs",
+    "population:map": "rolldown checks/population-map.ts -p node -f esm -o node_modules/.cache/population-map.mjs -e three && node node_modules/.cache/population-map.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

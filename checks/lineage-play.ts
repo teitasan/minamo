@@ -10,7 +10,7 @@ import { FIRST, type Lineage } from '../src/rules/lineage';
 import { fillOf } from '../src/rules/vitals';
 
 declare const process: { argv: string[] };
-const [, , seed = '1', minutes = '22'] = process.argv;
+const [, , seed = '1', minutes = '22', home] = process.argv;
 if (!Number.isInteger(+minutes) || +minutes < 1 || !Number.isInteger(+seed)) {
   throw new Error('乱数の種と分数を確認してください');
 }
@@ -64,7 +64,8 @@ function route(start: Vector3, end: Vector3, radius: number): Vector3[] {
   return path.reverse();
 }
 
-let lineage: Lineage = FIRST;
+let lineage: Lineage = home ? { ...FIRST, home: home as Lineage['home'] } : FIRST;
+let previousGame: Game | undefined;
 let frame = 0;
 while (frame < +minutes * 3600) {
   const began = frame;
@@ -91,7 +92,7 @@ while (frame < +minutes * 3600) {
         freed++;
       },
     },
-    lineage,
+    lineage, false, previousGame?.passPopulation(),
   );
   game.populate();
   let target: Creature | null = null,
@@ -211,5 +212,14 @@ while (frame < +minutes * 3600) {
     end: true,
   });
   if (!game.next) break;
+  if (home) {
+    const child = new Game(obstacles, cover, random, {}, game.next, false, game.passPopulation());
+    child.populate();
+    child.step(1/60, intent);
+    if (child.death || !child.parent || child.lineage.generation !== 2) throw Error('世代交代失敗');
+    print({childStarted:child.lineage.generation,home:child.lineage.home,size:child.size});
+    break;
+  }
+  previousGame = game;
   lineage = game.next;
 }

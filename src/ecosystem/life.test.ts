@@ -19,7 +19,7 @@ function setup() {
     const c = createCreature(speciesOf(id), size, -1, new Vector3(x, y, z), seeded(5));
     c.yaw = 0;
     c.senseTime = 0;
-    c.energy = { max, current: max, exhausted: false };
+    c.energy = { health: 100, belly: max, stamina: 100, exhausted: false };
     eco.creatures.push(c);
     return c;
   };
@@ -32,11 +32,11 @@ function setup() {
 test('腹が減ると狩りをし、満腹なら獲物がそばにいても襲わない', () => {
   const hunt = (max: number) => {
     const s = setup();
-    const hunter = s.put('hunter', 20, 0, 0, max);
+    const hunter = s.put('hunter', 21, 0, 0, max);
     const prey = s.put('minnow', 8, 0, 5);
     prey.yaw = 0;
     s.run(4);
-    return { ate: !prey.alive, energy: hunter.energy.max };
+    return { ate: !prey.alive, energy: hunter.energy.belly };
   };
   expect(hunt(100).ate).toBe(false);
   const hungry = hunt(50);
@@ -96,7 +96,8 @@ test('満たされていれば育ち、空腹なら育たない', () => {
 
 test('餓死すると死骸が水底へ沈み、エビが食べに来る', () => {
   const s = setup();
-  s.put('bass', 30, 0, 0, 0.1, 10);
+  const starving = s.put('bass', 30, 0, 0, 0, 10);
+  starving.energy = { ...starving.energy, health: 1 };
   const shrimp = s.put('shrimp', 6, 4, 0, 30, floorHeight(4, 0));
   s.run(1);
   expect(s.eco.count('bass')).toBe(0);
@@ -106,18 +107,18 @@ test('餓死すると死骸が水底へ沈み、エビが食べに来る', () =>
   s.run(30);
   expect(carcass!.position.y).toBeLessThan(floorHeight(0, 0) + 1);
   expect(carcass!.food).toBeLessThan(food);
-  expect(shrimp.energy.max).toBeGreaterThan(50);
+  expect(shrimp.energy.belly).toBeGreaterThan(50);
   s.run(CONFIG.life.carcass.time);
   expect(s.eco.carcasses).toHaveLength(0);
 });
 
-test('満たされた大人が2匹近くにいると、活力を使って子を産む', () => {
+test('満たされた大人が2匹近くにいると、栄養を使って子を産む', () => {
   const s = setup();
   const pair = [s.put('hunter', 18, 0, 0), s.put('hunter', 18, 3, 0)];
   s.run(1);
   const { brood, cost, birth } = speciesOf('hunter').life!;
   expect(s.eco.count('hunter')).toBe(2 + brood);
-  for (const parent of pair) expect(parent.energy.max).toBeLessThan(100 - cost + 1);
+  for (const parent of pair) expect(parent.energy.belly).toBeLessThan(100 - cost + 1);
   // 空から落ちてくる虫は数えない
   const babies = s.eco.creatures.filter((c) => c.species.id === 'hunter' && !pair.includes(c));
   for (const baby of babies) expect(baby.size).toBeCloseTo(birth, 0);
@@ -153,12 +154,12 @@ test('混み合っていると産まず、減っても魚はよそから来な�
   expect(s.eco.count('insect')).toBe(speciesOf('insect').population);
 });
 
-test('近い大きさの相手に噛みつかれて逃げ延びると、活力の最大値が減り、弱りきると逃げられない', () => {
+test('近い大きさの相手に噛みつかれて逃げ延びると、HPが減り、弱りきると逃げられない', () => {
   const s = setup();
   const victim = s.put('hunter', 18);
   const from = new Vector3(0, 18, 2);
   expect(s.eco.wound(victim, from, 35)).toBe(true);
-  expect(victim.energy.max).toBe(65);
+  expect(victim.energy).toMatchObject({ health: 65, belly: 100, stamina: 100 });
   expect(s.eco.wound(victim, from, 35)).toBe(true);
   expect(s.eco.wound(victim, from, 35)).toBe(false);
 });
@@ -177,7 +178,7 @@ test('追跡中の天敵は通常の警戒範囲の外でも見つけ、境界�
   const flees = (distance: number) => {
     const { put, run } = setup();
     const prey = put('minnow', 8);
-    const hunter = put('hunter', 20, 0, distance);
+    const hunter = put('hunter', 21, 0, distance);
     hunter.mode = 'chase';
     hunter.target = prey;
     run(DT);
@@ -186,4 +187,30 @@ test('追跡中の天敵は通常の警戒範囲の外でも見つけ、境界�
   const range = speciesOf('minnow').alarm * 1.3;
   expect(flees(range - 0.001)).toBe(true);
   expect(flees(range)).toBe(false);
+});
+
+test('空腹の魚はスタミナを回復しながらHPを失い、食べれば傷が治り始める', () => {
+  const s = setup();
+  const fish = s.put('bass', 30, 0, 0, 0);
+  fish.energy = { ...fish.energy, stamina: 0, exhausted: true };
+  fish.hungerTime = 15;
+  s.run(10);
+  expect(fish.energy.stamina).toBe(100);
+  expect(fish.energy.exhausted).toBe(false);
+  expect(fish.energy.health).toBeCloseTo(100 - 1000 / CONFIG.vitals.starveTime);
+  const hp = fish.energy.health;
+  fish.energy = { ...fish.energy, belly: 90 };
+  s.run(1);
+  expect(fish.energy.health).toBeGreaterThan(hp);
+  expect(fish.energy.belly).toBeLessThan(90);
+});
+
+test('負傷だけでは満腹の魚は狩りを始めない', () => {
+  const s = setup();
+  const predator = s.put('hunter', 20);
+  predator.energy = { ...predator.energy, health: 10 };
+  s.put('minnow', 4, 0, 3);
+  s.run(DT);
+  expect(predator.mode).toBe('wander');
+  expect(predator.energy.belly).toBeGreaterThan(99);
 });

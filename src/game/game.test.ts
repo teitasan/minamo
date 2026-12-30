@@ -27,7 +27,7 @@ function setup({ observing = false, luck = 0, cover = (() => false) as Cover, ob
     const c = createCreature(speciesOf(id), size, -1, at, seeded(5));
     c.senseTime = 0;
     // 満腹だと狩りをしない
-    c.energy = { max: 60, current: 60, exhausted: false };
+    c.energy = { health: 100, belly: 60, stamina: 100, exhausted: false };
     game.ecosystem.creatures.push(c);
     return c;
   };
@@ -87,10 +87,12 @@ test('後ろの相手は狙わず、まだ食べられない相手は、ほか�
 test('食べられない大きな魚にも、噛みつけばゲージを削れ、弱らせれば食べられる', () => {
   const { game, put, run } = setup({ luck: 0.5 });
   const apex = put('apex', 45, 0, 2.5);
-  const before = apex.energy.max;
+  const before = apex.energy.health;
+  const start = game.player.pose.position.clone();
   let bites = 0;
   for (; apex.alive && bites < 60; bites++) {
-    // 逃げも襲いもさせず、噛み続ける
+    // 突進を繰り返して岸に達すると噛みつけないので、毎回同じ水中で試す
+    game.player.pose.position.copy(start)
     apex.position.copy(game.player.pose.position).add(new Vector3(0, 0, 2.5));
     apex.velocity.set(0, 0, 0);
     game.vitals = fullVitals();
@@ -99,8 +101,8 @@ test('食べられない大きな魚にも、噛みつけばゲージを削れ�
     game.bite();
     run(CONFIG.bite.cooldown + DT);
     if (bites === 0) {
-      expect(apex.energy.max).toBeLessThan(before - 2);
-      expect(apex.energy.max).toBeGreaterThan(before - 8);
+      expect(apex.energy.health).toBeLessThan(before - 2);
+      expect(apex.energy.health).toBeGreaterThan(before - 8);
       expect(apex.bitten).toBe(true);
     }
   }
@@ -118,7 +120,7 @@ test('天敵に襲われるかは、相手との大きさの比で決まる', ()
     game.player.scale = size / 10;
     const taimen = put('taimen', by, 0, 12);
     taimen.yaw = Math.PI;
-    taimen.energy = { max: 30, current: 30, exhausted: false };
+    taimen.energy = { health: 100, belly: 30, stamina: 100, exhausted: false };
     run(0.3);
     return game.chaser === taimen;
   };
@@ -133,7 +135,7 @@ test('大きな天敵は噛まれると襲い返してくる。小さな魚は�
   game.safeTime = 10;
   const apex = put('apex', 45, 0, 2.5);
   // 満腹で、食後の休みの最中でも怒る
-  apex.energy = { max: 100, current: 100, exhausted: false };
+  apex.energy = { health: 100, belly: 100, stamina: 100, exhausted: false };
   apex.hungerTime = 999;
   run(DT);
   game.bite();

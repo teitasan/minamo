@@ -1,37 +1,26 @@
 import { expect, test } from 'vitest';
-import { eat, fullEnergy, hurt, isDead, spend, tick, type Energy } from './energy';
+import { CONFIG } from '../config';
+import { eat, reproduce } from './energy';
+import { fullVitals, hurt, isDead, spend, tick } from './vitals';
 
-const run = (e: Energy, seconds: number) => {
-  for (let i = 0; i < seconds * 60; i++) e = tick(e, 1 / 60);
-  return e;
-};
-
-test('現在値は常に最大値以下', () => {
-  const e = hurt(fullEnergy(), 50);
-  expect(e).toMatchObject({ max: 50, current: 50 });
+test('食べても傷と息切れはその場で治らず、体長比に応じて腹だけが満たされる', () => {
+  const hungry = { ...spend(hurt(fullVitals(), 60), 100), belly: 40 };
+  expect(eat(hungry, 10, 8)).toEqual({ ...hungry, belly: 88 });
+  expect(eat(hungry, 10, 10).belly).toBe(CONFIG.energy.cap);
 });
 
-test('食べなければ3分以内に餓死する', () => {
-  expect(isDead(run(fullEnergy(), 150))).toBe(false);
-  expect(isDead(run(fullEnergy(), 180))).toBe(true);
+test('出産の消耗は満腹度だけに反映し、空腹になった瞬間には死なない', () => {
+  const parent = spend(hurt(fullVitals(), 40), 70);
+  const hungry = reproduce(parent, 120);
+  expect(hungry).toEqual({ ...parent, belly: 0 });
+  expect(isDead(hungry)).toBe(false);
+  expect(tick(hungry, 1).health).toBeLessThan(parent.health);
 });
 
-test('使い切ると息切れし、20まで戻ると解ける', () => {
-  let e = spend(fullEnergy(), 100);
-  expect(e.exhausted).toBe(true);
-  e = run(e, 1);
-  expect(e.exhausted).toBe(true);
-  e = run(e, 1);
-  expect(e.exhausted).toBe(false);
-});
-
-test('最大値が20を下回っていても息切れは解ける', () => {
-  const e = run(spend(hurt(fullEnergy(), 85), 100), 2);
-  expect(e.max).toBeLessThan(20);
-  expect(e.exhausted).toBe(false);
-});
-
-test('食べると最大値が戻るが、上限は超えない', () => {
-  expect(eat(hurt(fullEnergy(), 60), 10, 8).max).toBeCloseTo(88);
-  expect(eat(fullEnergy(), 10, 8).max).toBe(100);
+test('空腹でもスタミナが全快し、餓死の前に食べればHPが回復し始める', () => {
+  const empty = spend(reproduce(fullVitals(), 100), 100);
+  const weak = tick(empty, CONFIG.vitals.starveTime / 2);
+  expect(weak).toMatchObject({ health: 50, stamina: 100, exhausted: false });
+  expect(tick(eat(weak, 30, 10), 1).health).toBeGreaterThan(weak.health);
+  expect(isDead(tick(weak, CONFIG.vitals.starveTime / 2))).toBe(true);
 });

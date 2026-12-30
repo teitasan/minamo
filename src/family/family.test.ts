@@ -129,7 +129,7 @@ test('稚魚は、親のそばにいる間は襲われず、親が離れると�
   const hunter = createCreature(speciesOf('apex'), 40, -1, at, seeded(5));
   hunter.senseTime = 0;
   const hungry = () => {
-    hunter.energy = { max: 40, current: 40, exhausted: false };
+    hunter.energy = { health: 100, belly: 40, stamina: 100, exhausted: false };
     game.vitals = fullVitals();
     // 落ちてきた虫に気を取られないよう、片付けておく
     for (const c of game.ecosystem.creatures) if (c !== hunter) c.alive = false;
@@ -158,7 +158,7 @@ test('受け継いだ力は、泳ぐ速さ、跳ぶ高さ、食べられる相�
     game.safeTime = 0;
     const hunter = createCreature(speciesOf('hunter'), game.size * 2, -1, new Vector3(0, 0, 5).add(game.player.pose.position), seeded(5));
     hunter.senseTime = 0;
-    hunter.energy = { max: 60, current: 60, exhausted: false };
+    hunter.energy = { health: 100, belly: 60, stamina: 100, exhausted: false };
     game.ecosystem.creatures.push(hunter);
     for (let i = 0; i < 20 && !game.bites; i++) run(0.2);
     expect(game.bites).toBe(1);

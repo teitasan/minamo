@@ -5,6 +5,7 @@ import { Angler } from '../angler/angler';
 import type { Lure } from '../angler/lures';
 import type { Species } from '../creatures/species';
 import { isExposed, type Creature } from '../ecosystem/creature';
+import { Population } from '../ecosystem/population';
 import { Ecosystem, type Visitor } from '../ecosystem/ecosystem';
 import { findWater, Kin } from '../family/kin';
 import { Swimmer, type SwimIntent } from '../player/swimmer';
@@ -156,6 +157,7 @@ export class Game {
     private readonly events: GameEvents = {},
     readonly lineage: Lineage = FIRST,
     readonly observing = false,
+    public population?: Population,
   ) {
     this.player = new Swimmer(obstacles, (x, z, strength) => events.ripple?.(x, z, strength));
     this.player.scale = this.size / 10;
@@ -196,6 +198,8 @@ export class Game {
 
   /** 生き物を置く。まだ遠い水域には、近づいたときに置く */
   populate(): void {
+    this.population ??= new Population(Math.floor(this.random() * 0x100000000));
+    for (const h of this.habitats) h.ecosystem.population = this.population.areas[h.area.id];
     this.stocked = true;
     this.rouse();
   }
@@ -203,6 +207,8 @@ export class Game {
   /** 流れていくものを、隣の動いている水域へ渡す。渡せなければ false */
   private handOver(from: Area, c: Creature): boolean {
     const next = this.awake.find(({ area }) => area !== from && area === areaAt(c.position.x, c.position.z));
+    // 移動先に個体群がない種は、区間外の個体群には混ぜない。
+    if (c.species.life && this.population && !next?.ecosystem.population?.groups[(c.becomes ?? c.species).id]) return false;
     next?.ecosystem.adopt(c);
     return next !== undefined;
   }
@@ -251,10 +257,21 @@ export class Game {
     return this.awake.map((h) => h.ecosystem);
   }
 
-  /** 近くの水域を動かし、遠い水域は止めておく。見えない所なので、近づいたら続きから動き出す */
+  /** 世代交代時も同じ水域の個体群を引き継ぐ。 */
+  passPopulation(): Population | undefined {
+    for (const h of this.settled) h.ecosystem.release();
+    this.settled.clear();
+    return this.population;
+  }
+
+  /** 遠くの水域は個体群だけで進め、近くは一部を実体化する。 */
   private rouse(): void {
     const { x, z } = this.player.pose.position;
     this.awake = this.habitats.filter(({ area }) => area.gap(x, z) < CONFIG.ecosystem.wakeRange);
+    for (const h of this.settled) if (!this.awake.includes(h)) {
+      h.ecosystem.release();
+      this.settled.delete(h);
+    }
     for (const h of this.awake) {
       if (!this.stocked || this.settled.has(h)) continue;
       this.settled.add(h);
@@ -306,7 +323,7 @@ export class Game {
 
   /** 今噛みついたら食べられる確率 */
   chanceOf(c: Creature): number {
-    return biteChance(this.jaw, c.size, c.energy.max);
+    return biteChance(this.jaw, c.size, c.energy.health);
   }
 
   /** 噛みつける相手。ルアーは獲物と見分けずに扱う */
@@ -429,6 +446,9 @@ export class Game {
     for (const { ecosystem, visitor } of this.awake) {
       ecosystem.sky = sky;
       ecosystem.step(dt, visitor);
+    }
+    if (this.population?.step(dt)) {
+      for (const { ecosystem, visitor } of this.awake) ecosystem.replenish(visitor);
     }
     // 襲われたら狙いを外す。カメラが獲物を追い続けると、逃げる向きを選べない
     const chased = this.chaser !== null;

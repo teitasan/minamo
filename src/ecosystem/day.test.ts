@@ -23,7 +23,7 @@ function setup(time: number, seed = 6) {
     const c = createCreature(speciesOf(id), size, school, new Vector3(x, y, z), seeded(seed + eco.creatures.length));
     c.yaw = 0;
     c.senseTime = 0;
-    c.energy = { max, current: max, exhausted: false };
+    c.energy = { health: 100, belly: max, stamina: 100, exhausted: false };
     eco.creatures.push(c);
     return c;
   };
@@ -88,7 +88,7 @@ test('エビは、昼より夜によく歩く', () => {
       const { eco, put } = setup(time, seed);
       const shrimp = put('shrimp', 6, 0, 0);
       for (let i = 0; i < 40 * 60; i++) {
-        shrimp.energy = { max: 100, current: 100, exhausted: false };
+        shrimp.energy = { health: 100, belly: 100, stamina: 100, exhausted: false };
         eco.step(DT, nobody);
         if (Math.hypot(shrimp.velocity.x, shrimp.velocity.z) > 0.2) moving++;
       }

@@ -226,7 +226,7 @@ function begin(lineage = FIRST, observing = false) {
     testing = false;
     records = readRecords();
   }
-  game = new Game(obstacles, cover, Math.random, events, lineage, observing);
+  game = new Game(obstacles, cover, Math.random, events, lineage, observing, lineage === game.next ? game.passPopulation() : undefined);
   document.body.classList.toggle('observing', observing);
   game.sated = debug.on;
   game.populate();
@@ -439,7 +439,7 @@ function frameFor(c: Creature): Frame | null {
     y: ((1 - view.y) / 2) * innerHeight,
     chance: game.observing ? null : game.chanceOf(c),
     reachable: game.aimed === c,
-    gauge: !game.observing && c.bitten ? c.energy.max / CONFIG.energy.cap : null,
+    gauge: !game.observing && c.bitten ? c.energy.health / CONFIG.energy.cap : null,
   };
 }
 
