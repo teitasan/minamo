@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from 'three';
+import { createDebugLog, downloadDebugLog } from './debugLog';
 import { frameStats } from './frameStats';
 
 /** 文字を書き直す間隔（ミリ秒）。速すぎると読めず、書くこと自体も負荷になる */
@@ -65,6 +66,9 @@ export function createDebug(renderer: WebGLRenderer, changed: (on: boolean) => v
   const pen = graph.getContext('2d')!;
   const { info } = renderer;
   let gpu: ReturnType<typeof createGpuTimer> | null = null;
+  const log = createDebugLog(3600000 / REFRESH);
+  let session = 0;
+  let started = 0;
   let on = false;
   let last: number | null = null;
   let written = 0;
@@ -95,21 +99,33 @@ export function createDebug(renderer: WebGLRenderer, changed: (on: boolean) => v
     const ms = (n: number) => `${n.toFixed(1)} ms`;
     const count = (n: number) => n.toLocaleString('ja-JP');
     const { width, height } = renderer.domElement;
+    const updateMs = average(w => w.update);
+    const drawMs = average(w => w.draw);
+    const heapMiB = heap ? heap.usedJSHeapSize / 2 ** 20 : null;
+    log.add({
+      session, elapsed_s: (written - started) / 1000, fps, mean_ms: mean, worst_ms: worst,
+      update_ms: updateMs, draw_ms: drawMs, gpu_ms: spent, js_heap_MiB: heapMiB,
+      creatures, geometries: info.memory.geometries, textures: info.memory.textures,
+      calls: info.render.calls, triangles: info.render.triangles, width, height,
+    });
     text.textContent = [
       `${fps.toFixed(0)} fps　腹は減らない　M の地図で移動できる`,
       `1コマ　平均 ${ms(mean)}　最長 ${ms(worst)}`,
-      `CPU　進行 ${ms(average((w) => w.update))}　描画 ${ms(average((w) => w.draw))}`,
+      `CPU　進行 ${ms(updateMs)}　描画 ${ms(drawMs)}`,
       `GPU　${spent === null ? 'この環境では測れない' : ms(spent)}`,
       `描画 ${count(info.render.calls)} 回　三角形 ${count(info.render.triangles)}`,
       `解像度 ${width}×${height}（${renderer.getPixelRatio().toFixed(2)}倍）　生き物 ${count(creatures)}`,
-      `形 ${count(info.memory.geometries)}　絵 ${count(info.memory.textures)}${heap ? `　メモリ ${(heap.usedJSHeapSize / 2 ** 20).toFixed(0)} MB` : ''}`,
+      `形 ${count(info.memory.geometries)}　絵 ${count(info.memory.textures)}${heapMiB === null ? '' : `　JSヒープ ${heapMiB.toFixed(0)} MiB`}`,
+      `ログ ${count(log.size)} 件　L で CSV 保存`,
     ].join('\n');
     gaps = [];
     works = [];
   };
 
   addEventListener('keydown', (e) => {
-    if (e.code !== 'F3' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (on && e.code === 'KeyL' && !e.repeat && !e.isComposing) downloadDebugLog(log.csv());
+    if (e.code !== 'F3') return;
     // ブラウザの「次を検索」を開かせない
     e.preventDefault();
     if (e.repeat) return;
@@ -120,6 +136,10 @@ export function createDebug(renderer: WebGLRenderer, changed: (on: boolean) => v
     info.autoReset = !on;
     last = null;
     written = performance.now();
+    if (on) {
+      session++;
+      started = written;
+    }
     gaps = [];
     works = [];
     history.length = 0;
