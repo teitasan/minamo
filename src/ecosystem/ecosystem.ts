@@ -5,6 +5,7 @@ import { directionOf, shortestTurn } from '../core/angles';
 import { SPECIES, speciesOf, type Life, type Species, type SpeciesId } from '../creatures/species';
 import { appetite, huntingRange } from '../rules/appetite';
 import { biteChance, biteDamage } from '../rules/bite';
+import { bodyOf, overlap } from '../rules/body';
 import { cohesion, DAYTIME, dayPace, grazingDepth, huntingMood, isHour, predatorSight, prowl, restRatio, stillness, wariness, type Sky } from '../rules/day';
 import { bedShare, FOODS, grazeRate, menuOf, type Food } from '../rules/diet';
 import { eat, reproduce } from '../rules/energy';
@@ -324,6 +325,7 @@ export class Ecosystem {
       else this.swim(c, dt, visitor);
       this.animate(c, dt);
     }
+    this.partBodies(dt);
     this.sinkCarcasses(dt);
     this.renew(dt, visitor);
   }
@@ -814,9 +816,43 @@ export class Ecosystem {
     return false;
   }
 
+  /** 魚どうしの体がめり込んでいたら、小さいほうを大きく動かして離す */
+  private partBodies(dt: number): void {
+    const { margin, rate, speed } = C.apart;
+    const fish = this.creatures.filter((c) => c.alive && c.species.girth && !c.aloft).sort((a, b) => a.position.x - b.position.x);
+    const widest = fish.reduce((most, c) => Math.max(most, c.scale), 0);
+    const body = ({ species, position: { x, y, z }, yaw, pitch, scale }: Creature) => {
+      const [wide, tall] = species.girth!;
+      return bodyOf([x, y, z], yaw, pitch, scale, [wide * margin, tall * margin]);
+    };
+    for (let i = 0; i < fish.length; i++) {
+      const a = fish[i]!;
+      for (let k = i + 1; k < fish.length; k++) {
+        const b = fish[k]!;
+        if (b.position.x - a.position.x > (a.scale + widest) / 2) break;
+        // 噛みつく相手には触れられるようにする
+        if (a.position.distanceToSquared(b.position) > ((a.scale + b.scale) / 2) ** 2 || a.target === b || b.target === a) continue;
+        const hit = overlap(body(a), body(b));
+        if (!hit) continue;
+        const push = this.offset.set(...hit.push);
+        const share = b.scale ** 3 / (a.scale ** 3 + b.scale ** 3);
+        const move = Math.min(hit.depth * (1 - Math.exp(-rate * dt)), speed * dt);
+        // ふだんの泳ぎでは、ぶつかりに行く勢いも消す
+        const closing = Math.min(0, this.ahead.subVectors(a.velocity, b.velocity).dot(push));
+        for (const [c, by] of [[a, share], [b, share - 1]] as const) {
+          c.position.addScaledVector(push, move * by);
+          if (c.mode === 'wander') c.velocity.addScaledVector(push, -closing * by);
+          this.contain(c);
+        }
+      }
+    }
+  }
+
   /** 分離・整列・結合 */
   private flock(c: Creature, { members }: School, desired: Vector3, together: number): void {
-    const spacing = C.flockSpacing * lerp(3, 1, together);
+    const roomy = lerp(3, 1, together);
+    const own = C.flockSpacing * c.scale ** C.flockGrowth;
+    const range = Math.max(C.flockRange, own * C.flockReach);
     let count = 0;
     let cx = 0, cy = 0, cz = 0, vx = 0, vy = 0, vz = 0;
     for (const o of members) {
@@ -825,19 +861,21 @@ export class Ecosystem {
       const dy = o.position.y - c.position.y;
       const dz = o.position.z - c.position.z;
       const dd = dx * dx + dy * dy + dz * dz;
-      if (dd > C.flockRange ** 2 || dd === 0) continue;
+      if (dd > range ** 2 || dd === 0) continue;
       const d = Math.sqrt(dd);
       count++;
       cx += dx; cy += dy; cz += dz;
       // 流れに逆らう分は除いてそろえる。入れると、群れごと上流の端へずれていく
       vx += o.velocity.x + o.flow.x; vy += o.velocity.y + o.flow.y; vz += o.velocity.z + o.flow.z;
+      const spacing = roomy * (own + C.flockSpacing * o.scale ** C.flockGrowth) / 2;
       if (d < spacing) {
         const push = ((1 - d / spacing) * 2.2 * lerp(0.4, 1, together)) / d;
         desired.x -= dx * push; desired.y -= dy * push; desired.z -= dz * push;
       }
     }
     if (count === 0) return;
-    const pull = (C.flockPull * together) / count;
+    // 間隔の広い群れほど、同じ離れ具合でも弱く寄る
+    const pull = (C.flockPull * together * Math.min(1, C.flockSpacing / own)) / count;
     const align = (0.8 * together) / (count * c.species.cruise);
     desired.x += cx * pull + vx * align;
     desired.y += cy * pull + vy * align;

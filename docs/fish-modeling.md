@@ -293,6 +293,7 @@ Wikimedia Commons の分類（`https://commons.wikimedia.org/wiki/Category:<学�
 | 直す所 | 書くこと | 忘れると |
 | --- | --- | --- |
 | [species.ts](../src/creatures/species.ts) の `SpeciesId` | `id` | 型検査で止まる |
+| [species.ts](../src/creatures/species.ts) の `girth` | 魚の胴の、一番太い所の幅の半分と高さの半分。`form.ts` の `width` の最大と、`top` と `bottom` の差の半分 | `girth.test.ts` で止まる。書かないと、仲間にめり込む |
 | 同じく `SPECIES` | 手順 0 の値。同じ仲間の中の並びが、図鑑の並びになる | 止まらない。どこにも出ない |
 | [plans.ts](../src/creatures/plans.ts) の `PLANS` | `id` と、`skin.ts` から export したもの | 型検査で止まる |
 | [silhouettes.ts](../src/ui/loading/silhouettes.ts) | ローディング画面の影絵（下の方法で1行足す） | 型検査で止まる |
