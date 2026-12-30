@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "wiki": "rolldown wiki/build.ts -p node -f esm -o node_modules/.cache/wiki.mjs -e three && node node_modules/.cache/wiki.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

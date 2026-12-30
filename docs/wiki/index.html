@@ -1,0 +1,3063 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>minamo 生き物図鑑</title>
+<!-- 自動で作ったページ。直接は書き換えず、元のデータを直して npm run wiki を動かす。作り方は wiki/build.ts -->
+<style>
+:root {
+  color-scheme: light;
+  --page: #eef4f2; --card: #ffffff; --ink: #14302f; --soft: #4d6967; --line: #cfdedb; --accent: #0b6660; --plate: #14494d;
+  --algae: #2f8f4e; --plankton: #2a78d6; --benthos: #d9702b; --detritus: #8a5fc7;
+  --s1: #e3f0ee; --s2: #bfe0dc; --s3: #86c3bd; --s4: #4fa39c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0d2221; --card: #16302f; --ink: #e6f2ef; --soft: #a3bfbb; --line: #2b4b49; --accent: #7fd3ca; --plate: #14494d;
+    --algae: #3a9d5b; --plankton: #4a8fe0; --benthos: #d9752f; --detritus: #9a74d6;
+    --s1: #1c3f3d; --s2: #24544f; --s3: #2e6f69; --s4: #3a8a82;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); background: var(--page); color: var(--ink); font: 15px/1.75 "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; }
+a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible, th:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { color: var(--soft); font: 12px ui-monospace, Menlo, monospace; }
+small { color: var(--soft); font-size: 12px; font-weight: 400; }
+
+nav { position: sticky; top: 0; height: 100vh; padding: 20px 16px; overflow-y: auto; border-right: 1px solid var(--line); font-size: 14px; }
+nav .title { display: block; margin-bottom: 12px; color: var(--ink); font-weight: 700; text-decoration: none; }
+nav input { width: 100%; margin-bottom: 12px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+nav h2 { margin: 16px 0 2px; color: var(--soft); font-size: 12px; }
+nav ul { margin: 0; padding: 0; list-style: none; }
+nav li a { display: block; padding: 2px 8px; border-radius: 4px; color: var(--ink); text-decoration: none; }
+nav li a:hover { background: var(--s1); }
+nav summary { display: none; }
+
+main { width: 100%; max-width: 1180px; padding: 32px 32px 80px; }
+h1 { margin: 0 0 8px; font: 600 34px/1.3 "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; }
+main h2 { margin: 56px 0 8px; font: 600 24px/1.4 "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; }
+main > p, main section > p { max-width: 54em; text-wrap: pretty; margin: 0 0 12px; color: var(--soft); }
+/* 絞り込みの帯が、飛んだ先の見出しに重ならないように */
+.tables section { scroll-margin-top: 44px; }
+main > p.lead { color: var(--ink); font-size: 17px; }
+.filter { display: flex; flex-wrap: wrap; gap: 6px; position: sticky; top: 0; z-index: 3; margin: 20px 0 0; padding: 10px 0; background: var(--page); }
+.filter[hidden] { display: none; }
+.filter button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+.filter button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--page); }
+
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.55; }
+th, td { padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: middle; }
+thead th { border-top: 0; color: var(--soft); font-size: 12px; font-weight: 600; white-space: nowrap; }
+thead th[data-sort] { cursor: pointer; }
+thead th[aria-sort]::after { content: " ▼"; }
+thead th[aria-sort="ascending"]::after { content: " ▲"; }
+tbody th { background: var(--card); font-weight: 600; white-space: nowrap; }
+.number { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.overview tbody th { padding: 4px 10px 4px 4px; }
+.overview tbody th a { display: flex; align-items: center; gap: 10px; }
+.overview img { display: block; width: 84px; height: auto; border-radius: 4px; background: var(--plate); }
+.overview td:nth-child(5), .overview td:nth-child(7) { white-space: nowrap; }
+.overview td:nth-child(6) { min-width: 17em; }
+.matrix td { width: 7%; min-width: 44px; padding: 5px 4px; border-left: 1px solid var(--line); text-align: center; font-variant-numeric: tabular-nums; }
+.matrix thead th + th { min-width: 44px; padding: 8px 4px; text-align: center; white-space: normal; }
+.matrix tbody th { position: sticky; left: 0; padding: 5px 10px; }
+.matrix sup { line-height: 0; }
+.s1 { background: var(--s1); } .s2 { background: var(--s2); } .s3 { background: var(--s3); } .s4 { background: var(--s4); }
+
+.key { white-space: nowrap; }
+.key::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; background: var(--mark); }
+.algae { --mark: var(--algae); } .plankton { --mark: var(--plankton); } .benthos { --mark: var(--benthos); } .detritus { --mark: var(--detritus); }
+.grown { --mark: var(--accent); } .giant { --mark: var(--s3); }
+
+.scale { margin: 12px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); list-style: none; font-size: 13px; line-height: 1.4; }
+.scale li { display: grid; grid-template-columns: 11.5em 1fr 4.5em; align-items: center; gap: 10px; padding: 3px 0; }
+.scale .track { position: relative; height: 10px; background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
+.scale i { position: absolute; top: 0; height: 10px; min-width: 3px; border-radius: 2px; background: var(--mark); }
+.scale i.giant { border-left: 2px solid var(--card); }
+.scale .value { text-align: right; font-variant-numeric: tabular-nums; }
+
+article { margin: 20px 0; padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+article:target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+article header { display: grid; grid-template-columns: minmax(180px, 320px) 1fr; align-items: center; gap: 24px; }
+article header img { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--plate); }
+article h3 { margin: 0 0 6px; font: 600 26px/1.3 "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; }
+article header p { max-width: 34em; margin: 0; }
+article h4 { margin: 20px 0 4px; font-size: 14px; }
+dl { margin: 0; font-size: 14px; }
+dl div { display: grid; grid-template-columns: 11em 1fr; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+dt { color: var(--soft); }
+dt small { display: block; }
+dd { max-width: 52em; margin: 0; }
+.source { display: block; color: var(--soft); font-size: 12.5px; }
+.water { display: inline-block; margin-right: 14px; }
+.bar { display: flex; gap: 2px; max-width: 420px; height: 12px; margin: 6px 0 4px; }
+.bar i { border-radius: 2px; background: var(--mark); }
+.shares { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 13px; }
+
+[data-off] { display: none !important; }
+
+@media (max-width: 820px) {
+  body { display: block; }
+  nav { position: static; height: auto; padding: 14px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
+  nav summary { display: list-item; cursor: pointer; }
+  nav ul { display: flex; flex-wrap: wrap; }
+  nav li a { padding: 6px 8px; }
+  main { padding: 20px 16px 60px; }
+  h1 { font-size: 28px; }
+  article { padding: 14px; }
+  article header { grid-template-columns: 1fr; gap: 12px; }
+  dl div { grid-template-columns: 1fr; gap: 0; }
+  .scale { padding: 10px; }
+  .scale li { grid-template-columns: 8.5em 1fr 3.8em; gap: 6px; }
+}
+@media print {
+  body { display: block; }
+  nav, .filter { display: none; }
+  article { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<nav aria-label="目次">
+<a class="title" href="#top">minamo 生き物図鑑</a>
+<input type="search" placeholder="名前で探す" aria-label="生き物を名前で探す" hidden>
+<details open>
+<summary>目次</summary>
+<ul>
+<li><a href="#list">一覧</a></li>
+<li><a href="#waters">水域ごとの数</a></li>
+<li><a href="#sizes">大きさくらべ</a></li>
+<li><a href="#foods">見えない餌</a></li>
+<li><a href="#doubts">わからなかったこと</a></li>
+</ul>
+<h2>魚</h2>
+<ul class="names">
+<li><a href="#minnow">オイカワ</a></li>
+<li><a href="#ricefish">メダカ</a></li>
+<li><a href="#smelt">ワカサギ</a></li>
+<li><a href="#moroko">モツゴ</a></li>
+<li><a href="#bitterling">タナゴ</a></li>
+<li><a href="#dace">カワムツ</a></li>
+<li><a href="#sweetfish">アユ</a></li>
+<li><a href="#fatminnow">アブラハヤ</a></li>
+<li><a href="#redfin">ウグイ</a></li>
+<li><a href="#goby">ヨシノボリ</a></li>
+<li><a href="#loach">ドジョウ</a></li>
+<li><a href="#crucian">ギンブナ</a></li>
+<li><a href="#whitecrucian">ヘラブナ</a></li>
+<li><a href="#hunter">ブルーギル</a></li>
+<li><a href="#bass">ハス</a></li>
+<li><a href="#apex">カムルチー</a></li>
+<li><a href="#barbel">ニゴイ</a></li>
+<li><a href="#carp">コイ</a></li>
+<li><a href="#cherrysalmon">ヤマメ</a></li>
+<li><a href="#amago">アマゴ</a></li>
+<li><a href="#char">イワナ</a></li>
+<li><a href="#rainbowtrout">ニジマス</a></li>
+<li><a href="#eel">ウナギ</a></li>
+<li><a href="#catfish">ナマズ</a></li>
+<li><a href="#taimen">イトウ</a></li>
+</ul>
+<h2>虫・ミミズ</h2>
+<ul class="names">
+<li><a href="#insect">トノサマバッタ</a></li>
+<li><a href="#cicada">アブラゼミ</a></li>
+<li><a href="#eveningcicada">ヒグラシ</a></li>
+<li><a href="#acrida">ショウリョウバッタ</a></li>
+<li><a href="#darter">アキアカネ</a></li>
+<li><a href="#goldenring">オニヤンマ</a></li>
+<li><a href="#mayfly">カゲロウ</a></li>
+<li><a href="#firefly">ホタル</a></li>
+<li><a href="#strider">アメンボ</a></li>
+<li><a href="#earthworm">ミミズ</a></li>
+<li><a href="#divingbeetle">ゲンゴロウ</a></li>
+<li><a href="#waterbug">タガメ</a></li>
+<li><a href="#mayflynymph">カゲロウの幼虫</a></li>
+<li><a href="#stoneflynymph">カワゲラの幼虫</a></li>
+</ul>
+<h2>甲殻類</h2>
+<ul class="names">
+<li><a href="#shrimp">テナガエビ</a></li>
+<li><a href="#marshshrimp">ヌマエビ</a></li>
+<li><a href="#prawn">スジエビ</a></li>
+<li><a href="#crayfish">アメリカザリガニ</a></li>
+<li><a href="#nativecrayfish">ニホンザリガニ</a></li>
+<li><a href="#streamcrab">サワガニ</a></li>
+<li><a href="#mittencrab">モクズガニ</a></li>
+<li><a href="#redclawcrab">アカテガニ</a></li>
+</ul>
+<h2>両生類・爬虫類</h2>
+<ul class="names">
+<li><a href="#treefrog">アマガエル</a></li>
+<li><a href="#pondfrog">トノサマガエル</a></li>
+<li><a href="#bullfrog">ウシガエル</a></li>
+<li><a href="#tadpole">オタマジャクシ</a></li>
+<li><a href="#pondturtle">クサガメ</a></li>
+<li><a href="#slider">ミドリガメ</a></li>
+<li><a href="#softshell">スッポン</a></li>
+<li><a href="#alligatorsnapper">ワニガメ</a></li>
+<li><a href="#newt">イモリ</a></li>
+<li><a href="#salamander">カスミサンショウウオ</a></li>
+<li><a href="#giantsalamander">オオサンショウウオ</a></li>
+</ul>
+</details>
+</nav>
+<main id="top">
+<h1>minamo 生き物図鑑</h1>
+<p class="lead">ゲームに出てくる58種の、暮らす場所、食べるもの、大きさ。魚25種には、実物の生態と出典も載せた。</p>
+<p>「実物」と書いた行は資料の要約、それ以外はゲームの設定。餌の割合は、資料の「主に」「よく」をゲーム用に置き換えた目安で、測った値ではない。魚以外の実物の生息域と大きさは、出典付きで調べていない。</p>
+<div class="tables">
+<p class="filter" hidden><button type="button" data-show="fish">魚</button><button type="button" data-show="bug">虫・ミミズ</button><button type="button" data-show="crustacean">甲殻類</button><button type="button" data-show="herp">両生類・爬虫類</button><button type="button" data-show="all">すべて</button></p>
+<section id="list">
+<h2>一覧</h2>
+<p>見出しを押すと並べ替わる。体長の単位は cm。</p>
+<div class="scroll"><table class="overview">
+<thead><tr><th scope="col">名前</th><th scope="col" data-sort>ふつうの大人</th><th scope="col" data-sort>大物</th><th scope="col">実物の大きさ</th><th scope="col">食べ方</th><th scope="col">ゲームで集まる所</th><th scope="col">襲うか</th></tr></thead>
+<tbody>
+<tr data-kind="fish" data-waters="上流 中流 池 下流 湖 湖から出る川 池の入り江"><th scope="row"><a href="#minnow"><img src="photos/minnow.webp" alt="" width="96" height="48" loading="lazy">オイカワ</a></th><td class="number" data-value="10">6〜10</td><td class="number" data-value="0"></td><td>15cmほど</td><td>見えない餌と水面の虫</td><td>浅く開けた所。少し流れのある所を好む</td><td></td></tr>
+<tr data-kind="fish" data-waters="池 下流 湖 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#ricefish"><img src="photos/ricefish.webp" alt="" width="96" height="48" loading="lazy">メダカ</a></th><td class="number" data-value="4">3〜4</td><td class="number" data-value="0"></td><td>4cm</td><td>見えない餌</td><td>浅く、流れの緩い所の、水面の近く</td><td></td></tr>
+<tr data-kind="fish" data-waters="湖"><th scope="row"><a href="#smelt"><img src="photos/smelt.webp" alt="" width="96" height="48" loading="lazy">ワカサギ</a></th><td class="number" data-value="12">8〜12</td><td class="number" data-value="0"></td><td>14cmほど。琵琶湖などでは20cm以上にもなる</td><td>見えない餌</td><td>岸から離れた深い所の、水の中ほど。物陰には寄らない</td><td></td></tr>
+<tr data-kind="fish" data-waters="池 下流 湖 田んぼ 沼 池の入り江"><th scope="row"><a href="#moroko"><img src="photos/moroko.webp" alt="" width="96" height="48" loading="lazy">モツゴ</a></th><td class="number" data-value="9">6〜9</td><td class="number" data-value="0"></td><td>8cmほど</td><td>見えない餌</td><td>流れの緩い泥底</td><td></td></tr>
+<tr data-kind="fish" data-waters="池 下流 湖 田んぼ 沼 池の入り江"><th scope="row"><a href="#bitterling"><img src="photos/bitterling.webp" alt="" width="96" height="48" loading="lazy">タナゴ</a></th><td class="number" data-value="9">6〜9</td><td class="number" data-value="0"></td><td>最大10cm</td><td>見えない餌</td><td>流れの緩い所</td><td></td></tr>
+<tr data-kind="fish" data-waters="渓流 上流 中流 池 湖から出る川"><th scope="row"><a href="#dace"><img src="photos/dace.webp" alt="" width="96" height="48" loading="lazy">カワムツ</a></th><td class="number" data-value="14">10〜14</td><td class="number" data-value="0"></td><td>3年で11〜16cm</td><td>7cmから狩り</td><td>水面の近く。流れが緩く、物陰のある淵</td><td></td></tr>
+<tr data-kind="fish" data-waters="上流 中流 湖から出る川"><th scope="row"><a href="#sweetfish"><img src="photos/sweetfish.webp" alt="" width="96" height="48" loading="lazy">アユ</a></th><td class="number" data-value="19">13〜19</td><td class="number" data-value="0"></td><td>10〜30cm</td><td>見えない餌</td><td>流れが速く、藻の付いた石や砂れきのある所</td><td></td></tr>
+<tr data-kind="fish" data-waters="渓流 上流 中流 湖から出る川 小川"><th scope="row"><a href="#fatminnow"><img src="photos/fatminnow.webp" alt="" width="96" height="48" loading="lazy">アブラハヤ</a></th><td class="number" data-value="13">8〜13</td><td class="number" data-value="0"></td><td>15cmほどまで</td><td>見えない餌と狩り</td><td>水底の近く。流れの緩い所を好む</td><td></td></tr>
+<tr data-kind="fish" data-waters="上流 中流 池 下流 河口 湖 湖から出る川"><th scope="row"><a href="#redfin"><img src="photos/redfin.webp" alt="" width="96" height="48" loading="lazy">ウグイ</a></th><td class="number" data-value="28">18〜28</td><td class="number" data-value="0"></td><td>50cmほどまで</td><td>見えない餌と狩り</td><td>深く、流れの緩い所</td><td></td></tr>
+<tr data-kind="fish" data-waters="中流 池 下流 湖 湖から出る川 小川 池の入り江"><th scope="row"><a href="#goby"><img src="photos/goby.webp" alt="" width="96" height="48" loading="lazy">ヨシノボリ</a></th><td class="number" data-value="8">5〜8</td><td class="number" data-value="0"></td><td>約7cm</td><td>見えない餌と狩り</td><td>砂れきの底</td><td></td></tr>
+<tr data-kind="fish" data-waters="中流 池 下流 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#loach"><img src="photos/loach.webp" alt="" width="96" height="48" loading="lazy">ドジョウ</a></th><td class="number" data-value="13">8〜13</td><td class="number" data-value="0"></td><td>約15cm</td><td>見えない餌</td><td>流れの緩い泥底。砂底にもいる</td><td></td></tr>
+<tr data-kind="fish" data-waters="中流 池 下流 河口 湖 湖から出る川 田んぼ 沼 池の入り江"><th scope="row"><a href="#crucian"><img src="photos/crucian.webp" alt="" width="96" height="48" loading="lazy">ギンブナ</a></th><td class="number" data-value="24">15〜24</td><td class="number" data-value="0"></td><td>4〜5年で25cmくらい</td><td>見えない餌</td><td>泥底の近く。流れの緩い所を好む</td><td></td></tr>
+<tr data-kind="fish" data-waters="池 下流 湖 沼 池の入り江"><th scope="row"><a href="#whitecrucian"><img src="photos/whitecrucian.webp" alt="" width="96" height="48" loading="lazy">ヘラブナ</a></th><td class="number" data-value="32">20〜32</td><td class="number" data-value="50">50</td><td>40cm。大きいものは50cm</td><td>見えない餌</td><td>水底から離れた、流れの緩い所</td><td></td></tr>
+<tr data-kind="fish" data-waters="中流 池 下流 湖 湖から出る川 沼 池の入り江"><th scope="row"><a href="#hunter"><img src="photos/hunter.webp" alt="" width="96" height="48" loading="lazy">ブルーギル</a></th><td class="number" data-value="22">15〜22</td><td class="number" data-value="0"></td><td>25cm</td><td>8cmから狩り</td><td>水草の中。流れの緩い所を好む</td><td></td></tr>
+<tr data-kind="fish" data-waters="中流 池 下流 湖 湖から出る川"><th scope="row"><a href="#bass"><img src="photos/bass.webp" alt="" width="96" height="48" loading="lazy">ハス</a></th><td class="number" data-value="34">24〜34</td><td class="number" data-value="0"></td><td>30cm</td><td>11cmから狩り</td><td>流れが緩く、水草や岩のない開けた所</td><td>襲う</td></tr>
+<tr data-kind="fish" data-waters="池 下流 湖 沼 池の入り江"><th scope="row"><a href="#apex"><img src="photos/apex.webp" alt="" width="96" height="48" loading="lazy">カムルチー</a></th><td class="number" data-value="50">35〜50</td><td class="number" data-value="90">90</td><td>70〜80cm</td><td>13cmから狩り</td><td>水草のある浅い所。流れの緩い泥底を好む</td><td>襲う</td></tr>
+<tr data-kind="fish" data-waters="中流 池 下流 河口 湖"><th scope="row"><a href="#barbel"><img src="photos/barbel.webp" alt="" width="96" height="48" loading="lazy">ニゴイ</a></th><td class="number" data-value="42">28〜42</td><td class="number" data-value="70">70</td><td>50cm</td><td>見えない餌と狩り</td><td>砂底の近く。流れの緩い所を好む</td><td></td></tr>
+<tr data-kind="fish" data-waters="池 下流 河口 湖 沼 池の入り江"><th scope="row"><a href="#carp"><img src="photos/carp.webp" alt="" width="96" height="48" loading="lazy">コイ</a></th><td class="number" data-value="50">34〜50</td><td class="number" data-value="100">100</td><td>60cmほど。まれに100cmを超える</td><td>見えない餌</td><td>泥底と砂底の近く。流れの緩い所を好む</td><td></td></tr>
+<tr data-kind="fish" data-waters="渓流 上流 中流 湖から出る川"><th scope="row"><a href="#cherrysalmon"><img src="photos/cherrysalmon.webp" alt="" width="96" height="48" loading="lazy">ヤマメ</a></th><td class="number" data-value="23">15〜23</td><td class="number" data-value="0"></td><td>30cmくらいまで</td><td>見えない餌と狩り</td><td>速い流れと緩い流れの境目。深い所の、水底寄り</td><td></td></tr>
+<tr data-kind="fish" data-waters="渓流"><th scope="row"><a href="#amago"><img src="photos/amago.webp" alt="" width="96" height="48" loading="lazy">アマゴ</a></th><td class="number" data-value="23">15〜23</td><td class="number" data-value="0"></td><td>25cmほど。海へ下る型は50cmほど</td><td>見えない餌と狩り</td><td>淵の深みで、水底が浅くなり始める斜面。10cmまでは、浅く緩い岸ぎわ</td><td></td></tr>
+<tr data-kind="fish" data-waters="渓流 上流"><th scope="row"><a href="#char"><img src="photos/char.webp" alt="" width="96" height="48" loading="lazy">イワナ</a></th><td class="number" data-value="30">20〜30</td><td class="number" data-value="0"></td><td>30〜80cm。神奈川県では35cmくらいまで</td><td>12cmから狩り</td><td>石や倒木の陰で、流れの緩い所。水底寄り</td><td>襲う</td></tr>
+<tr data-kind="fish" data-waters="上流 中流 湖"><th scope="row"><a href="#rainbowtrout"><img src="photos/rainbowtrout.webp" alt="" width="96" height="48" loading="lazy">ニジマス</a></th><td class="number" data-value="42">28〜42</td><td class="number" data-value="70">70</td><td>3〜4年で40〜50cm、最大80cmくらい</td><td>13cmから狩り</td><td>川では、流れの速い所。湖では、決まった好みがない</td><td>襲う</td></tr>
+<tr data-kind="fish" data-waters="上流 中流 池 下流 河口 湖 沼"><th scope="row"><a href="#eel"><img src="photos/eel.webp" alt="" width="96" height="48" loading="lazy">ウナギ</a></th><td class="number" data-value="50">34〜50</td><td class="number" data-value="100">100</td><td>最大で約100cm</td><td>見えない餌と狩り</td><td>石、倒木、水草の陰。20cmまでは浅い所、育つと深い所</td><td></td></tr>
+<tr data-kind="fish" data-waters="中流 池 下流 湖 田んぼ 沼 池の入り江"><th scope="row"><a href="#catfish"><img src="photos/catfish.webp" alt="" width="96" height="48" loading="lazy">ナマズ</a></th><td class="number" data-value="50">34〜50</td><td class="number" data-value="70">70</td><td>60cmほど</td><td>13cmから狩り</td><td>物陰のある泥底。浅く緩い所を好む</td><td>襲う</td></tr>
+<tr data-kind="fish" data-waters="下流 河口 湖"><th scope="row"><a href="#taimen"><img src="photos/taimen.webp" alt="" width="96" height="48" loading="lazy">イトウ</a></th><td class="number" data-value="50">38〜50</td><td class="number" data-value="110">110</td><td>雄は約40cm、雌は約60cm。釣りの図鑑では、最大で100〜150cm</td><td>13cmから狩り</td><td>川では、深く流れの緩い、物陰のある所。湖では、決まった好みがない</td><td>襲う</td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 池 下流 河口 湖 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#insect"><img src="photos/insect.webp" alt="" width="96" height="48" loading="lazy">トノサマバッタ</a></th><td class="number" data-value="5">3〜5</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面に浮く</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 池 下流 湖 湖から出る川 小川 池の入り江"><th scope="row"><a href="#cicada"><img src="photos/cicada.webp" alt="" width="96" height="48" loading="lazy">アブラゼミ</a></th><td class="number" data-value="6">5〜6</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面に浮く</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 池 湖 湖から出る川 小川 池の入り江"><th scope="row"><a href="#eveningcicada"><img src="photos/eveningcicada.webp" alt="" width="96" height="48" loading="lazy">ヒグラシ</a></th><td class="number" data-value="5">4〜5</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面に浮く</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 池 下流 河口 湖 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#acrida"><img src="photos/acrida.webp" alt="" width="96" height="48" loading="lazy">ショウリョウバッタ</a></th><td class="number" data-value="8">5〜8</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面に浮く</td><td></td></tr>
+<tr data-kind="bug" data-waters="中流 池 下流 河口 湖 湖から出る川 田んぼ 沼 池の入り江"><th scope="row"><a href="#darter"><img src="photos/darter.webp" alt="" width="96" height="48" loading="lazy">アキアカネ</a></th><td class="number" data-value="4.5">3.5〜4.5</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面に浮く</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 池 小川 田んぼ 池の入り江"><th scope="row"><a href="#goldenring"><img src="photos/goldenring.webp" alt="" width="96" height="48" loading="lazy">オニヤンマ</a></th><td class="number" data-value="11">9〜11</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面に浮く</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 池 下流 河口 湖 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#mayfly"><img src="photos/mayfly.webp" alt="" width="96" height="48" loading="lazy">カゲロウ</a></th><td class="number" data-value="2.5">1.5〜2.5</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面に浮く</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 池 下流 湖 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#firefly"><img src="photos/firefly.webp" alt="" width="96" height="48" loading="lazy">ホタル</a></th><td class="number" data-value="2">1.5〜2</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面に浮く</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 池 下流 河口 湖 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#strider"><img src="photos/strider.webp" alt="" width="96" height="48" loading="lazy">アメンボ</a></th><td class="number" data-value="2.7">1.5〜2.7</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面に浮く</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 池 下流 河口 湖 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#earthworm"><img src="photos/earthworm.webp" alt="" width="96" height="48" loading="lazy">ミミズ</a></th><td class="number" data-value="9">5〜9</td><td class="number" data-value="0"></td><td></td><td>何も食べない</td><td>水面から水底へ沈む</td><td></td></tr>
+<tr data-kind="bug" data-waters="池 湖 田んぼ 沼 池の入り江"><th scope="row"><a href="#divingbeetle"><img src="photos/divingbeetle.webp" alt="" width="96" height="48" loading="lazy">ゲンゴロウ</a></th><td class="number" data-value="4.5">3.5〜4.5</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底の近くから水面の近くまで</td><td></td></tr>
+<tr data-kind="bug" data-waters="池 湖 田んぼ 沼 池の入り江"><th scope="row"><a href="#waterbug"><img src="photos/waterbug.webp" alt="" width="96" height="48" loading="lazy">タガメ</a></th><td class="number" data-value="7">5〜7</td><td class="number" data-value="0"></td><td></td><td>狩り</td><td>水底の近くから水面の近くまで</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 湖から出る川 小川"><th scope="row"><a href="#mayflynymph"><img src="photos/mayflynymph.webp" alt="" width="96" height="48" loading="lazy">カゲロウの幼虫</a></th><td class="number" data-value="1.5">1〜1.5</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>石と砂れきの上や、石の陰。流れの速い所を好む</td><td></td></tr>
+<tr data-kind="bug" data-waters="渓流 上流 中流 湖から出る川"><th scope="row"><a href="#stoneflynymph"><img src="photos/stoneflynymph.webp" alt="" width="96" height="48" loading="lazy">カワゲラの幼虫</a></th><td class="number" data-value="3">2〜3</td><td class="number" data-value="0"></td><td></td><td>見えない餌と狩り</td><td>石と砂れきの上や、石の陰。流れの速い所を好む</td><td></td></tr>
+<tr data-kind="crustacean" data-waters="上流 中流 池 下流 河口 湖 湖から出る川 田んぼ 沼 池の入り江"><th scope="row"><a href="#shrimp"><img src="photos/shrimp.webp" alt="" width="96" height="48" loading="lazy">テナガエビ</a></th><td class="number" data-value="8">5〜8</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底を歩く</td><td></td></tr>
+<tr data-kind="crustacean" data-waters="渓流 上流 中流 池 湖 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#marshshrimp"><img src="photos/marshshrimp.webp" alt="" width="96" height="48" loading="lazy">ヌマエビ</a></th><td class="number" data-value="3">1.5〜3</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底を歩く</td><td></td></tr>
+<tr data-kind="crustacean" data-waters="中流 池 下流 河口 湖 湖から出る川 田んぼ 沼 池の入り江"><th scope="row"><a href="#prawn"><img src="photos/prawn.webp" alt="" width="96" height="48" loading="lazy">スジエビ</a></th><td class="number" data-value="5">3〜5</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底を歩く</td><td></td></tr>
+<tr data-kind="crustacean" data-waters="池 下流 田んぼ 沼 池の入り江"><th scope="row"><a href="#crayfish"><img src="photos/crayfish.webp" alt="" width="96" height="48" loading="lazy">アメリカザリガニ</a></th><td class="number" data-value="12">7〜12</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底を歩く</td><td></td></tr>
+<tr data-kind="crustacean" data-waters="渓流 上流 中流 湖 湖から出る川 小川"><th scope="row"><a href="#nativecrayfish"><img src="photos/nativecrayfish.webp" alt="" width="96" height="48" loading="lazy">ニホンザリガニ</a></th><td class="number" data-value="6.5">4〜6.5</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底を歩く</td><td></td></tr>
+<tr data-kind="crustacean" data-waters="渓流 上流 中流 湖から出る川 小川"><th scope="row"><a href="#streamcrab"><img src="photos/streamcrab.webp" alt="" width="96" height="48" loading="lazy">サワガニ</a></th><td class="number" data-value="7">4〜7</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底を歩く</td><td></td></tr>
+<tr data-kind="crustacean" data-waters="上流 中流 池 下流 河口"><th scope="row"><a href="#mittencrab"><img src="photos/mittencrab.webp" alt="" width="96" height="48" loading="lazy">モクズガニ</a></th><td class="number" data-value="19">12〜19</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底を歩く</td><td></td></tr>
+<tr data-kind="crustacean" data-waters="中流 池 下流 河口 沼 池の入り江"><th scope="row"><a href="#redclawcrab"><img src="photos/redclawcrab.webp" alt="" width="96" height="48" loading="lazy">アカテガニ</a></th><td class="number" data-value="10">6〜10</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底を歩く</td><td></td></tr>
+<tr data-kind="herp" data-waters="渓流 上流 中流 池 湖 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#treefrog"><img src="photos/treefrog.webp" alt="" width="96" height="48" loading="lazy">アマガエル</a></th><td class="number" data-value="4">2.5〜4</td><td class="number" data-value="0"></td><td></td><td>水面の虫</td><td>水面の近く</td><td></td></tr>
+<tr data-kind="herp" data-waters="中流 池 下流 湖 湖から出る川 田んぼ 沼 池の入り江"><th scope="row"><a href="#pondfrog"><img src="photos/pondfrog.webp" alt="" width="96" height="48" loading="lazy">トノサマガエル</a></th><td class="number" data-value="9">5〜9</td><td class="number" data-value="0"></td><td></td><td>狩り</td><td>中ほどと水面の近く</td><td></td></tr>
+<tr data-kind="herp" data-waters="池 下流 湖 沼 池の入り江"><th scope="row"><a href="#bullfrog"><img src="photos/bullfrog.webp" alt="" width="96" height="48" loading="lazy">ウシガエル</a></th><td class="number" data-value="17">11〜17</td><td class="number" data-value="0"></td><td></td><td>狩り</td><td>中ほどと水面の近く</td><td></td></tr>
+<tr data-kind="herp" data-waters="渓流 上流 中流 池 下流 湖 湖から出る川 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#tadpole"><img src="photos/tadpole.webp" alt="" width="96" height="48" loading="lazy">オタマジャクシ</a></th><td class="number" data-value="4.5">2〜4.5</td><td class="number" data-value="0"></td><td></td><td>見えない餌</td><td>水底の近くから水面の近くまで</td><td></td></tr>
+<tr data-kind="herp" data-waters="中流 池 下流 河口 湖 湖から出る川 田んぼ 沼 池の入り江"><th scope="row"><a href="#pondturtle"><img src="photos/pondturtle.webp" alt="" width="96" height="48" loading="lazy">クサガメ</a></th><td class="number" data-value="24">15〜24</td><td class="number" data-value="0"></td><td></td><td>狩り</td><td>水底の近くから水面の近くまで</td><td></td></tr>
+<tr data-kind="herp" data-waters="池 下流 河口 沼 池の入り江"><th scope="row"><a href="#slider"><img src="photos/slider.webp" alt="" width="96" height="48" loading="lazy">ミドリガメ</a></th><td class="number" data-value="26">14〜26</td><td class="number" data-value="0"></td><td></td><td>狩り</td><td>水底の近くから水面の近くまで</td><td></td></tr>
+<tr data-kind="herp" data-waters="上流 中流 池 下流 河口 湖 沼 池の入り江"><th scope="row"><a href="#softshell"><img src="photos/softshell.webp" alt="" width="96" height="48" loading="lazy">スッポン</a></th><td class="number" data-value="34">22〜34</td><td class="number" data-value="0"></td><td></td><td>狩り</td><td>水底の近くと中ほど</td><td></td></tr>
+<tr data-kind="herp" data-waters="池 下流 沼"><th scope="row"><a href="#alligatorsnapper"><img src="photos/alligatorsnapper.webp" alt="" width="96" height="48" loading="lazy">ワニガメ</a></th><td class="number" data-value="80">60〜80</td><td class="number" data-value="110">110</td><td></td><td>18cmから狩り</td><td>水底の近くと中ほど</td><td>襲う</td></tr>
+<tr data-kind="herp" data-waters="渓流 上流 池 湖 小川 田んぼ 沼 池の入り江"><th scope="row"><a href="#newt"><img src="photos/newt.webp" alt="" width="96" height="48" loading="lazy">イモリ</a></th><td class="number" data-value="12">8〜12</td><td class="number" data-value="0"></td><td></td><td>狩り</td><td>水底の近くと中ほど</td><td></td></tr>
+<tr data-kind="herp" data-waters="小川 池の入り江"><th scope="row"><a href="#salamander"><img src="photos/salamander.webp" alt="" width="96" height="48" loading="lazy">カスミサンショウウオ</a></th><td class="number" data-value="11">7〜11</td><td class="number" data-value="0"></td><td></td><td>狩り</td><td>水底の近くから水面の近くまで</td><td></td></tr>
+<tr data-kind="herp" data-waters="渓流 上流 中流"><th scope="row"><a href="#giantsalamander"><img src="photos/giantsalamander.webp" alt="" width="96" height="48" loading="lazy">オオサンショウウオ</a></th><td class="number" data-value="70">50〜70</td><td class="number" data-value="110">110</td><td></td><td>16cmから狩り</td><td>水底の近くと中ほど</td><td>襲う</td></tr>
+</tbody>
+</table></div>
+</section>
+<section id="waters">
+<h2>水域ごとの数</h2>
+<p>始めの数。川の水域はいくつかの区間に分かれ、数は1区間あたり。* は、一部の区間だけにいる種。左から、川の上流から河口への順で、その右は本流の外。</p>
+<div class="scroll"><table class="matrix">
+<thead><tr><th scope="col">名前</th><th scope="col">渓流</th><th scope="col">上流</th><th scope="col">中流</th><th scope="col">池</th><th scope="col">下流</th><th scope="col">河口</th><th scope="col">湖</th><th scope="col">湖から出る川</th><th scope="col">小川</th><th scope="col">田んぼ</th><th scope="col">沼</th><th scope="col">池の入り江</th></tr></thead>
+<tbody>
+<tr data-kind="fish"><th scope="row"><a href="#minnow">オイカワ</a></th><td></td><td class="s3" title="オイカワ・上流：20匹">20</td><td class="s4" title="オイカワ・中流：72匹">72</td><td class="s3" title="オイカワ・池：28匹">28</td><td class="s4" title="オイカワ・下流：76匹">76</td><td></td><td class="s3" title="オイカワ・湖：36匹">36</td><td class="s3" title="オイカワ・湖から出る川：18匹">18</td><td></td><td></td><td></td><td class="s3" title="オイカワ・池の入り江：28匹">28</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#ricefish">メダカ</a></th><td></td><td></td><td></td><td class="s2" title="メダカ・池：8匹">8</td><td class="s2" title="メダカ・下流：8匹">8</td><td></td><td class="s2" title="メダカ・湖：8匹">8</td><td></td><td class="s3" title="メダカ・小川：18匹">18</td><td class="s3" title="メダカ・田んぼ：34匹">34</td><td class="s3" title="メダカ・沼：24匹">24</td><td class="s3" title="メダカ・池の入り江：24匹">24</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#smelt">ワカサギ</a></th><td></td><td></td><td></td><td></td><td></td><td></td><td class="s4" title="ワカサギ・湖：44匹">44</td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#moroko">モツゴ</a></th><td></td><td></td><td></td><td class="s3" title="モツゴ・池：22匹">22</td><td class="s2" title="モツゴ・下流：8匹">8</td><td></td><td class="s2" title="モツゴ・湖：10匹">10</td><td></td><td></td><td class="s3" title="モツゴ・田んぼ：22匹">22</td><td class="s3" title="モツゴ・沼：34匹">34</td><td class="s3" title="モツゴ・池の入り江：26匹">26</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#bitterling">タナゴ</a></th><td></td><td></td><td></td><td class="s2" title="タナゴ・池：11匹">11</td><td class="s2" title="タナゴ・下流：6匹">6</td><td></td><td class="s2" title="タナゴ・湖：8匹">8</td><td></td><td></td><td class="s2" title="タナゴ・田んぼ：8匹">8</td><td class="s3" title="タナゴ・沼：20匹">20</td><td class="s3" title="タナゴ・池の入り江：16匹">16</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#dace">カワムツ</a></th><td class="s2" title="カワムツ・渓流：6匹（2区間のうち1区間）">6<sup>*</sup></td><td class="s3" title="カワムツ・上流：22匹">22</td><td class="s3" title="カワムツ・中流：18匹">18</td><td class="s2" title="カワムツ・池：6匹">6</td><td></td><td></td><td></td><td class="s2" title="カワムツ・湖から出る川：10匹">10</td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#sweetfish">アユ</a></th><td></td><td class="s3" title="アユ・上流：26匹">26</td><td class="s3" title="アユ・中流：24匹">24</td><td></td><td></td><td></td><td></td><td class="s2" title="アユ・湖から出る川：6匹">6</td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#fatminnow">アブラハヤ</a></th><td class="s3" title="アブラハヤ・渓流：24匹">24</td><td class="s3" title="アブラハヤ・上流：16匹">16</td><td class="s2" title="アブラハヤ・中流：6匹">6</td><td></td><td></td><td></td><td></td><td class="s1" title="アブラハヤ・湖から出る川：5匹">5</td><td class="s2" title="アブラハヤ・小川：8匹">8</td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#redfin">ウグイ</a></th><td></td><td class="s2" title="ウグイ・上流：8匹">8</td><td class="s2" title="ウグイ・中流：14匹">14</td><td class="s2" title="ウグイ・池：6匹">6</td><td class="s3" title="ウグイ・下流：18匹">18</td><td class="s3" title="ウグイ・河口：32匹">32</td><td class="s2" title="ウグイ・湖：8匹">8</td><td class="s2" title="ウグイ・湖から出る川：8匹">8</td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#goby">ヨシノボリ</a></th><td></td><td></td><td class="s2" title="ヨシノボリ・中流：8匹">8</td><td class="s2" title="ヨシノボリ・池：6匹">6</td><td class="s2" title="ヨシノボリ・下流：10匹">10</td><td></td><td class="s2" title="ヨシノボリ・湖：12匹">12</td><td class="s2" title="ヨシノボリ・湖から出る川：6匹">6</td><td class="s1" title="ヨシノボリ・小川：5匹">5</td><td></td><td></td><td class="s1" title="ヨシノボリ・池の入り江：4匹">4</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#loach">ドジョウ</a></th><td></td><td></td><td class="s1" title="ドジョウ・中流：4匹">4</td><td class="s1" title="ドジョウ・池：5匹">5</td><td class="s2" title="ドジョウ・下流：6匹">6</td><td></td><td></td><td class="s1" title="ドジョウ・湖から出る川：4匹">4</td><td class="s2" title="ドジョウ・小川：6匹">6</td><td class="s2" title="ドジョウ・田んぼ：14匹">14</td><td class="s2" title="ドジョウ・沼：12匹">12</td><td class="s1" title="ドジョウ・池の入り江：4匹">4</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#crucian">ギンブナ</a></th><td></td><td></td><td class="s1" title="ギンブナ・中流：5匹">5</td><td class="s2" title="ギンブナ・池：10匹">10</td><td class="s2" title="ギンブナ・下流：10匹">10</td><td class="s2" title="ギンブナ・河口：8匹">8</td><td class="s2" title="ギンブナ・湖：6匹">6</td><td class="s1" title="ギンブナ・湖から出る川：4匹">4</td><td></td><td class="s2" title="ギンブナ・田んぼ：7匹">7</td><td class="s2" title="ギンブナ・沼：14匹">14</td><td class="s2" title="ギンブナ・池の入り江：6匹">6</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#whitecrucian">ヘラブナ</a></th><td></td><td></td><td></td><td class="s2" title="ヘラブナ・池：9匹">9</td><td class="s1" title="ヘラブナ・下流：4匹">4</td><td></td><td class="s2" title="ヘラブナ・湖：14匹">14</td><td></td><td></td><td></td><td class="s2" title="ヘラブナ・沼：8匹">8</td><td class="s1" title="ヘラブナ・池の入り江：5匹">5</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#hunter">ブルーギル</a></th><td></td><td></td><td class="s1" title="ブルーギル・中流：4匹">4</td><td class="s2" title="ブルーギル・池：12匹">12</td><td class="s1" title="ブルーギル・下流：5匹">5</td><td></td><td class="s2" title="ブルーギル・湖：13匹">13</td><td class="s1" title="ブルーギル・湖から出る川：3匹">3</td><td></td><td></td><td class="s1" title="ブルーギル・沼：4匹">4</td><td class="s2" title="ブルーギル・池の入り江：11匹">11</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#bass">ハス</a></th><td></td><td></td><td class="s1" title="ハス・中流：2匹">2</td><td class="s1" title="ハス・池：2匹">2</td><td class="s2" title="ハス・下流：6匹">6</td><td></td><td class="s2" title="ハス・湖：7匹">7</td><td class="s1" title="ハス・湖から出る川：2匹">2</td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#apex">カムルチー</a></th><td></td><td></td><td></td><td class="s1" title="カムルチー・池：2匹">2</td><td class="s1" title="カムルチー・下流：2匹">2</td><td></td><td class="s1" title="カムルチー・湖：2匹">2</td><td></td><td></td><td></td><td class="s1" title="カムルチー・沼：5匹">5</td><td class="s1" title="カムルチー・池の入り江：2匹">2</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#barbel">ニゴイ</a></th><td></td><td></td><td class="s1" title="ニゴイ・中流：3匹">3</td><td class="s1" title="ニゴイ・池：3匹">3</td><td class="s1" title="ニゴイ・下流：4匹">4</td><td class="s1" title="ニゴイ・河口：5匹">5</td><td class="s1" title="ニゴイ・湖：2匹">2</td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#carp">コイ</a></th><td></td><td></td><td></td><td class="s1" title="コイ・池：4匹">4</td><td class="s1" title="コイ・下流：3匹">3</td><td class="s1" title="コイ・河口：3匹">3</td><td class="s1" title="コイ・湖：3匹">3</td><td></td><td></td><td></td><td class="s1" title="コイ・沼：4匹">4</td><td class="s1" title="コイ・池の入り江：2匹">2</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#cherrysalmon">ヤマメ</a></th><td class="s2" title="ヤマメ・渓流：6匹（2区間のうち1区間）">6<sup>*</sup></td><td class="s2" title="ヤマメ・上流：7匹">7</td><td class="s1" title="ヤマメ・中流：3匹">3</td><td></td><td></td><td></td><td></td><td class="s1" title="ヤマメ・湖から出る川：3匹">3</td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#amago">アマゴ</a></th><td class="s2" title="アマゴ・渓流：6匹（2区間のうち1区間）">6<sup>*</sup></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#char">イワナ</a></th><td class="s1" title="イワナ・渓流：3匹">3</td><td class="s1" title="イワナ・上流：2匹">2</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#rainbowtrout">ニジマス</a></th><td></td><td class="s1" title="ニジマス・上流：3匹">3</td><td class="s1" title="ニジマス・中流：2匹">2</td><td></td><td></td><td></td><td class="s1" title="ニジマス・湖：4匹">4</td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#eel">ウナギ</a></th><td></td><td class="s1" title="ウナギ・上流：1匹">1</td><td class="s1" title="ウナギ・中流：2匹">2</td><td class="s1" title="ウナギ・池：2匹">2</td><td class="s1" title="ウナギ・下流：2匹">2</td><td class="s1" title="ウナギ・河口：4匹">4</td><td class="s1" title="ウナギ・湖：2匹">2</td><td></td><td></td><td></td><td class="s1" title="ウナギ・沼：3匹">3</td><td></td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#catfish">ナマズ</a></th><td></td><td></td><td class="s1" title="ナマズ・中流：2匹">2</td><td class="s1" title="ナマズ・池：3匹">3</td><td class="s1" title="ナマズ・下流：2匹">2</td><td></td><td class="s1" title="ナマズ・湖：2匹">2</td><td></td><td></td><td class="s1" title="ナマズ・田んぼ：1匹">1</td><td class="s1" title="ナマズ・沼：5匹">5</td><td class="s1" title="ナマズ・池の入り江：2匹">2</td></tr>
+<tr data-kind="fish"><th scope="row"><a href="#taimen">イトウ</a></th><td></td><td></td><td></td><td></td><td class="s1" title="イトウ・下流：2匹">2</td><td class="s1" title="イトウ・河口：2匹">2</td><td class="s1" title="イトウ・湖：3匹">3</td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#insect">トノサマバッタ</a></th><td class="s2" title="トノサマバッタ・渓流：9匹">9</td><td class="s3" title="トノサマバッタ・上流：16匹">16</td><td class="s3" title="トノサマバッタ・中流：22匹">22</td><td class="s3" title="トノサマバッタ・池：20匹">20</td><td class="s3" title="トノサマバッタ・下流：20匹">20</td><td class="s3" title="トノサマバッタ・河口：18匹">18</td><td class="s3" title="トノサマバッタ・湖：24匹">24</td><td class="s2" title="トノサマバッタ・湖から出る川：12匹">12</td><td class="s2" title="トノサマバッタ・小川：9匹">9</td><td class="s3" title="トノサマバッタ・田んぼ：18匹">18</td><td class="s3" title="トノサマバッタ・沼：24匹">24</td><td class="s3" title="トノサマバッタ・池の入り江：19匹">19</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#cicada">アブラゼミ</a></th><td class="s1" title="アブラゼミ・渓流：1匹">1</td><td class="s1" title="アブラゼミ・上流：1匹">1</td><td class="s1" title="アブラゼミ・中流：2匹">2</td><td class="s1" title="アブラゼミ・池：3匹">3</td><td class="s1" title="アブラゼミ・下流：2匹">2</td><td></td><td class="s1" title="アブラゼミ・湖：3匹">3</td><td class="s1" title="アブラゼミ・湖から出る川：1匹">1</td><td class="s1" title="アブラゼミ・小川：1匹">1</td><td></td><td></td><td class="s1" title="アブラゼミ・池の入り江：3匹">3</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#eveningcicada">ヒグラシ</a></th><td class="s1" title="ヒグラシ・渓流：3匹">3</td><td class="s1" title="ヒグラシ・上流：3匹">3</td><td class="s1" title="ヒグラシ・中流：3匹">3</td><td class="s1" title="ヒグラシ・池：3匹">3</td><td></td><td></td><td class="s1" title="ヒグラシ・湖：3匹">3</td><td class="s1" title="ヒグラシ・湖から出る川：2匹">2</td><td class="s1" title="ヒグラシ・小川：2匹">2</td><td></td><td></td><td class="s1" title="ヒグラシ・池の入り江：3匹">3</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#acrida">ショウリョウバッタ</a></th><td class="s1" title="ショウリョウバッタ・渓流：1匹">1</td><td class="s1" title="ショウリョウバッタ・上流：2匹">2</td><td class="s1" title="ショウリョウバッタ・中流：3匹">3</td><td class="s1" title="ショウリョウバッタ・池：3匹">3</td><td class="s1" title="ショウリョウバッタ・下流：3匹">3</td><td class="s1" title="ショウリョウバッタ・河口：3匹">3</td><td class="s1" title="ショウリョウバッタ・湖：3匹">3</td><td class="s1" title="ショウリョウバッタ・湖から出る川：2匹">2</td><td class="s1" title="ショウリョウバッタ・小川：1匹">1</td><td class="s1" title="ショウリョウバッタ・田んぼ：5匹">5</td><td class="s1" title="ショウリョウバッタ・沼：3匹">3</td><td class="s1" title="ショウリョウバッタ・池の入り江：3匹">3</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#darter">アキアカネ</a></th><td></td><td></td><td class="s1" title="アキアカネ・中流：2匹">2</td><td class="s1" title="アキアカネ・池：4匹">4</td><td class="s1" title="アキアカネ・下流：3匹">3</td><td class="s1" title="アキアカネ・河口：3匹">3</td><td class="s1" title="アキアカネ・湖：4匹">4</td><td class="s1" title="アキアカネ・湖から出る川：2匹">2</td><td></td><td class="s2" title="アキアカネ・田んぼ：6匹">6</td><td class="s2" title="アキアカネ・沼：6匹">6</td><td class="s1" title="アキアカネ・池の入り江：3匹">3</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#goldenring">オニヤンマ</a></th><td class="s1" title="オニヤンマ・渓流：2匹">2</td><td class="s1" title="オニヤンマ・上流：2匹">2</td><td class="s1" title="オニヤンマ・中流：2匹">2</td><td class="s1" title="オニヤンマ・池：1匹">1</td><td></td><td></td><td></td><td></td><td class="s1" title="オニヤンマ・小川：1匹">1</td><td class="s1" title="オニヤンマ・田んぼ：1匹">1</td><td></td><td class="s1" title="オニヤンマ・池の入り江：1匹">1</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#mayfly">カゲロウ</a></th><td class="s2" title="カゲロウ・渓流：10匹">10</td><td class="s2" title="カゲロウ・上流：14匹">14</td><td class="s2" title="カゲロウ・中流：14匹">14</td><td class="s2" title="カゲロウ・池：12匹">12</td><td class="s2" title="カゲロウ・下流：10匹">10</td><td class="s2" title="カゲロウ・河口：8匹">8</td><td class="s2" title="カゲロウ・湖：12匹">12</td><td class="s2" title="カゲロウ・湖から出る川：9匹">9</td><td class="s2" title="カゲロウ・小川：7匹">7</td><td class="s1" title="カゲロウ・田んぼ：5匹">5</td><td class="s2" title="カゲロウ・沼：8匹">8</td><td class="s2" title="カゲロウ・池の入り江：8匹">8</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#firefly">ホタル</a></th><td class="s1" title="ホタル・渓流：5匹">5</td><td class="s2" title="ホタル・上流：7匹">7</td><td class="s2" title="ホタル・中流：8匹">8</td><td class="s2" title="ホタル・池：6匹">6</td><td class="s1" title="ホタル・下流：4匹">4</td><td></td><td class="s1" title="ホタル・湖：5匹">5</td><td class="s2" title="ホタル・湖から出る川：6匹">6</td><td class="s2" title="ホタル・小川：9匹">9</td><td class="s2" title="ホタル・田んぼ：7匹">7</td><td class="s1" title="ホタル・沼：5匹">5</td><td class="s1" title="ホタル・池の入り江：4匹">4</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#strider">アメンボ</a></th><td class="s2" title="アメンボ・渓流：6匹">6</td><td class="s2" title="アメンボ・上流：6匹">6</td><td class="s2" title="アメンボ・中流：6匹">6</td><td class="s2" title="アメンボ・池：12匹">12</td><td class="s2" title="アメンボ・下流：6匹">6</td><td class="s1" title="アメンボ・河口：5匹">5</td><td class="s2" title="アメンボ・湖：10匹">10</td><td class="s1" title="アメンボ・湖から出る川：5匹">5</td><td class="s1" title="アメンボ・小川：5匹">5</td><td class="s2" title="アメンボ・田んぼ：10匹">10</td><td class="s2" title="アメンボ・沼：14匹">14</td><td class="s2" title="アメンボ・池の入り江：8匹">8</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#earthworm">ミミズ</a></th><td class="s1" title="ミミズ・渓流：3匹">3</td><td class="s1" title="ミミズ・上流：4匹">4</td><td class="s1" title="ミミズ・中流：4匹">4</td><td class="s1" title="ミミズ・池：5匹">5</td><td class="s1" title="ミミズ・下流：4匹">4</td><td class="s1" title="ミミズ・河口：3匹">3</td><td class="s1" title="ミミズ・湖：4匹">4</td><td class="s1" title="ミミズ・湖から出る川：3匹">3</td><td class="s1" title="ミミズ・小川：4匹">4</td><td class="s2" title="ミミズ・田んぼ：7匹">7</td><td class="s1" title="ミミズ・沼：5匹">5</td><td class="s1" title="ミミズ・池の入り江：4匹">4</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#divingbeetle">ゲンゴロウ</a></th><td></td><td></td><td></td><td class="s1" title="ゲンゴロウ・池：5匹">5</td><td></td><td></td><td class="s1" title="ゲンゴロウ・湖：5匹">5</td><td></td><td></td><td class="s2" title="ゲンゴロウ・田んぼ：7匹">7</td><td class="s2" title="ゲンゴロウ・沼：8匹">8</td><td class="s1" title="ゲンゴロウ・池の入り江：5匹">5</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#waterbug">タガメ</a></th><td></td><td></td><td></td><td class="s1" title="タガメ・池：3匹">3</td><td></td><td></td><td class="s1" title="タガメ・湖：3匹">3</td><td></td><td></td><td class="s1" title="タガメ・田んぼ：5匹">5</td><td class="s1" title="タガメ・沼：5匹">5</td><td class="s1" title="タガメ・池の入り江：3匹">3</td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#mayflynymph">カゲロウの幼虫</a></th><td class="s2" title="カゲロウの幼虫・渓流：14匹">14</td><td class="s3" title="カゲロウの幼虫・上流：18匹">18</td><td class="s3" title="カゲロウの幼虫・中流：18匹">18</td><td></td><td></td><td></td><td></td><td class="s2" title="カゲロウの幼虫・湖から出る川：10匹">10</td><td class="s2" title="カゲロウの幼虫・小川：6匹">6</td><td></td><td></td><td></td></tr>
+<tr data-kind="bug"><th scope="row"><a href="#stoneflynymph">カワゲラの幼虫</a></th><td class="s2" title="カワゲラの幼虫・渓流：8匹">8</td><td class="s2" title="カワゲラの幼虫・上流：8匹">8</td><td class="s1" title="カワゲラの幼虫・中流：4匹">4</td><td></td><td></td><td></td><td></td><td class="s1" title="カワゲラの幼虫・湖から出る川：5匹">5</td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="crustacean"><th scope="row"><a href="#shrimp">テナガエビ</a></th><td></td><td class="s2" title="テナガエビ・上流：10匹">10</td><td class="s3" title="テナガエビ・中流：22匹">22</td><td class="s3" title="テナガエビ・池：27匹">27</td><td class="s3" title="テナガエビ・下流：26匹">26</td><td class="s3" title="テナガエビ・河口：34匹">34</td><td class="s3" title="テナガエビ・湖：32匹">32</td><td class="s3" title="テナガエビ・湖から出る川：16匹">16</td><td></td><td class="s2" title="テナガエビ・田んぼ：10匹">10</td><td class="s3" title="テナガエビ・沼：26匹">26</td><td class="s3" title="テナガエビ・池の入り江：26匹">26</td></tr>
+<tr data-kind="crustacean"><th scope="row"><a href="#marshshrimp">ヌマエビ</a></th><td class="s2" title="ヌマエビ・渓流：12匹">12</td><td class="s3" title="ヌマエビ・上流：16匹">16</td><td class="s2" title="ヌマエビ・中流：10匹">10</td><td class="s2" title="ヌマエビ・池：12匹">12</td><td></td><td></td><td class="s3" title="ヌマエビ・湖：18匹">18</td><td class="s2" title="ヌマエビ・湖から出る川：10匹">10</td><td class="s3" title="ヌマエビ・小川：20匹">20</td><td class="s3" title="ヌマエビ・田んぼ：20匹">20</td><td class="s3" title="ヌマエビ・沼：16匹">16</td><td class="s2" title="ヌマエビ・池の入り江：14匹">14</td></tr>
+<tr data-kind="crustacean"><th scope="row"><a href="#prawn">スジエビ</a></th><td></td><td></td><td class="s2" title="スジエビ・中流：8匹">8</td><td class="s2" title="スジエビ・池：10匹">10</td><td class="s2" title="スジエビ・下流：12匹">12</td><td class="s3" title="スジエビ・河口：18匹">18</td><td class="s2" title="スジエビ・湖：14匹">14</td><td class="s1" title="スジエビ・湖から出る川：5匹">5</td><td></td><td class="s2" title="スジエビ・田んぼ：10匹">10</td><td class="s3" title="スジエビ・沼：16匹">16</td><td class="s2" title="スジエビ・池の入り江：10匹">10</td></tr>
+<tr data-kind="crustacean"><th scope="row"><a href="#crayfish">アメリカザリガニ</a></th><td></td><td></td><td></td><td class="s2" title="アメリカザリガニ・池：6匹">6</td><td class="s2" title="アメリカザリガニ・下流：6匹">6</td><td></td><td></td><td></td><td></td><td class="s2" title="アメリカザリガニ・田んぼ：12匹">12</td><td class="s3" title="アメリカザリガニ・沼：16匹">16</td><td class="s2" title="アメリカザリガニ・池の入り江：6匹">6</td></tr>
+<tr data-kind="crustacean"><th scope="row"><a href="#nativecrayfish">ニホンザリガニ</a></th><td class="s2" title="ニホンザリガニ・渓流：6匹">6</td><td class="s2" title="ニホンザリガニ・上流：7匹">7</td><td class="s2" title="ニホンザリガニ・中流：6匹">6</td><td></td><td></td><td></td><td class="s2" title="ニホンザリガニ・湖：6匹">6</td><td class="s1" title="ニホンザリガニ・湖から出る川：4匹">4</td><td class="s1" title="ニホンザリガニ・小川：4匹">4</td><td></td><td></td><td></td></tr>
+<tr data-kind="crustacean"><th scope="row"><a href="#streamcrab">サワガニ</a></th><td class="s2" title="サワガニ・渓流：9匹">9</td><td class="s2" title="サワガニ・上流：10匹">10</td><td class="s2" title="サワガニ・中流：7匹">7</td><td></td><td></td><td></td><td></td><td class="s1" title="サワガニ・湖から出る川：4匹">4</td><td class="s2" title="サワガニ・小川：9匹">9</td><td></td><td></td><td></td></tr>
+<tr data-kind="crustacean"><th scope="row"><a href="#mittencrab">モクズガニ</a></th><td></td><td class="s1" title="モクズガニ・上流：2匹">2</td><td class="s1" title="モクズガニ・中流：4匹">4</td><td class="s1" title="モクズガニ・池：3匹">3</td><td class="s2" title="モクズガニ・下流：6匹">6</td><td class="s2" title="モクズガニ・河口：8匹">8</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr data-kind="crustacean"><th scope="row"><a href="#redclawcrab">アカテガニ</a></th><td></td><td></td><td class="s1" title="アカテガニ・中流：3匹">3</td><td class="s1" title="アカテガニ・池：4匹">4</td><td class="s1" title="アカテガニ・下流：5匹">5</td><td class="s2" title="アカテガニ・河口：9匹">9</td><td></td><td></td><td></td><td></td><td class="s1" title="アカテガニ・沼：3匹">3</td><td class="s1" title="アカテガニ・池の入り江：4匹">4</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#treefrog">アマガエル</a></th><td class="s1" title="アマガエル・渓流：3匹">3</td><td class="s1" title="アマガエル・上流：4匹">4</td><td class="s1" title="アマガエル・中流：4匹">4</td><td class="s1" title="アマガエル・池：5匹">5</td><td></td><td></td><td class="s1" title="アマガエル・湖：4匹">4</td><td class="s1" title="アマガエル・湖から出る川：4匹">4</td><td class="s1" title="アマガエル・小川：5匹">5</td><td class="s2" title="アマガエル・田んぼ：8匹">8</td><td class="s1" title="アマガエル・沼：5匹">5</td><td class="s1" title="アマガエル・池の入り江：5匹">5</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#pondfrog">トノサマガエル</a></th><td></td><td></td><td class="s1" title="トノサマガエル・中流：3匹">3</td><td class="s1" title="トノサマガエル・池：5匹">5</td><td class="s1" title="トノサマガエル・下流：4匹">4</td><td></td><td class="s1" title="トノサマガエル・湖：4匹">4</td><td class="s1" title="トノサマガエル・湖から出る川：2匹">2</td><td></td><td class="s2" title="トノサマガエル・田んぼ：9匹">9</td><td class="s2" title="トノサマガエル・沼：8匹">8</td><td class="s1" title="トノサマガエル・池の入り江：4匹">4</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#bullfrog">ウシガエル</a></th><td></td><td></td><td></td><td class="s1" title="ウシガエル・池：3匹">3</td><td class="s1" title="ウシガエル・下流：2匹">2</td><td></td><td class="s1" title="ウシガエル・湖：2匹">2</td><td></td><td></td><td></td><td class="s1" title="ウシガエル・沼：4匹">4</td><td class="s1" title="ウシガエル・池の入り江：2匹">2</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#tadpole">オタマジャクシ</a></th><td class="s2" title="オタマジャクシ・渓流：9匹">9</td><td class="s2" title="オタマジャクシ・上流：12匹">12</td><td class="s2" title="オタマジャクシ・中流：14匹">14</td><td class="s3" title="オタマジャクシ・池：16匹">16</td><td class="s2" title="オタマジャクシ・下流：14匹">14</td><td></td><td class="s3" title="オタマジャクシ・湖：16匹">16</td><td class="s2" title="オタマジャクシ・湖から出る川：12匹">12</td><td class="s2" title="オタマジャクシ・小川：12匹">12</td><td class="s3" title="オタマジャクシ・田んぼ：26匹">26</td><td class="s3" title="オタマジャクシ・沼：24匹">24</td><td class="s3" title="オタマジャクシ・池の入り江：16匹">16</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#pondturtle">クサガメ</a></th><td></td><td></td><td class="s1" title="クサガメ・中流：2匹">2</td><td class="s1" title="クサガメ・池：3匹">3</td><td class="s1" title="クサガメ・下流：2匹">2</td><td class="s1" title="クサガメ・河口：1匹">1</td><td class="s1" title="クサガメ・湖：2匹">2</td><td class="s1" title="クサガメ・湖から出る川：1匹">1</td><td></td><td class="s1" title="クサガメ・田んぼ：2匹">2</td><td class="s1" title="クサガメ・沼：3匹">3</td><td class="s1" title="クサガメ・池の入り江：2匹">2</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#slider">ミドリガメ</a></th><td></td><td></td><td></td><td class="s1" title="ミドリガメ・池：3匹">3</td><td class="s1" title="ミドリガメ・下流：3匹">3</td><td class="s1" title="ミドリガメ・河口：2匹">2</td><td></td><td></td><td></td><td></td><td class="s1" title="ミドリガメ・沼：4匹">4</td><td class="s1" title="ミドリガメ・池の入り江：3匹">3</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#softshell">スッポン</a></th><td></td><td class="s1" title="スッポン・上流：1匹">1</td><td class="s1" title="スッポン・中流：2匹">2</td><td class="s1" title="スッポン・池：3匹">3</td><td class="s1" title="スッポン・下流：3匹">3</td><td class="s1" title="スッポン・河口：2匹">2</td><td class="s1" title="スッポン・湖：2匹">2</td><td></td><td></td><td></td><td class="s1" title="スッポン・沼：4匹">4</td><td class="s1" title="スッポン・池の入り江：2匹">2</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#alligatorsnapper">ワニガメ</a></th><td></td><td></td><td></td><td class="s1" title="ワニガメ・池：1匹">1</td><td class="s1" title="ワニガメ・下流：1匹">1</td><td></td><td></td><td></td><td></td><td></td><td class="s1" title="ワニガメ・沼：2匹">2</td><td></td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#newt">イモリ</a></th><td class="s1" title="イモリ・渓流：3匹">3</td><td class="s1" title="イモリ・上流：3匹">3</td><td></td><td class="s1" title="イモリ・池：2匹">2</td><td></td><td></td><td class="s1" title="イモリ・湖：3匹">3</td><td></td><td class="s1" title="イモリ・小川：3匹">3</td><td class="s1" title="イモリ・田んぼ：4匹">4</td><td class="s1" title="イモリ・沼：2匹">2</td><td class="s1" title="イモリ・池の入り江：4匹">4</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#salamander">カスミサンショウウオ</a></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="s1" title="カスミサンショウウオ・小川：2匹">2</td><td></td><td></td><td class="s1" title="カスミサンショウウオ・池の入り江：3匹">3</td></tr>
+<tr data-kind="herp"><th scope="row"><a href="#giantsalamander">オオサンショウウオ</a></th><td class="s1" title="オオサンショウウオ・渓流：2匹">2</td><td class="s1" title="オオサンショウウオ・上流：3匹">3</td><td class="s1" title="オオサンショウウオ・中流：2匹">2</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+</tbody>
+</table></div>
+</section>
+<section id="sizes">
+<h2>大きさくらべ</h2>
+<p>ゲームでの体長を、同じ物差しに並べた。<span class="key grown">ふつうの大人</span> <span class="key giant">まれに育つ大物</span></p>
+<ol class="scale">
+<li data-kind="fish" title="イトウ：ふつうの大人 38〜50cm、大物 110cm"><a href="#taimen">イトウ</a><span class="track"><i class="grown" style="left:34.55%;width:10.91%"></i><i class="giant" style="left:45.45%;width:54.55%"></i></span><span class="value">110cm</span></li>
+<li data-kind="herp" title="ワニガメ：ふつうの大人 60〜80cm、大物 110cm"><a href="#alligatorsnapper">ワニガメ</a><span class="track"><i class="grown" style="left:54.55%;width:18.18%"></i><i class="giant" style="left:72.73%;width:27.27%"></i></span><span class="value">110cm</span></li>
+<li data-kind="herp" title="オオサンショウウオ：ふつうの大人 50〜70cm、大物 110cm"><a href="#giantsalamander">オオサンショウウオ</a><span class="track"><i class="grown" style="left:45.45%;width:18.18%"></i><i class="giant" style="left:63.64%;width:36.36%"></i></span><span class="value">110cm</span></li>
+<li data-kind="fish" title="コイ：ふつうの大人 34〜50cm、大物 100cm"><a href="#carp">コイ</a><span class="track"><i class="grown" style="left:30.91%;width:14.55%"></i><i class="giant" style="left:45.45%;width:45.45%"></i></span><span class="value">100cm</span></li>
+<li data-kind="fish" title="ウナギ：ふつうの大人 34〜50cm、大物 100cm"><a href="#eel">ウナギ</a><span class="track"><i class="grown" style="left:30.91%;width:14.55%"></i><i class="giant" style="left:45.45%;width:45.45%"></i></span><span class="value">100cm</span></li>
+<li data-kind="fish" title="カムルチー：ふつうの大人 35〜50cm、大物 90cm"><a href="#apex">カムルチー</a><span class="track"><i class="grown" style="left:31.82%;width:13.64%"></i><i class="giant" style="left:45.45%;width:36.36%"></i></span><span class="value">90cm</span></li>
+<li data-kind="fish" title="ニゴイ：ふつうの大人 28〜42cm、大物 70cm"><a href="#barbel">ニゴイ</a><span class="track"><i class="grown" style="left:25.45%;width:12.73%"></i><i class="giant" style="left:38.18%;width:25.45%"></i></span><span class="value">70cm</span></li>
+<li data-kind="fish" title="ニジマス：ふつうの大人 28〜42cm、大物 70cm"><a href="#rainbowtrout">ニジマス</a><span class="track"><i class="grown" style="left:25.45%;width:12.73%"></i><i class="giant" style="left:38.18%;width:25.45%"></i></span><span class="value">70cm</span></li>
+<li data-kind="fish" title="ナマズ：ふつうの大人 34〜50cm、大物 70cm"><a href="#catfish">ナマズ</a><span class="track"><i class="grown" style="left:30.91%;width:14.55%"></i><i class="giant" style="left:45.45%;width:18.18%"></i></span><span class="value">70cm</span></li>
+<li data-kind="fish" title="ヘラブナ：ふつうの大人 20〜32cm、大物 50cm"><a href="#whitecrucian">ヘラブナ</a><span class="track"><i class="grown" style="left:18.18%;width:10.91%"></i><i class="giant" style="left:29.09%;width:16.36%"></i></span><span class="value">50cm</span></li>
+<li data-kind="fish" title="ハス：ふつうの大人 24〜34cm"><a href="#bass">ハス</a><span class="track"><i class="grown" style="left:21.82%;width:9.09%"></i></span><span class="value">34cm</span></li>
+<li data-kind="herp" title="スッポン：ふつうの大人 22〜34cm"><a href="#softshell">スッポン</a><span class="track"><i class="grown" style="left:20.00%;width:10.91%"></i></span><span class="value">34cm</span></li>
+<li data-kind="fish" title="イワナ：ふつうの大人 20〜30cm"><a href="#char">イワナ</a><span class="track"><i class="grown" style="left:18.18%;width:9.09%"></i></span><span class="value">30cm</span></li>
+<li data-kind="fish" title="ウグイ：ふつうの大人 18〜28cm"><a href="#redfin">ウグイ</a><span class="track"><i class="grown" style="left:16.36%;width:9.09%"></i></span><span class="value">28cm</span></li>
+<li data-kind="herp" title="ミドリガメ：ふつうの大人 14〜26cm"><a href="#slider">ミドリガメ</a><span class="track"><i class="grown" style="left:12.73%;width:10.91%"></i></span><span class="value">26cm</span></li>
+<li data-kind="fish" title="ギンブナ：ふつうの大人 15〜24cm"><a href="#crucian">ギンブナ</a><span class="track"><i class="grown" style="left:13.64%;width:8.18%"></i></span><span class="value">24cm</span></li>
+<li data-kind="herp" title="クサガメ：ふつうの大人 15〜24cm"><a href="#pondturtle">クサガメ</a><span class="track"><i class="grown" style="left:13.64%;width:8.18%"></i></span><span class="value">24cm</span></li>
+<li data-kind="fish" title="ヤマメ：ふつうの大人 15〜23cm"><a href="#cherrysalmon">ヤマメ</a><span class="track"><i class="grown" style="left:13.64%;width:7.27%"></i></span><span class="value">23cm</span></li>
+<li data-kind="fish" title="アマゴ：ふつうの大人 15〜23cm"><a href="#amago">アマゴ</a><span class="track"><i class="grown" style="left:13.64%;width:7.27%"></i></span><span class="value">23cm</span></li>
+<li data-kind="fish" title="ブルーギル：ふつうの大人 15〜22cm"><a href="#hunter">ブルーギル</a><span class="track"><i class="grown" style="left:13.64%;width:6.36%"></i></span><span class="value">22cm</span></li>
+<li data-kind="fish" title="アユ：ふつうの大人 13〜19cm"><a href="#sweetfish">アユ</a><span class="track"><i class="grown" style="left:11.82%;width:5.45%"></i></span><span class="value">19cm</span></li>
+<li data-kind="crustacean" title="モクズガニ：ふつうの大人 12〜19cm"><a href="#mittencrab">モクズガニ</a><span class="track"><i class="grown" style="left:10.91%;width:6.36%"></i></span><span class="value">19cm</span></li>
+<li data-kind="herp" title="ウシガエル：ふつうの大人 11〜17cm"><a href="#bullfrog">ウシガエル</a><span class="track"><i class="grown" style="left:10.00%;width:5.45%"></i></span><span class="value">17cm</span></li>
+<li data-kind="fish" title="カワムツ：ふつうの大人 10〜14cm"><a href="#dace">カワムツ</a><span class="track"><i class="grown" style="left:9.09%;width:3.64%"></i></span><span class="value">14cm</span></li>
+<li data-kind="fish" title="アブラハヤ：ふつうの大人 8〜13cm"><a href="#fatminnow">アブラハヤ</a><span class="track"><i class="grown" style="left:7.27%;width:4.55%"></i></span><span class="value">13cm</span></li>
+<li data-kind="fish" title="ドジョウ：ふつうの大人 8〜13cm"><a href="#loach">ドジョウ</a><span class="track"><i class="grown" style="left:7.27%;width:4.55%"></i></span><span class="value">13cm</span></li>
+<li data-kind="fish" title="ワカサギ：ふつうの大人 8〜12cm"><a href="#smelt">ワカサギ</a><span class="track"><i class="grown" style="left:7.27%;width:3.64%"></i></span><span class="value">12cm</span></li>
+<li data-kind="crustacean" title="アメリカザリガニ：ふつうの大人 7〜12cm"><a href="#crayfish">アメリカザリガニ</a><span class="track"><i class="grown" style="left:6.36%;width:4.55%"></i></span><span class="value">12cm</span></li>
+<li data-kind="herp" title="イモリ：ふつうの大人 8〜12cm"><a href="#newt">イモリ</a><span class="track"><i class="grown" style="left:7.27%;width:3.64%"></i></span><span class="value">12cm</span></li>
+<li data-kind="bug" title="オニヤンマ：ふつうの大人 9〜11cm"><a href="#goldenring">オニヤンマ</a><span class="track"><i class="grown" style="left:8.18%;width:1.82%"></i></span><span class="value">11cm</span></li>
+<li data-kind="herp" title="カスミサンショウウオ：ふつうの大人 7〜11cm"><a href="#salamander">カスミサンショウウオ</a><span class="track"><i class="grown" style="left:6.36%;width:3.64%"></i></span><span class="value">11cm</span></li>
+<li data-kind="fish" title="オイカワ：ふつうの大人 6〜10cm"><a href="#minnow">オイカワ</a><span class="track"><i class="grown" style="left:5.45%;width:3.64%"></i></span><span class="value">10cm</span></li>
+<li data-kind="crustacean" title="アカテガニ：ふつうの大人 6〜10cm"><a href="#redclawcrab">アカテガニ</a><span class="track"><i class="grown" style="left:5.45%;width:3.64%"></i></span><span class="value">10cm</span></li>
+<li data-kind="fish" title="モツゴ：ふつうの大人 6〜9cm"><a href="#moroko">モツゴ</a><span class="track"><i class="grown" style="left:5.45%;width:2.73%"></i></span><span class="value">9cm</span></li>
+<li data-kind="fish" title="タナゴ：ふつうの大人 6〜9cm"><a href="#bitterling">タナゴ</a><span class="track"><i class="grown" style="left:5.45%;width:2.73%"></i></span><span class="value">9cm</span></li>
+<li data-kind="bug" title="ミミズ：ふつうの大人 5〜9cm"><a href="#earthworm">ミミズ</a><span class="track"><i class="grown" style="left:4.55%;width:3.64%"></i></span><span class="value">9cm</span></li>
+<li data-kind="herp" title="トノサマガエル：ふつうの大人 5〜9cm"><a href="#pondfrog">トノサマガエル</a><span class="track"><i class="grown" style="left:4.55%;width:3.64%"></i></span><span class="value">9cm</span></li>
+<li data-kind="fish" title="ヨシノボリ：ふつうの大人 5〜8cm"><a href="#goby">ヨシノボリ</a><span class="track"><i class="grown" style="left:4.55%;width:2.73%"></i></span><span class="value">8cm</span></li>
+<li data-kind="bug" title="ショウリョウバッタ：ふつうの大人 5〜8cm"><a href="#acrida">ショウリョウバッタ</a><span class="track"><i class="grown" style="left:4.55%;width:2.73%"></i></span><span class="value">8cm</span></li>
+<li data-kind="crustacean" title="テナガエビ：ふつうの大人 5〜8cm"><a href="#shrimp">テナガエビ</a><span class="track"><i class="grown" style="left:4.55%;width:2.73%"></i></span><span class="value">8cm</span></li>
+<li data-kind="bug" title="タガメ：ふつうの大人 5〜7cm"><a href="#waterbug">タガメ</a><span class="track"><i class="grown" style="left:4.55%;width:1.82%"></i></span><span class="value">7cm</span></li>
+<li data-kind="crustacean" title="サワガニ：ふつうの大人 4〜7cm"><a href="#streamcrab">サワガニ</a><span class="track"><i class="grown" style="left:3.64%;width:2.73%"></i></span><span class="value">7cm</span></li>
+<li data-kind="crustacean" title="ニホンザリガニ：ふつうの大人 4〜6.5cm"><a href="#nativecrayfish">ニホンザリガニ</a><span class="track"><i class="grown" style="left:3.64%;width:2.27%"></i></span><span class="value">6.5cm</span></li>
+<li data-kind="bug" title="アブラゼミ：ふつうの大人 5〜6cm"><a href="#cicada">アブラゼミ</a><span class="track"><i class="grown" style="left:4.55%;width:0.91%"></i></span><span class="value">6cm</span></li>
+<li data-kind="bug" title="トノサマバッタ：ふつうの大人 3〜5cm"><a href="#insect">トノサマバッタ</a><span class="track"><i class="grown" style="left:2.73%;width:1.82%"></i></span><span class="value">5cm</span></li>
+<li data-kind="bug" title="ヒグラシ：ふつうの大人 4〜5cm"><a href="#eveningcicada">ヒグラシ</a><span class="track"><i class="grown" style="left:3.64%;width:0.91%"></i></span><span class="value">5cm</span></li>
+<li data-kind="crustacean" title="スジエビ：ふつうの大人 3〜5cm"><a href="#prawn">スジエビ</a><span class="track"><i class="grown" style="left:2.73%;width:1.82%"></i></span><span class="value">5cm</span></li>
+<li data-kind="bug" title="アキアカネ：ふつうの大人 3.5〜4.5cm"><a href="#darter">アキアカネ</a><span class="track"><i class="grown" style="left:3.18%;width:0.91%"></i></span><span class="value">4.5cm</span></li>
+<li data-kind="bug" title="ゲンゴロウ：ふつうの大人 3.5〜4.5cm"><a href="#divingbeetle">ゲンゴロウ</a><span class="track"><i class="grown" style="left:3.18%;width:0.91%"></i></span><span class="value">4.5cm</span></li>
+<li data-kind="herp" title="オタマジャクシ：ふつうの大人 2〜4.5cm"><a href="#tadpole">オタマジャクシ</a><span class="track"><i class="grown" style="left:1.82%;width:2.27%"></i></span><span class="value">4.5cm</span></li>
+<li data-kind="fish" title="メダカ：ふつうの大人 3〜4cm"><a href="#ricefish">メダカ</a><span class="track"><i class="grown" style="left:2.73%;width:0.91%"></i></span><span class="value">4cm</span></li>
+<li data-kind="herp" title="アマガエル：ふつうの大人 2.5〜4cm"><a href="#treefrog">アマガエル</a><span class="track"><i class="grown" style="left:2.27%;width:1.36%"></i></span><span class="value">4cm</span></li>
+<li data-kind="bug" title="カワゲラの幼虫：ふつうの大人 2〜3cm"><a href="#stoneflynymph">カワゲラの幼虫</a><span class="track"><i class="grown" style="left:1.82%;width:0.91%"></i></span><span class="value">3cm</span></li>
+<li data-kind="crustacean" title="ヌマエビ：ふつうの大人 1.5〜3cm"><a href="#marshshrimp">ヌマエビ</a><span class="track"><i class="grown" style="left:1.36%;width:1.36%"></i></span><span class="value">3cm</span></li>
+<li data-kind="bug" title="アメンボ：ふつうの大人 1.5〜2.7cm"><a href="#strider">アメンボ</a><span class="track"><i class="grown" style="left:1.36%;width:1.09%"></i></span><span class="value">2.7cm</span></li>
+<li data-kind="bug" title="カゲロウ：ふつうの大人 1.5〜2.5cm"><a href="#mayfly">カゲロウ</a><span class="track"><i class="grown" style="left:1.36%;width:0.91%"></i></span><span class="value">2.5cm</span></li>
+<li data-kind="bug" title="ホタル：ふつうの大人 1.5〜2cm"><a href="#firefly">ホタル</a><span class="track"><i class="grown" style="left:1.36%;width:0.45%"></i></span><span class="value">2cm</span></li>
+<li data-kind="bug" title="カゲロウの幼虫：ふつうの大人 1〜1.5cm"><a href="#mayflynymph">カゲロウの幼虫</a><span class="track"><i class="grown" style="left:0.91%;width:0.45%"></i></span><span class="value">1.5cm</span></li>
+</ol>
+</section>
+</div>
+<section id="foods">
+<h2>見えない餌</h2>
+<p>画面には出ない4つの餌。場所ごとに量が違い、魚はこれを追って集まる。プレイヤーは食べられない。</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">餌</th><th scope="col">中身</th><th scope="col">多い所</th><th scope="col">少ない所</th><th scope="col">大人になっても、半分以上をこれに頼る種</th></tr></thead>
+<tbody>
+<tr><th scope="row"><span class="key algae">付着藻類</span></th><td>石、岩、水草に付く藻</td><td>日の届く浅い石底、瀬</td><td>深い所、砂と泥の底</td><td><a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#minnow">オイカワ</a>、<a href="#bitterling">タナゴ</a>、<a href="#sweetfish">アユ</a></td></tr>
+<tr><th scope="row"><span class="key plankton">プランクトン</span></th><td>植物・動物プランクトン、ミジンコ、ボウフラなど</td><td>池、沼、湖の開けた水</td><td>流れの速い瀬</td><td><a href="#ricefish">メダカ</a>、<a href="#smelt">ワカサギ</a>、<a href="#whitecrucian">ヘラブナ</a></td></tr>
+<tr><th scope="row"><span class="key benthos">底生小動物</span></th><td>アカムシ、小さな水生昆虫、微小な底の動物</td><td>泥底、砂れき、石の隙間</td><td>砂だけの底、暗い深み</td><td><a href="#divingbeetle">ゲンゴロウ</a>、<a href="#stoneflynymph">カワゲラの幼虫</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#loach">ドジョウ</a>、<a href="#barbel">ニゴイ</a>、<a href="#carp">コイ</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#eel">ウナギ</a></td></tr>
+<tr><th scope="row"><span class="key detritus">有機物</span></th><td>落ち葉、その砕けたもの</td><td>淵、泥底、落ち葉だまり</td><td>流れの速い石底</td><td><a href="#nativecrayfish">ニホンザリガニ</a>、<a href="#mittencrab">モクズガニ</a>、<a href="#redclawcrab">アカテガニ</a></td></tr>
+</tbody>
+</table></div>
+</section>
+<section class="kind" id="kind-fish">
+<h2>魚</h2>
+<article id="minnow" data-kind="fish">
+<header>
+<img src="photos/minnow.webp" alt="オイカワの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>オイカワ <code>minnow</code></h3>
+<p>銀色の群れで泳ぎ回る。育った雄は青緑と朱に色づく。散ったところを1匹に絞って追う。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>6〜10cm</dd></div>
+<div><dt>実物</dt><dd>15cmほど<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/oikawa.html">神奈川県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>2.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>6cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>中〜下流、用水路、湖岸</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>成魚は浅く開けた所に多い。湖では岩場から砂泥底、まばらな藻場まで幅広く使う。</dd></div>
+<div><dt>実物の行動</dt><dd>産卵は岸寄りの流れが弱い平瀬の砂礫底。<span class="source">出典：<a href="https://www.qsr.mlit.go.jp/takeo/livingthing/matsuura/chujou_fish.html">武雄河川事務所</a>、<a href="https://www.cgr.mlit.go.jp/ootagawa/Bio/fishes/index218.htm">太田川河川事務所</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>浅く開けた所。少し流れのある所を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>中ほどと水面の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">上流 20匹</span> <span class="water">中流 72匹</span> <span class="water">池 28匹</span> <span class="water">下流 76匹</span> <span class="water">湖 36匹</span> <span class="water">湖から出る川 18匹</span> <span class="water">池の入り江 28匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌と水面の虫</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.5" title="付着藻類 50%"></i><i class="plankton" style="flex:0.3" title="プランクトン 30%"></i><i class="benthos" style="flex:0.2" title="底生小動物 20%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 50%</span> <span class="key plankton">プランクトン 30%</span> <span class="key benthos">底生小動物 20%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（2.7cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.2" title="付着藻類 20%"></i><i class="plankton" style="flex:0.8" title="プランクトン 80%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 20%</span> <span class="key plankton">プランクトン 80%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a></dd></div>
+<div><dt>実物の食性</dt><dd>藻寄りの雑食（<a href="https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no07/text07-5-2-2.pdf">国土交通省</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#waterbug">タガメ</a>、<a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#dace">カワムツ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#apex">カムルチー</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#catfish">ナマズ</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が7.5〜12.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="ricefish" data-kind="fish">
+<header>
+<img src="photos/ricefish.webp" alt="メダカの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>メダカ <code>ricefish</code></h3>
+<p>水面のすぐ下に集まる、日本でいちばん小さな魚。青く光る目が目印。小さいうちの、手ごろな獲物。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>3〜4cm</dd></div>
+<div><dt>実物</dt><dd>4cm<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/minamimedaka.html">神奈川県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>1.2cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>3cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>平地の池沼、水田、用水路、小川</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>浅い止水や川岸の穏やかな部分。日中は水面近くを群れで泳ぐ。</dd></div>
+<div><dt>実物の行動</dt><dd>雌はしばらく卵を体につけて泳ぎ、水草などに付着させる。<span class="source">出典：<a href="https://www.knsk-osaka.jp/zukan/zukan_database/tansui/8450b2c298b2683/9950b6e7394c5f6.html">大阪環農水研</a>、<a href="https://www.pref.kanagawa.jp/docs/a4y/images/minamimedaka.html">神奈川県</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>浅く、流れの緩い所の、水面の近く</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水面の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 8匹</span> <span class="water">下流 8匹</span> <span class="water">湖 8匹</span> <span class="water">小川 18匹</span> <span class="water">田んぼ 34匹</span> <span class="water">沼 24匹</span> <span class="water">池の入り江 24匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.2" title="付着藻類 20%"></i><i class="plankton" style="flex:0.8" title="プランクトン 80%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 20%</span> <span class="key plankton">プランクトン 80%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>動植物プランクトンと落ちた虫（<a href="https://www.env.go.jp/guide/info/ecojin/quiz/20210915.html">環境省</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#dace">カワムツ</a>、<a href="#hunter">ブルーギル</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が3.8〜5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="smelt" data-kind="fish">
+<header>
+<img src="photos/smelt.webp" alt="ワカサギの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ワカサギ <code>smelt</code></h3>
+<p>透きとおるように細い、銀色の魚。湖の沖の中ほどを群れで巡り、ミジンコを食べる。群れの下には、大物がついている。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>8〜12cm</dd></div>
+<div><dt>実物</dt><dd>14cmほど。琵琶湖などでは20cm以上にもなる<span class="source">出典：<a href="https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf">茨城県・霞ヶ浦</a>、<a href="https://www.pref.kanagawa.jp/docs/a4y/images/wakasagi.html">神奈川県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>2.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>8cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>湖沼、汽水域とその流入河川</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>湖では岸から離れた沖まで群れで泳ぐ。常用する深さは今回の資料では絞れない。</dd></div>
+<div><dt>実物の行動</dt><dd>おもにプランクトンを食べる。<span class="source">出典：<a href="https://www.pref.akita.lg.jp/uploads/public/archive_0000001308_00/242-267.pdf">秋田県</a>、<a href="https://eprints.lib.hokudai.ac.jp/dspace/bitstream/2115/51918/1/Lim14-1_59-70.pdf">諏訪湖の仔魚</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>岸から離れた深い所の、水の中ほど。物陰には寄らない</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">湖 44匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:1" title="プランクトン 100%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 100%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>主にプランクトン（<a href="https://www.pref.akita.lg.jp/uploads/public/archive_0000001308_00/242-267.pdf">秋田県</a>、<a href="https://www.publish.csiro.au/MF/MF12168">枝角類とワムシ</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#apex">カムルチー</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#catfish">ナマズ</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が10〜15cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="moroko" data-kind="fish">
+<header>
+<img src="photos/moroko.webp" alt="モツゴの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>モツゴ <code>moroko</code></h3>
+<p>クチボソとも呼ばれる。口先から尾まで黒い線が1本通る。水草のまわりに群れ、藻をつつく。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>6〜9cm</dd></div>
+<div><dt>実物</dt><dd>8cmほど<span class="source">出典：<a href="https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf">茨城県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>2.2cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>6cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>池・湖沼、それにつながる細流、川の下流</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>本流から外れたワンドや、泥のたまる淀み。</dd></div>
+<div><dt>実物の行動</dt><dd>護岸された都市河川でも見られる。水草の密生を必須条件にはできない。<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/motugo.html">神奈川県</a>、<a href="https://www.kensetsu.metro.tokyo.lg.jp/river/kankyo/ikimono/ikimono/sakana/500084">東京都</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>流れの緩い泥底</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 22匹</span> <span class="water">下流 8匹</span> <span class="water">湖 10匹</span> <span class="water">田んぼ 22匹</span> <span class="water">沼 34匹</span> <span class="water">池の入り江 26匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.35" title="付着藻類 35%"></i><i class="plankton" style="flex:0.3" title="プランクトン 30%"></i><i class="benthos" style="flex:0.35" title="底生小動物 35%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 35%</span> <span class="key plankton">プランクトン 30%</span> <span class="key benthos">底生小動物 35%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（2.7cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.2" title="付着藻類 20%"></i><i class="plankton" style="flex:0.8" title="プランクトン 80%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 20%</span> <span class="key plankton">プランクトン 80%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>ユスリカなどの虫と藻（<a href="https://www.pref.nagano.lg.jp/suisan/joho/sakanatachi/motsugo.html">長野県</a>）、プランクトンも（<a href="https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf">茨城県</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が7.5〜11.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="bitterling" data-kind="fish">
+<header>
+<img src="photos/bitterling.webp" alt="タナゴの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>タナゴ <code>bitterling</code></h3>
+<p>平たい銀の体に、青緑の細い線。育った雄は紅色に染まる。緩い流れを、小さな群れで泳ぐ。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>6〜9cm</dd></div>
+<div><dt>実物</dt><dd>最大10cm<span class="source">出典：<a href="https://www.aomori-itc.or.jp/soshiki/suisan_naisuimen/naisuimen/tanago.html">青森県産業技術センター</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>2.2cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>6cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>平野部の池・湖沼、川の中下流</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>流れの穏やかな水域。底質や常用する深さは資料から絞れない。</dd></div>
+<div><dt>実物の行動</dt><dd>カラスガイやドブガイなどの生きた二枚貝に産卵する。成魚が暮らせても繁殖できるとは限らない。<span class="source">出典：<a href="https://www.aomori-itc.or.jp/soshiki/suisan_naisuimen/naisuimen/tanago.html">青森県産業技術センター</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>流れの緩い所</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 11匹</span> <span class="water">下流 6匹</span> <span class="water">湖 8匹</span> <span class="water">田んぼ 8匹</span> <span class="water">沼 20匹</span> <span class="water">池の入り江 16匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.5" title="付着藻類 50%"></i><i class="plankton" style="flex:0.3" title="プランクトン 30%"></i><i class="benthos" style="flex:0.2" title="底生小動物 20%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 50%</span> <span class="key plankton">プランクトン 30%</span> <span class="key benthos">底生小動物 20%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（2.7cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.2" title="付着藻類 20%"></i><i class="plankton" style="flex:0.8" title="プランクトン 80%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 20%</span> <span class="key plankton">プランクトン 80%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>近縁のヤリタナゴは小さな虫、甲殻類、藻（<a href="https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf">茨城県</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が7.5〜11.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="dace" data-kind="fish">
+<header>
+<img src="photos/dace.webp" alt="カワムツの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>カワムツ <code>dace</code></h3>
+<p>えらから尾まで続く、太い紺の帯が目印。オイカワの群れを追う。小さいうちは、こちらが追われる側になる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>10〜14cm</dd></div>
+<div><dt>実物</dt><dd>3年で11〜16cm<span class="source">出典：<a href="https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2150b2c26b1c855/2750b5bb28bcfd8.html">大阪環農水研</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>3.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>10cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>川の上〜中流、湖沼</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>緩やかな淵、特に柳などが水面を覆う辺りの表層で群れる。</dd></div>
+<div><dt>実物の行動</dt><dd>落下昆虫や流下昆虫を食べる。産卵は淵の周りの浅瀬や平瀬の砂礫。<span class="source">出典：<a href="https://www.kensetsu.metro.tokyo.lg.jp/river/kankyo/ikimono/ikimono/sakana/500071">東京都</a>、<a href="https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2150b2c26b1c855/2750b5bb28bcfd8.html">大阪環農水研</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>水面の近く。流れが緩く、物陰のある淵</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 6匹<small>（2区間のうち1区間）</small></span> <span class="water">上流 22匹</span> <span class="water">中流 18匹</span> <span class="water">池 6匹</span> <span class="water">湖から出る川 10匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>7cmから狩り</dd></div>
+<div><dt>見えない餌<small>（7cmまで。後は少しだけ）</small></dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.3" title="付着藻類 30%"></i><i class="benthos" style="flex:0.7" title="底生小動物 70%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 30%</span> <span class="key benthos">底生小動物 70%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（4.5cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.4" title="プランクトン 40%"></i><i class="benthos" style="flex:0.6" title="底生小動物 60%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 40%</span> <span class="key benthos">底生小動物 60%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a>、<a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#minnow">オイカワ</a>、<a href="#ricefish">メダカ</a>、<a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#stoneflynymph">カワゲラの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>落ちてくる虫寄りの雑食（<a href="https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no07/text07-5-2-2.pdf">国土交通省</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#apex">カムルチー</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない。噛みつくと、噛み返される</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が12.5〜17.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="sweetfish" data-kind="fish">
+<header>
+<img src="photos/sweetfish.webp" alt="アユの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>アユ <code>sweetfish</code></h3>
+<p>胸の後ろの黄色い斑と、大きな背びれが目印。川の浅瀬で流れに頭を向け、石の藻をはむ。池にはいない。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>13〜19cm</dd></div>
+<div><dt>実物</dt><dd>10〜30cm<span class="source">出典：<a href="https://www.pref.shimane.lg.jp/industry/suisan/shinkou/kawa_mizuumi/seibutu/ayu.html">島根県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>4cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>12cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>春〜夏の中・上流。秋には下流へ移る</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>早瀬や平瀬のうち、表面に藻類の育つ石がある場所で採餌する。</dd></div>
+<div><dt>実物の行動</dt><dd>海と川を往来する型では下流の砂礫底で産卵し、仔魚は海へ下る。<span class="source">出典：<a href="https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2550b2c26477834/3950b57adfc47f4.html">大阪環農水研</a>、<a href="https://www.pref.okayama.jp/uploaded/attachment/300174.pdf#page=1">岡山水試・付着藻類</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>流れが速く、藻の付いた石や砂れきのある所</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">上流 26匹</span> <span class="water">中流 24匹</span> <span class="water">湖から出る川 6匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:1" title="付着藻類 100%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 100%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（5.4cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.6" title="プランクトン 60%"></i><i class="benthos" style="flex:0.4" title="底生小動物 40%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 60%</span> <span class="key benthos">底生小動物 40%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>稚魚は動物プランクトン、川を上ると石の藻（<a href="https://www.pref.kanagawa.jp/docs/a4y/images/ayu.html">神奈川県</a>、<a href="https://www.pref.yamaguchi.lg.jp/uploaded/attachment/59679.pdf">山口県</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#giantsalamander">オオサンショウウオ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#apex">カムルチー</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#catfish">ナマズ</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が16.3〜23.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="fatminnow" data-kind="fish">
+<header>
+<img src="photos/fatminnow.webp" alt="アブラハヤの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>アブラハヤ <code>fatminnow</code></h3>
+<p>ぬめりのある褐色の体に、黒い帯。渓流の淵で群れる。カワムツより細く、うろこが細かい。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>8〜13cm</dd></div>
+<div><dt>実物</dt><dd>15cmほどまで<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/aburahaya.html">神奈川県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>3cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>8cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>冷たい上流、湧水が入る川や支流</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>淵と平瀬の底層。冷水でも急流だけに限らない。</dd></div>
+<div><dt>実物の行動</dt><dd>春から初夏、淵や平瀬の砂泥・砂礫底で集団産卵する。<span class="source">出典：<a href="https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2550b2c26477834/9450b5769661f86.html">大阪環農水研</a>、<a href="https://www.pref.kanagawa.jp/docs/a4y/images/aburahaya.html">神奈川県</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>水底の近く。流れの緩い所を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 24匹</span> <span class="water">上流 16匹</span> <span class="water">中流 6匹</span> <span class="water">湖から出る川 5匹</span> <span class="water">小川 8匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌と狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.45" title="付着藻類 45%"></i><i class="benthos" style="flex:0.55" title="底生小動物 55%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 45%</span> <span class="key benthos">底生小動物 55%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（3.6cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.4" title="プランクトン 40%"></i><i class="benthos" style="flex:0.6" title="底生小動物 60%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 40%</span> <span class="key benthos">底生小動物 60%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a>、<a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#stoneflynymph">カワゲラの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>藻、水生昆虫、陸の虫（<a href="https://www.pref.nagano.lg.jp/suisan/joho/sakanatachi/aburahaya.html">長野県</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#giantsalamander">オオサンショウウオ</a>、<a href="#bass">ハス</a>、<a href="#char">イワナ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が10〜16.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="redfin" data-kind="fish">
+<header>
+<img src="photos/redfin.webp" alt="ウグイの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ウグイ <code>redfin</code></h3>
+<p>川の瀬と淵を大きな群れで行き来する。春に、朱色の筋が3本浮かぶ。遊泳力があり、追うと速い。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>18〜28cm</dd></div>
+<div><dt>実物</dt><dd>50cmほどまで<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/ugui.html">神奈川県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>4.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>18cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>上流から下流、湖沼、汽水域まで</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>川では淵をよく使い、群れで平瀬にも餌を取りに出る。</dd></div>
+<div><dt>実物の行動</dt><dd>淡水にとどまる型と海へ下る型がある。産卵には増水後に洗われた浮き石の礫底を利用。<span class="source">出典：<a href="https://www.kensetsu.metro.tokyo.lg.jp/river/kankyo/ikimono/ikimono/sakana/500083">東京都</a>、<a href="https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2550b2c26477834/8350b70f20d58c0.html">大阪環農水研</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>深く、流れの緩い所</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">上流 8匹</span> <span class="water">中流 14匹</span> <span class="water">池 6匹</span> <span class="water">下流 18匹</span> <span class="water">河口 32匹</span> <span class="water">湖 8匹</span> <span class="water">湖から出る川 8匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌と狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.35" title="付着藻類 35%"></i><i class="benthos" style="flex:0.65" title="底生小動物 65%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 35%</span> <span class="key benthos">底生小動物 65%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（8.1cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.5" title="プランクトン 50%"></i><i class="benthos" style="flex:0.5" title="底生小動物 50%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 50%</span> <span class="key benthos">底生小動物 50%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#stoneflynymph">カワゲラの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>底生動物寄りの雑食（<a href="https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no07/text07-5-2-2.pdf">国土交通省</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#bass">ハス</a>、<a href="#apex">カムルチー</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が22.5〜35cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="goby" data-kind="fish">
+<header>
+<img src="photos/goby.webp" alt="ヨシノボリの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ヨシノボリ <code>goby</code></h3>
+<p>腹の吸盤で石に張りつくハゼ。水底でじっとしていて、近づくと短く跳ねて逃げる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>5〜8cm</dd></div>
+<div><dt>実物</dt><dd>約7cm<span class="source">出典：<a href="https://www.cgr.mlit.go.jp/ootagawa/Bio/fishes/index280.htm">太田川河川事務所</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>1.8cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>5cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>中下流、湖沼とその流入河川</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>砂礫や小石の間を底に沿って移動する。</dd></div>
+<div><dt>実物の行動</dt><dd>雄が石の下に産卵室を作り、石の裏に産卵する。ほかのヨシノボリ類に一律には適用しない。<span class="source">出典：<a href="https://www.cgr.mlit.go.jp/ootagawa/Bio/fishes/index280.htm">太田川河川事務所</a>、<a href="https://www.qsr.mlit.go.jp/osumi/river/ikimono/kimotsuki_river_FISH/f_touyoshinobori.html">大隅河川国道事務所</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>砂れきの底</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 8匹</span> <span class="water">池 6匹</span> <span class="water">下流 10匹</span> <span class="water">湖 12匹</span> <span class="water">湖から出る川 6匹</span> <span class="water">小川 5匹</span> <span class="water">池の入り江 4匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌と狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.25" title="付着藻類 25%"></i><i class="benthos" style="flex:0.75" title="底生小動物 75%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 25%</span> <span class="key benthos">底生小動物 75%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#earthworm">ミミズ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#mayflynymph">カゲロウの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>育つにつれ底生動物へ（<a href="https://www.env.go.jp/water/report/h14-03/08.pdf">環境省</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#hunter">ブルーギル</a>、<a href="#barbel">ニゴイ</a>、<a href="#char">イワナ</a>、<a href="#eel">ウナギ</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が6.3〜10cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="loach" data-kind="fish">
+<header>
+<img src="photos/loach.webp" alt="ドジョウの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ドジョウ <code>loach</code></h3>
+<p>口に10本のひげ。泥の上をくねり、ときどき水面へ上がって空気を吸う。上がるときが狙いめ。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>8〜13cm</dd></div>
+<div><dt>実物</dt><dd>約15cm<span class="source">出典：<a href="https://www.marinepia.or.jp/picturebook/fish/entry-11574.html">新潟市水族館</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>2.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>8cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>川、池沼、農業水路と水田のつながる地域</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>流れがほぼないか弱く、砂泥や泥がたまる底。</dd></div>
+<div><dt>実物の行動</dt><dd>水田と水路を魚道でつないだ調査地では、土水路が越冬場所になった。<span class="source">出典：<a href="https://www.marinepia.or.jp/picturebook/fish/entry-11574.html">新潟市水族館</a>、<a href="https://www.pref.kanagawa.jp/docs/a4y/images/dojou.html">神奈川県</a>、<a href="https://www.jstage.jst.go.jp/article/jsidre1965/2004/234/2004_234_641/_article/-char/ja/">水田魚道の実地研究</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>流れの緩い泥底。砂底にもいる</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 4匹</span> <span class="water">池 5匹</span> <span class="water">下流 6匹</span> <span class="water">湖から出る川 4匹</span> <span class="water">小川 6匹</span> <span class="water">田んぼ 14匹</span> <span class="water">沼 12匹</span> <span class="water">池の入り江 4匹</span></dd></div>
+<div><dt>水面で息をする</dt><dd>約55秒ごと</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.1" title="付着藻類 10%"></i><i class="benthos" style="flex:0.55" title="底生小動物 55%"></i><i class="detritus" style="flex:0.35" title="有機物 35%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 10%</span> <span class="key benthos">底生小動物 55%</span> <span class="key detritus">有機物 35%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>ユスリカやカイミジンコ（<a href="https://www.jstage.jst.go.jp/article/aquaculturesci1953/55/1/55_1_109/_article/-char/ja/">論文</a>）、泥の有機物と小さな虫（<a href="https://www.pref.miyagi.jp/documents/18841/67520.pdf">宮城県</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#apex">カムルチー</a>、<a href="#barbel">ニゴイ</a>、<a href="#eel">ウナギ</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が10〜16.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="crucian" data-kind="fish">
+<header>
+<img src="photos/crucian.webp" alt="ギンブナの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ギンブナ <code>crucian</code></h3>
+<p>丸みのある銀褐色の体。水底の近くを、のんびりと群れて泳ぐ。体高があるので、大きく見える。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>15〜24cm</dd></div>
+<div><dt>実物</dt><dd>4〜5年で25cmくらい<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/ginbuna.html">神奈川県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>4cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>15cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>中下流、湖沼、水路、水田、汽水域</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>流れが緩く、底に泥のある場所。</dd></div>
+<div><dt>実物の行動</dt><dd>春、産卵のため浅い小川や水田にも移動し、植物に卵を付ける。<span class="source">出典：<a href="https://www.cgr.mlit.go.jp/kurayoshi/river/mizube/zukan/s09.htm">国交省・倉吉</a>、<a href="https://www.qsr.mlit.go.jp/chikugo/siryo/02-kawa/01_chikugo/gyorui/ginbuna.html">国交省・筑後川</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>泥底の近く。流れの緩い所を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 5匹</span> <span class="water">池 10匹</span> <span class="water">下流 10匹</span> <span class="water">河口 8匹</span> <span class="water">湖 6匹</span> <span class="water">湖から出る川 4匹</span> <span class="water">田んぼ 7匹</span> <span class="water">沼 14匹</span> <span class="water">池の入り江 6匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.15" title="付着藻類 15%"></i><i class="plankton" style="flex:0.2" title="プランクトン 20%"></i><i class="benthos" style="flex:0.35" title="底生小動物 35%"></i><i class="detritus" style="flex:0.3" title="有機物 30%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 15%</span> <span class="key plankton">プランクトン 20%</span> <span class="key benthos">底生小動物 35%</span> <span class="key detritus">有機物 30%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（6.8cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.2" title="付着藻類 20%"></i><i class="plankton" style="flex:0.8" title="プランクトン 80%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 20%</span> <span class="key plankton">プランクトン 80%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>動物プランクトン、藻、底生動物（<a href="https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf">茨城県</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#apex">カムルチー</a>、<a href="#catfish">ナマズ</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が18.8〜30cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="whitecrucian" data-kind="fish">
+<header>
+<img src="photos/whitecrucian.webp" alt="ヘラブナの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ヘラブナ <code>whitecrucian</code></h3>
+<p>白く光る、平たく高い体。水の中ほどを群れで漂い、プランクトンを水ごと吸い込む。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>20〜32cm。まれに50cmまで育つ</dd></div>
+<div><dt>実物</dt><dd>40cm。大きいものは50cm<span class="source">出典：<a href="https://www.nies.go.jp/biodiversity/invasive/DB/detail/50540.html">国立環境研・ゲンゴロウブナ</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>20cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>池、湖沼、川の入り江やたまり</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>水中に浮遊するプランクトンを利用し、中層から表層を泳ぐ。</dd></div>
+<div><dt>実物の行動</dt><dd>春に水面付近の水草に産卵。野生のゲンゴロウブナと養殖品種の区別は下記参照。<span class="source">出典：<a href="https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2150b2c26b1c855/4050b5a0e04cf39.html">大阪環農水研</a>、<a href="https://www.nies.go.jp/biodiversity/invasive/DB/detail/50540.html">国立環境研</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>水底から離れた、流れの緩い所</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>中ほどと水面の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 9匹</span> <span class="water">下流 4匹</span> <span class="water">湖 14匹</span> <span class="water">沼 8匹</span> <span class="water">池の入り江 5匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.1" title="付着藻類 10%"></i><i class="plankton" style="flex:0.9" title="プランクトン 90%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 10%</span> <span class="key plankton">プランクトン 90%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>仔魚はミジンコ、のちに植物プランクトン（<a href="https://www.env.go.jp/water/report/h14-03/08.pdf">環境省</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#apex">カムルチー</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が25〜40cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="hunter" data-kind="fish">
+<header>
+<img src="photos/hunter.webp" alt="ブルーギルの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ブルーギル <code>hunter</code></h3>
+<p>えらの後ろの黒い耳と、暗い横帯が目印。虫も小魚も食べる働き者。体が近い大きさなら無視される。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>15〜22cm</dd></div>
+<div><dt>実物</dt><dd>25cm<span class="source">出典：<a href="https://www.nies.go.jp/biodiversity/invasive/DB/detail/50310.html">国立環境研</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>15cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>湖沼や流れの穏やかな川</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>水草帯を利用する。川では流れが弱い部分に注目。</dd></div>
+<div><dt>実物の行動</dt><dd>浮遊動物、水生昆虫、エビ、水草などを食べ、魚卵や小魚も利用する。<span class="source">出典：<a href="https://www.kensetsu.metro.tokyo.lg.jp/river/kankyo/ikimono/ikimono/sakana/500278">東京都</a>、<a href="https://www.pref.saitama.lg.jp/a0505/bluegill.html">埼玉県</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>水草の中。流れの緩い所を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 4匹</span> <span class="water">池 12匹</span> <span class="water">下流 5匹</span> <span class="water">湖 13匹</span> <span class="water">湖から出る川 3匹</span> <span class="water">沼 4匹</span> <span class="water">池の入り江 11匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>8cmから狩り</dd></div>
+<div><dt>見えない餌<small>（8cmまで。後は少しだけ）</small></dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.2" title="付着藻類 20%"></i><i class="plankton" style="flex:0.3" title="プランクトン 30%"></i><i class="benthos" style="flex:0.5" title="底生小動物 50%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 20%</span> <span class="key plankton">プランクトン 30%</span> <span class="key benthos">底生小動物 50%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（6.8cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.7" title="プランクトン 70%"></i><i class="benthos" style="flex:0.3" title="底生小動物 30%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 70%</span> <span class="key benthos">底生小動物 30%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a>、<a href="#divingbeetle">ゲンゴロウ</a>、<a href="#waterbug">タガメ</a>、<a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#streamcrab">サワガニ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#sweetfish">アユ</a>、<a href="#ricefish">メダカ</a>、<a href="#moroko">モツゴ</a>、<a href="#bitterling">タナゴ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#stoneflynymph">カワゲラの幼虫</a>、<a href="#smelt">ワカサギ</a></dd></div>
+<div><dt>実物の食性</dt><dd>直接の資料は集めていない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#bass">ハス</a>、<a href="#apex">カムルチー</a>、<a href="#catfish">ナマズ</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない。噛みつくと、噛み返される</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が18.8〜27.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="bass" data-kind="fish">
+<header>
+<img src="photos/bass.webp" alt="ハスの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ハス <code>bass</code></h3>
+<p>「へ」の字に裂けた大きな口で、ブルーギルまで丸呑みにする。腹が減ると、しつこく獲物を探し回る。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>24〜34cm</dd></div>
+<div><dt>実物</dt><dd>30cm<span class="source">出典：<a href="https://www.nies.go.jp/biodiversity/invasive/DB/detail/50610.html">国立環境研</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>6.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>24cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>湖沼、ダム湖、湖につながる川、大河川</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>川では餌の多い緩流部。成魚は小魚を追う。沖の特定の深さに限る根拠はない。</dd></div>
+<div><dt>実物の行動</dt><dd>幼魚は動物プランクトンなどから成長とともに魚食へ。砂底・砂礫底の浅い流れで産卵。<span class="source">出典：<a href="https://www.qsr.mlit.go.jp/chikugo/siryo/02-kawa/01_chikugo/gyorui/hasu.html">国交省・筑後川</a>、<a href="https://www.knsk-osaka.jp/zukan/zukan_database/tansui/6550b2c290c751e/3350b5a40d3ba16.html">大阪環農水研</a>、<a href="https://www.nies.go.jp/biodiversity/invasive/DB/detail/50610.html">国立環境研</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>流れが緩く、水草や岩のない開けた所</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 2匹</span> <span class="water">池 2匹</span> <span class="water">下流 6匹</span> <span class="water">湖 7匹</span> <span class="water">湖から出る川 2匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>11cmから狩り</dd></div>
+<div><dt>見えない餌<small>（11cmまで。後は食べない）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:1" title="プランクトン 100%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#earthworm">ミミズ</a>、<a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#sweetfish">アユ</a>、<a href="#hunter">ブルーギル</a>、<a href="#moroko">モツゴ</a>、<a href="#bitterling">タナゴ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#smelt">ワカサギ</a></dd></div>
+<div><dt>実物の食性</dt><dd>幼魚は動物プランクトン（<a href="https://www.qsr.mlit.go.jp/chikugo/siryo/02-kawa/01_chikugo/gyorui/hasu.html">国土交通省</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#apex">カムルチー</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってくる。自分の1.25倍以上ある個体だけ。ふつうの大人（24〜34cm）は、自分が27.2cmを超えると襲わなくなる</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が30〜42.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="apex" data-kind="fish">
+<header>
+<img src="photos/apex.webp" alt="カムルチーの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>カムルチー <code>apex</code></h3>
+<p>ライギョとも呼ばれる、大きな肉食の魚。体に並ぶ黒い斑紋が見えたら、水草か岩陰へ。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>35〜50cm。まれに90cmまで育つ</dd></div>
+<div><dt>実物</dt><dd>70〜80cm<span class="source">出典：<a href="https://www.nies.go.jp/biodiversity/invasive/DB/detail/50420.html">国立環境研</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>8cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>35cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>池・沼・湖、川の淀みやワンド、水路</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>止水〜緩流の泥底で、水草や身を隠せる物のある浅場をよく使う。空気呼吸のため水面への通路も重要。</dd></div>
+<div><dt>実物の行動</dt><dd>水草で浮き巣を作り、親が卵や仔稚魚を守る。冬は泥や水草に潜る。海外では冬により深い所を使う報告もある。<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/kamuruti.html">神奈川県</a>、<a href="https://www.nies.go.jp/biodiversity/invasive/DB/detail/50420.html">国立環境研</a>、<a href="https://nas.er.usgs.gov/queries/factsheet.aspx?lv=true&amp;speciesid=2265">米国地質調査所</a>、<a href="https://onlinelibrary.wiley.com/doi/full/10.1111/j.1600-0633.2010.00437.x">米国追跡研究・抄録</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>水草のある浅い所。流れの緩い泥底を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 2匹</span> <span class="water">下流 2匹</span> <span class="water">湖 2匹</span> <span class="water">沼 5匹</span> <span class="water">池の入り江 2匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>13cmから狩り</dd></div>
+<div><dt>見えない餌<small>（13cmまで。後は食べない）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.6" title="プランクトン 60%"></i><i class="benthos" style="flex:0.4" title="底生小動物 40%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 60%</span> <span class="key benthos">底生小動物 40%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#tadpole">オタマジャクシ</a>、<a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#crayfish">アメリカザリガニ</a>、<a href="#nativecrayfish">ニホンザリガニ</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#sweetfish">アユ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#crucian">ギンブナ</a>、<a href="#whitecrucian">ヘラブナ</a>、<a href="#loach">ドジョウ</a>、<a href="#redfin">ウグイ</a>、<a href="#smelt">ワカサギ</a></dd></div>
+<div><dt>実物の食性</dt><dd>資料なし</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってくる。自分の1.25倍以上ある個体だけ。ふつうの大人（35〜50cm）は、自分が40cmを超えると襲わなくなる。最大の大物は、自分が育ちきっても襲う</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が43.8〜62.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="barbel" data-kind="fish">
+<header>
+<img src="photos/barbel.webp" alt="ニゴイの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ニゴイ <code>barbel</code></h3>
+<p>長い鼻先と、口元の短いひげ。砂底に沿って泳ぎ、エビや虫を吸い込む。大きいがおとなしい。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>28〜42cm。まれに70cmまで育つ</dd></div>
+<div><dt>実物</dt><dd>50cm<span class="source">出典：<a href="https://www.marinepia.or.jp/picturebook/fish/entry-11611.html">新潟市水族館</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>7cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>28cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>川の中下流〜汽水域、湖。中上流での記録もある</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>流れの弱い砂底のすぐ上。</dd></div>
+<div><dt>実物の行動</dt><dd>資料間で上流側の範囲に幅がある一方、砂底の低い位置という点は共通する。<span class="source">出典：<a href="https://www.kensetsu.metro.tokyo.lg.jp/river/kankyo/ikimono/ikimono/sakana/500099">東京都</a>、<a href="https://www.marinepia.or.jp/picturebook/fish/entry-11611.html">新潟市水族館</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>砂底の近く。流れの緩い所を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 3匹</span> <span class="water">池 3匹</span> <span class="water">下流 4匹</span> <span class="water">河口 5匹</span> <span class="water">湖 2匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌と狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.25" title="付着藻類 25%"></i><i class="benthos" style="flex:0.75" title="底生小動物 75%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 25%</span> <span class="key benthos">底生小動物 75%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（12.6cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.5" title="プランクトン 50%"></i><i class="benthos" style="flex:0.5" title="底生小動物 50%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 50%</span> <span class="key benthos">底生小動物 50%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#earthworm">ミミズ</a>、<a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#loach">ドジョウ</a>、<a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#stoneflynymph">カワゲラの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>水生昆虫、小魚、藻。砂泥ごと吸い込む（<a href="https://www.pref.nagano.lg.jp/suisan/joho/sakanatachi/nigoi.html">長野県</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が35〜52.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="carp" data-kind="fish">
+<header>
+<img src="photos/carp.webp" alt="コイの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>コイ <code>carp</code></h3>
+<p>分厚い体に、2対のひげ。水底の餌を吸いながら悠々と泳ぐ。育てば、いちばん食べごたえのある獲物。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>34〜50cm。まれに100cmまで育つ</dd></div>
+<div><dt>実物</dt><dd>60cmほど。まれに100cmを超える<span class="source">出典：<a href="https://www.qsr.mlit.go.jp/chikugo/siryo/02-kawa/01_chikugo/gyorui/koi.html">国交省・筑後川</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>8cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>34cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>池・湖沼、下流〜汽水域など</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>穏やかな淵や落ち込みの底、砂泥底。</dd></div>
+<div><dt>実物の行動</dt><dd>底泥ごと吸い込んで餌を選り分ける。広域の分布には放流の影響がある。<span class="source">出典：<a href="https://www.qsr.mlit.go.jp/chikugo/siryo/02-kawa/01_chikugo/gyorui/koi.html">国交省・筑後川</a>、<a href="https://www.marinepia.or.jp/picturebook/fish/entry-11318.html">新潟市水族館・飼育型</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>泥底と砂底の近く。流れの緩い所を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 4匹</span> <span class="water">下流 3匹</span> <span class="water">河口 3匹</span> <span class="water">湖 3匹</span> <span class="water">沼 4匹</span> <span class="water">池の入り江 2匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.15" title="付着藻類 15%"></i><i class="benthos" style="flex:0.6" title="底生小動物 60%"></i><i class="detritus" style="flex:0.25" title="有機物 25%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 15%</span> <span class="key benthos">底生小動物 60%</span> <span class="key detritus">有機物 25%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（15.3cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.7" title="プランクトン 70%"></i><i class="benthos" style="flex:0.3" title="底生小動物 30%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 70%</span> <span class="key benthos">底生小動物 30%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>泥ごと吸い込み、貝やイトミミズを選り分ける（<a href="https://www.pref.nagano.lg.jp/suisan/joho/sakanatachi/koi.html">長野県</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が42.5〜62.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="cherrysalmon" data-kind="fish">
+<header>
+<img src="photos/cherrysalmon.webp" alt="ヤマメの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ヤマメ <code>cherrysalmon</code></h3>
+<p>体に並ぶ、小判のような青い斑紋。渓流の淵で、流れてくる虫を待つ。警戒心が強く、素早い。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>15〜23cm</dd></div>
+<div><dt>実物</dt><dd>30cmくらいまで<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/yamame.html">神奈川県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>4cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>15cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>冷たい渓流・上流</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>落ち込みの直下、淵の入口の底寄り、瀬の脇で流れてくる虫を待つ。</dd></div>
+<div><dt>実物の行動</dt><dd>九州の球磨川水系では早瀬と淵が連続する区間の割合と生息密度に相関があった。<span class="source">出典：<a href="https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2750b34e3c47c34/1950b71361cfd15.html">大阪環農水研</a>、<a href="https://www.jstage.jst.go.jp/article/aquaculturesci1953/41/1/41_1_27/_article/-char/ja/">球磨川の調査</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>速い流れと緩い流れの境目。深い所の、水底寄り</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 6匹<small>（2区間のうち1区間）</small></span> <span class="water">上流 7匹</span> <span class="water">中流 3匹</span> <span class="water">湖から出る川 3匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌と狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#stoneflynymph">カワゲラの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>9月は陸の虫、ほかの時期は水生動物が主（<a href="https://www.pref.kanagawa.jp/documents/27320/917909.pdf">神奈川県</a>）、アマゴと陸の虫（<a href="https://www.kyoto-u.ac.jp/ja/research-news/2025-05-21">京都大学</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#giantsalamander">オオサンショウウオ</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が18.8〜28.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="amago" data-kind="fish">
+<header>
+<img src="photos/amago.webp" alt="アマゴの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>アマゴ <code>amago</code></h3>
+<p>ヤマメによく似て、体に朱色の点が散る。滝を越えた、源流の淵にだけいる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>15〜23cm</dd></div>
+<div><dt>実物</dt><dd>25cmほど。海へ下る型は50cmほど<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/amago.html">神奈川県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>4cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>15cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>冷たい源流・渓流</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>淵の中央から底が浅くなる斜面にかけて。流れてくる餌を一定の位置で待つ。</dd></div>
+<div><dt>実物の行動</dt><dd>稚魚は岸辺の緩い巻き返しやたまりを使う。産卵は淵の出口から次の瀬に移る小石の多い所。<span class="source">出典：<a href="https://www.shimanto.or.jp/?p=6588">四万十川財団</a>、<a href="https://www.cgr.mlit.go.jp/ootagawa/Bio/fishes/index254.htm">太田川河川事務所</a>、<a href="https://www.fish.rd.pref.gifu.lg.jp/gijutsu/shingyo-horyu/130213-shingyo-horyu.pdf#page=8">岐阜県水産研究所</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>淵の深みで、水底が浅くなり始める斜面。10cmまでは、浅く緩い岸ぎわ</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 6匹<small>（2区間のうち1区間）</small></span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌と狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#stoneflynymph">カワゲラの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>9月は陸の虫、ほかの時期は水生動物が主（<a href="https://www.pref.kanagawa.jp/documents/27320/917909.pdf">神奈川県</a>）、アマゴと陸の虫（<a href="https://www.kyoto-u.ac.jp/ja/research-news/2025-05-21">京都大学</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#giantsalamander">オオサンショウウオ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が18.8〜28.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、泳ぎが速くなる</dd></div>
+</dl>
+</section>
+</article>
+<article id="char" data-kind="fish">
+<header>
+<img src="photos/char.webp" alt="イワナの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>イワナ <code>char</code></h3>
+<p>暗い体に、白い点が散る。渓流の岩陰に構え、サワガニも小魚も丸呑みにする。小さいうちは近寄らないこと。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>20〜30cm</dd></div>
+<div><dt>実物</dt><dd>30〜80cm。神奈川県では35cmくらいまで<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/nikkouiwana.html">神奈川県・ニッコウイワナ</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>20cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>冷たい山地渓流、とくに源流・上流</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>急流の中でも木や岩の陰で流れが弱まる所。流下する餌を待つ。</dd></div>
+<div><dt>実物の行動</dt><dd>人工河川の淵で驚かせた実験では底に近い低い覆いをよく利用。これは避難時の結果。<span class="source">出典：<a href="https://www.pref.miyagi.jp/documents/1101/650742.pdf#page=78">宮城県</a>、<a href="https://www.pref.toyama.jp/documents/49825/08_dai6shou_tansuigyorui.pdf#page=22">富山県・ニッコウイワナ</a>、<a href="https://www.jstage.jst.go.jp/article/suisan/86/6/86_20-00010/_article/-char/ja">人工河川実験</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>石や倒木の陰で、流れの緩い所。水底寄り</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 3匹</span> <span class="water">上流 2匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>12cmから狩り</dd></div>
+<div><dt>見えない餌<small>（12cmまで。後は少しだけ）</small></dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#streamcrab">サワガニ</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#stoneflynymph">カワゲラの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>渓流魚の資料（<a href="https://www.pref.kanagawa.jp/documents/27320/917909.pdf">神奈川県</a>）。稚魚はユスリカやコカゲロウ</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#giantsalamander">オオサンショウウオ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってくる。自分の1.25倍以上ある個体だけ。ふつうの大人（20〜30cm）は、自分が24cmを超えると襲わなくなる</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が25〜37.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="rainbowtrout" data-kind="fish">
+<header>
+<img src="photos/rainbowtrout.webp" alt="ニジマスの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ニジマス <code>rainbowtrout</code></h3>
+<p>体の横を走る、桃色の帯。瀬の下で流れに乗り、虫にも小魚にも勢いよく飛びかかる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>28〜42cm。まれに70cmまで育つ</dd></div>
+<div><dt>実物</dt><dd>3〜4年で40〜50cm、最大80cmくらい<span class="source">出典：<a href="https://www.pref.kanagawa.jp/docs/a4y/images/nijimasu.html">神奈川県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>7cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>28cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>上流などの河川、湖、ダム湖</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>川では比較的流れが速い場所を好む。湖で常用する深さは今回の資料では特定できない。</dd></div>
+<div><dt>実物の行動</dt><dd>大分県の津房川支流では産卵床と稚魚を確認。ほかの放流水域での自然繁殖は別途確認が必要。<span class="source">出典：<a href="https://www.nies.go.jp/biodiversity/invasive/DB/detail/50150.html">国立環境研</a>、<a href="https://cir.nii.ac.jp/crid/1050845763612813568">津房川の調査</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>川では、流れの速い所。湖では、決まった好みがない</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">上流 3匹</span> <span class="water">中流 2匹</span> <span class="water">湖 4匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>13cmから狩り</dd></div>
+<div><dt>見えない餌<small>（13cmまで。後は少しだけ）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.2" title="プランクトン 20%"></i><i class="benthos" style="flex:0.8" title="底生小動物 80%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 20%</span> <span class="key benthos">底生小動物 80%</span></span></dd></div>
+<div><dt>稚魚のとき<small>（12.6cmまで）</small></dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.5" title="プランクトン 50%"></i><i class="benthos" style="flex:0.5" title="底生小動物 50%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 50%</span> <span class="key benthos">底生小動物 50%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a>、<a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#sweetfish">アユ</a>、<a href="#redfin">ウグイ</a>、<a href="#mayflynymph">カゲロウの幼虫</a>、<a href="#stoneflynymph">カワゲラの幼虫</a>、<a href="#smelt">ワカサギ</a></dd></div>
+<div><dt>実物の食性</dt><dd>渓流魚の資料から推した</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってくる。自分の1.25倍以上ある個体だけ。ふつうの大人（28〜42cm）は、自分が33.6cmを超えると襲わなくなる。最大の大物は、56cmになるまで襲う</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が35〜52.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="eel" data-kind="fish">
+<header>
+<img src="photos/eel.webp" alt="ウナギの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ウナギ <code>eel</code></h3>
+<p>ひものように長い体。昼も夜も水底に伏せ、エビやザリガニを探して這うように泳ぐ。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>34〜50cm。まれに100cmまで育つ</dd></div>
+<div><dt>実物</dt><dd>最大で約100cm<span class="source">出典：<a href="https://www.pref.ibaraki.jp/nourinsuisan/naisuishi/gyogancho/documents/022_unagi.pdf">茨城県</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>7cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>34cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>海からつながる河口・感潮域、河川や支流</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>浮き石の隙間や植生などの隠れ場所があり、瀬と淵が混在する環境。</dd></div>
+<div><dt>実物の行動</dt><dd>福岡県の加茂川感潮域では、当歳魚よりも１歳以上の魚が深い場所を使い、大きな石の下に隠れた。<span class="source">出典：<a href="https://www.env.go.jp/content/900491527.pdf#page=18">環境省</a>、<a href="https://www.jstage.jst.go.jp/article/aquaculturesci/72/2/72_115/_article/-char/ja">加茂川の調査</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>石、倒木、水草の陰。20cmまでは浅い所、育つと深い所</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">上流 1匹</span> <span class="water">中流 2匹</span> <span class="water">池 2匹</span> <span class="water">下流 2匹</span> <span class="water">河口 4匹</span> <span class="water">湖 2匹</span> <span class="water">沼 3匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌と狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#earthworm">ミミズ</a>、<a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#crayfish">アメリカザリガニ</a>、<a href="#nativecrayfish">ニホンザリガニ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#loach">ドジョウ</a>、<a href="#stoneflynymph">カワゲラの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>直接の資料は集めていない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が42.5〜62.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="catfish" data-kind="fish">
+<header>
+<img src="photos/catfish.webp" alt="ナマズの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ナマズ <code>catfish</code></h3>
+<p>平たい大きな頭に、長いひげ。濁った水底に伏せて待ち、通りかかった魚を一息に吸い込む。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>34〜50cm。まれに70cmまで育つ</dd></div>
+<div><dt>実物</dt><dd>60cmほど<span class="source">出典：<a href="https://www.cgr.mlit.go.jp/kurayoshi/river/mizube/zukan/s06.htm">国交省・倉吉</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>8cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>34cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>中下流、湖・池・沼</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>成魚は比較的浅く、隠れる場所が多い泥底を利用。緩い流れの砂泥底にもいる。</dd></div>
+<div><dt>実物の行動</dt><dd>深い淵だけに限定すると、浅い泥底の利用を表現できない。<span class="source">出典：<a href="https://www.cgr.mlit.go.jp/kurayoshi/river/mizube/zukan/s06.htm">国交省・倉吉</a>、<a href="https://www.pref.saitama.lg.jp/a0505/namazu.html">埼玉県</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>物陰のある泥底。浅く緩い所を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 2匹</span> <span class="water">池 3匹</span> <span class="water">下流 2匹</span> <span class="water">湖 2匹</span> <span class="water">田んぼ 1匹</span> <span class="water">沼 5匹</span> <span class="water">池の入り江 2匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>13cmから狩り</dd></div>
+<div><dt>見えない餌<small>（13cmまで。後は食べない）</small></dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#crayfish">アメリカザリガニ</a>、<a href="#nativecrayfish">ニホンザリガニ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#sweetfish">アユ</a>、<a href="#hunter">ブルーギル</a>、<a href="#moroko">モツゴ</a>、<a href="#bitterling">タナゴ</a>、<a href="#loach">ドジョウ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#crucian">ギンブナ</a>、<a href="#smelt">ワカサギ</a></dd></div>
+<div><dt>実物の食性</dt><dd>資料なし</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってくる。自分の1.25倍以上ある個体だけ。ふつうの大人（34〜50cm）は、自分が40cmを超えると襲わなくなる。最大の大物は、56cmになるまで襲う</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が42.5〜62.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="taimen" data-kind="fish">
+<header>
+<img src="photos/taimen.webp" alt="イトウの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>イトウ <code>taimen</code></h3>
+<p>幻とも呼ばれる、大きなサケの仲間。川の深みをゆっくり巡り、自分の半分ほどの魚まで襲う。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>38〜50cm。まれに110cmまで育つ</dd></div>
+<div><dt>実物</dt><dd>雄は約40cm、雌は約60cm。釣りの図鑑では、最大で100〜150cm<span class="source">出典：<a href="https://www.pref.hokkaido.lg.jp/sr/gid/fis016.html">北海道</a>、<a href="https://www.honda.co.jp/fishing/picture-book/itou/">ホンダ釣り倶楽部</a></span></dd></div>
+<div><dt>生まれたとき</dt><dd>8cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>38cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>実物の生息域</dt><dd>北海道の大河川下流、湿原の湖沼、湖と流入河川。海にも出る</dd></div>
+<div><dt>実物がよく使う場所</dt><dd>川の成魚には流れの弱い大きな淵と隠れ場所が重要。稚魚は小河川のごく浅い岸際で草木の根の下に入る。</dd></div>
+<div><dt>実物の行動</dt><dd>春に上流の淵尻で産卵。朱鞠内湖では湖と流入河川を往来する生活史が推定されている。<span class="source">出典：<a href="https://www.hro.or.jp/fisheries/publication/ima/o7u1kr000000546i.html">道総研・稚魚</a>、<a href="https://www.jstage.jst.go.jp/article/hozen/28/2/28_2318/_html/-char/ja">北海道北部の調査</a>、<a href="https://www.hro.or.jp/upload/41319/kenpou924itou.pdf#page=3">道総研・朱鞠内湖</a></span></dd></div>
+<div><dt>ゲームで集まる所</dt><dd>川では、深く流れの緩い、物陰のある所。湖では、決まった好みがない</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">下流 2匹</span> <span class="water">河口 2匹</span> <span class="water">湖 3匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>13cmから狩り</dd></div>
+<div><dt>見えない餌<small>（13cmまで。後は食べない）</small></dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#sweetfish">アユ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#redfin">ウグイ</a>、<a href="#crucian">ギンブナ</a>、<a href="#whitecrucian">ヘラブナ</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#smelt">ワカサギ</a></dd></div>
+<div><dt>実物の食性</dt><dd>資料なし</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってくる。自分の1.25倍以上ある個体だけ。ふつうの大人（38〜50cm）は、自分が40cmを超えると襲わなくなる。最大の大物は、自分が育ちきっても襲う</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が47.5〜62.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+</section>
+<section class="kind" id="kind-bug">
+<h2>虫・ミミズ</h2>
+<article id="insect" data-kind="bug">
+<header>
+<img src="photos/insect.webp" alt="トノサマバッタの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>トノサマバッタ <code>insect</code></h3>
+<p>岸から水に落ちて、もがいている。緑のものと、褐色のものがいる。水面の波紋が目印。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>3〜5cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面に浮く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 9匹</span> <span class="water">上流 16匹</span> <span class="water">中流 22匹</span> <span class="water">池 20匹</span> <span class="water">下流 20匹</span> <span class="water">河口 18匹</span> <span class="water">湖 24匹</span> <span class="water">湖から出る川 12匹</span> <span class="water">小川 9匹</span> <span class="water">田んぼ 18匹</span> <span class="water">沼 24匹</span> <span class="water">池の入り江 19匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が3.8〜6.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="cicada" data-kind="bug">
+<header>
+<img src="photos/cicada.webp" alt="アブラゼミの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>アブラゼミ <code>cicada</code></h3>
+<p>茶色い翅のセミ。昼に落ちてきて、翅をばたつかせて水面でもがく。大きくて食べごたえがある。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>5〜6cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面に浮く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 1匹</span> <span class="water">上流 1匹</span> <span class="water">中流 2匹</span> <span class="water">池 3匹</span> <span class="water">下流 2匹</span> <span class="water">湖 3匹</span> <span class="water">湖から出る川 1匹</span> <span class="water">小川 1匹</span> <span class="water">池の入り江 3匹</span></dd></div>
+<div><dt>落ちてくる時間</dt><dd>昼</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が6.3〜7.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="eveningcicada" data-kind="bug">
+<header>
+<img src="photos/eveningcicada.webp" alt="ヒグラシの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ヒグラシ <code>eveningcicada</code></h3>
+<p>透きとおった翅に、緑の混じった細い体。朝夕の薄暗い時間にだけ落ちてくる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>4〜5cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面に浮く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 3匹</span> <span class="water">上流 3匹</span> <span class="water">中流 3匹</span> <span class="water">池 3匹</span> <span class="water">湖 3匹</span> <span class="water">湖から出る川 2匹</span> <span class="water">小川 2匹</span> <span class="water">池の入り江 3匹</span></dd></div>
+<div><dt>落ちてくる時間</dt><dd>朝夕の薄暗い時間</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が5〜6.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="acrida" data-kind="bug">
+<header>
+<img src="photos/acrida.webp" alt="ショウリョウバッタの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ショウリョウバッタ <code>acrida</code></h3>
+<p>とがった頭と、細長い体のバッタ。脚を伸ばして水面を漂う。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>5〜8cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面に浮く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 1匹</span> <span class="water">上流 2匹</span> <span class="water">中流 3匹</span> <span class="water">池 3匹</span> <span class="water">下流 3匹</span> <span class="water">河口 3匹</span> <span class="water">湖 3匹</span> <span class="water">湖から出る川 2匹</span> <span class="water">小川 1匹</span> <span class="water">田んぼ 5匹</span> <span class="water">沼 3匹</span> <span class="water">池の入り江 3匹</span></dd></div>
+<div><dt>落ちてくる時間</dt><dd>昼</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が6.3〜10cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="darter" data-kind="bug">
+<header>
+<img src="photos/darter.webp" alt="アキアカネの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>アキアカネ <code>darter</code></h3>
+<p>赤とんぼ。昼、卵を産みに来て水に落ちる。小さな体でも一口になる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>3.5〜4.5cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面に浮く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 2匹</span> <span class="water">池 4匹</span> <span class="water">下流 3匹</span> <span class="water">河口 3匹</span> <span class="water">湖 4匹</span> <span class="water">湖から出る川 2匹</span> <span class="water">田んぼ 6匹</span> <span class="water">沼 6匹</span> <span class="water">池の入り江 3匹</span></dd></div>
+<div><dt>落ちてくる時間</dt><dd>昼</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が4.4〜5.6cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="goldenring" data-kind="bug">
+<header>
+<img src="photos/goldenring.webp" alt="オニヤンマの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>オニヤンマ <code>goldenring</code></h3>
+<p>黒に黄色の輪、緑の目をもつ日本でいちばん大きなトンボ。めったに落ちてこない。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>9〜11cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面に浮く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 2匹</span> <span class="water">上流 2匹</span> <span class="water">中流 2匹</span> <span class="water">池 1匹</span> <span class="water">小川 1匹</span> <span class="water">田んぼ 1匹</span> <span class="water">池の入り江 1匹</span></dd></div>
+<div><dt>落ちてくる時間</dt><dd>昼</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が11.3〜13.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="mayfly" data-kind="bug">
+<header>
+<img src="photos/mayfly.webp" alt="カゲロウの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>カゲロウ <code>mayfly</code></h3>
+<p>朝夕、流れの上でいっせいに羽化する。立てた翅と、長い尾が目印。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>1.5〜2.5cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面に浮く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 10匹</span> <span class="water">上流 14匹</span> <span class="water">中流 14匹</span> <span class="water">池 12匹</span> <span class="water">下流 10匹</span> <span class="water">河口 8匹</span> <span class="water">湖 12匹</span> <span class="water">湖から出る川 9匹</span> <span class="water">小川 7匹</span> <span class="water">田んぼ 5匹</span> <span class="water">沼 8匹</span> <span class="water">池の入り江 8匹</span></dd></div>
+<div><dt>落ちてくる時間</dt><dd>朝夕の薄暗い時間</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が1.9〜3.1cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="firefly" data-kind="bug">
+<header>
+<img src="photos/firefly.webp" alt="ホタルの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ホタル <code>firefly</code></h3>
+<p>夜、腹の先を光らせて落ちてくる。暗い水面にともる、小さな明かりを探そう。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>1.5〜2cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面に浮く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 5匹</span> <span class="water">上流 7匹</span> <span class="water">中流 8匹</span> <span class="water">池 6匹</span> <span class="water">下流 4匹</span> <span class="water">湖 5匹</span> <span class="water">湖から出る川 6匹</span> <span class="water">小川 9匹</span> <span class="water">田んぼ 7匹</span> <span class="water">沼 5匹</span> <span class="water">池の入り江 4匹</span></dd></div>
+<div><dt>落ちてくる時間</dt><dd>夜</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が1.9〜2.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="strider" data-kind="bug">
+<header>
+<img src="photos/strider.webp" alt="アメンボの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>アメンボ <code>strider</code></h3>
+<p>長い脚で水面をすいすい滑る。空から見えなくても、小さな波紋でわかる。近づくと素早く逃げる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>1.5〜2.7cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面に浮く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 6匹</span> <span class="water">上流 6匹</span> <span class="water">中流 6匹</span> <span class="water">池 12匹</span> <span class="water">下流 6匹</span> <span class="water">河口 5匹</span> <span class="water">湖 10匹</span> <span class="water">湖から出る川 5匹</span> <span class="water">小川 5匹</span> <span class="water">田んぼ 10匹</span> <span class="water">沼 14匹</span> <span class="water">池の入り江 8匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が1.9〜3.4cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="earthworm" data-kind="bug">
+<header>
+<img src="photos/earthworm.webp" alt="ミミズの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ミミズ <code>earthworm</code></h3>
+<p>岸から落ち、身をくねらせて沈んでいく。水底に着いてからも、逃げられない。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>5〜9cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面から水底へ沈む</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 3匹</span> <span class="water">上流 4匹</span> <span class="water">中流 4匹</span> <span class="water">池 5匹</span> <span class="water">下流 4匹</span> <span class="water">河口 3匹</span> <span class="water">湖 4匹</span> <span class="water">湖から出る川 3匹</span> <span class="water">小川 4匹</span> <span class="water">田んぼ 7匹</span> <span class="water">沼 5匹</span> <span class="water">池の入り江 4匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>何も食べない</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#pondturtle">クサガメ</a>、<a href="#slider">ミドリガメ</a>、<a href="#softshell">スッポン</a>、<a href="#newt">イモリ</a>、<a href="#salamander">カスミサンショウウオ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#barbel">ニゴイ</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#eel">ウナギ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が6.3〜11.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="divingbeetle" data-kind="bug">
+<header>
+<img src="photos/divingbeetle.webp" alt="ゲンゴロウの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ゲンゴロウ <code>divingbeetle</code></h3>
+<p>黄色く縁どられた緑の背中。後ろ脚を櫂のようにそろえて泳ぎ、時々、尻から息を吸いに上がる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>3.5〜4.5cm</dd></div>
+<div><dt>生まれたとき</dt><dd>1.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>3.5cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 5匹</span> <span class="water">湖 5匹</span> <span class="water">田んぼ 7匹</span> <span class="water">沼 8匹</span> <span class="water">池の入り江 5匹</span></dd></div>
+<div><dt>水面で息をする</dt><dd>約28秒ごと</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:0.4" title="プランクトン 40%"></i><i class="benthos" style="flex:0.6" title="底生小動物 60%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 40%</span> <span class="key benthos">底生小動物 60%</span></span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#hunter">ブルーギル</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が4.4〜5.6cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="waterbug" data-kind="bug">
+<header>
+<img src="photos/waterbug.webp" alt="タガメの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>タガメ <code>waterbug</code></h3>
+<p>鎌のような前脚で、小魚やオタマジャクシを抱え込む。枯れ葉そっくりの姿で、水面の下にじっと構える。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>5〜7cm</dd></div>
+<div><dt>生まれたとき</dt><dd>2cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>5cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 3匹</span> <span class="water">湖 3匹</span> <span class="water">田んぼ 5匹</span> <span class="water">沼 5匹</span> <span class="water">池の入り江 3匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:1" title="プランクトン 100%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#tadpole">オタマジャクシ</a>、<a href="#treefrog">アマガエル</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#minnow">オイカワ</a></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#hunter">ブルーギル</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない。噛みつくと、噛み返される</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が6.3〜8.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="mayflynymph" data-kind="bug">
+<header>
+<img src="photos/mayflynymph.webp" alt="カゲロウの幼虫の姿" width="640" height="320" loading="lazy">
+<div>
+<h3>カゲロウの幼虫 <code>mayflynymph</code></h3>
+<p>瀬の石に平たく張りつき、藻を削って食べる。三本の尾と、体の横でそよぐえらが目印。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>1〜1.5cm</dd></div>
+<div><dt>生まれたとき</dt><dd>0.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>1cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームで集まる所</dt><dd>石と砂れきの上や、石の陰。流れの速い所を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 14匹</span> <span class="water">上流 18匹</span> <span class="water">中流 18匹</span> <span class="water">湖から出る川 10匹</span> <span class="water">小川 6匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.8" title="付着藻類 80%"></i><i class="detritus" style="flex:0.2" title="有機物 20%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 80%</span> <span class="key detritus">有機物 20%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>シロタニガワカゲロウは石に張りつき、藻を食べる（<a href="https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no05/text05-4-3-1.pdf">国土交通省</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#stoneflynymph">カワゲラの幼虫</a>、<a href="#newt">イモリ</a>、<a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#hunter">ブルーギル</a>、<a href="#barbel">ニゴイ</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が1.3〜1.9cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="stoneflynymph" data-kind="bug">
+<header>
+<img src="photos/stoneflynymph.webp" alt="カワゲラの幼虫の姿" width="640" height="320" loading="lazy">
+<div>
+<h3>カワゲラの幼虫 <code>stoneflynymph</code></h3>
+<p>オオヤマカワゲラ。冷たい流れの石の裏に潜み、カゲロウの幼虫を襲う。二本の尾と、黄色い模様が目印。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>2〜3cm</dd></div>
+<div><dt>生まれたとき</dt><dd>0.8cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>2cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームで集まる所</dt><dd>石と砂れきの上や、石の陰。流れの速い所を好む</dd></div>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 8匹</span> <span class="water">上流 8匹</span> <span class="water">中流 4匹</span> <span class="water">湖から出る川 5匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌と狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#mayflynymph">カゲロウの幼虫</a></dd></div>
+<div><dt>実物の食性</dt><dd>近縁の種の資料が、有機物食と捕食性に分かれている。ゲームでは肉食とする</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#dace">カワムツ</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#redfin">ウグイ</a>、<a href="#hunter">ブルーギル</a>、<a href="#barbel">ニゴイ</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#eel">ウナギ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が2.5〜3.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+</section>
+<section class="kind" id="kind-crustacean">
+<h2>甲殻類</h2>
+<article id="shrimp" data-kind="crustacean">
+<header>
+<img src="photos/shrimp.webp" alt="テナガエビの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>テナガエビ <code>shrimp</code></h3>
+<p>体ほどもある長いはさみ脚で、水底の藻や死骸を食べる。驚くと後ろへ跳ねて砂に潜る。そっと近づくこと。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>5〜8cm</dd></div>
+<div><dt>生まれたとき</dt><dd>2cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>5cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">上流 10匹</span> <span class="water">中流 22匹</span> <span class="water">池 27匹</span> <span class="water">下流 26匹</span> <span class="water">河口 34匹</span> <span class="water">湖 32匹</span> <span class="water">湖から出る川 16匹</span> <span class="water">田んぼ 10匹</span> <span class="water">沼 26匹</span> <span class="water">池の入り江 26匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.2" title="付着藻類 20%"></i><i class="benthos" style="flex:0.45" title="底生小動物 45%"></i><i class="detritus" style="flex:0.35" title="有機物 35%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 20%</span> <span class="key benthos">底生小動物 45%</span> <span class="key detritus">有機物 35%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>淡水エビの中では肉食寄り</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#pondturtle">クサガメ</a>、<a href="#slider">ミドリガメ</a>、<a href="#softshell">スッポン</a>、<a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#dace">カワムツ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#barbel">ニゴイ</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#eel">ウナギ</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が6.3〜10cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+<article id="marshshrimp" data-kind="crustacean">
+<header>
+<img src="photos/marshshrimp.webp" alt="ヌマエビの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ヌマエビ <code>marshshrimp</code></h3>
+<p>透きとおった小さなエビ。水草や石をつまんで、藻を食べ続ける。はさみは目立たない。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>1.5〜3cm</dd></div>
+<div><dt>生まれたとき</dt><dd>0.7cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>1.5cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 12匹</span> <span class="water">上流 16匹</span> <span class="water">中流 10匹</span> <span class="water">池 12匹</span> <span class="water">湖 18匹</span> <span class="water">湖から出る川 10匹</span> <span class="water">小川 20匹</span> <span class="water">田んぼ 20匹</span> <span class="water">沼 16匹</span> <span class="water">池の入り江 14匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.6" title="付着藻類 60%"></i><i class="detritus" style="flex:0.4" title="有機物 40%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 60%</span> <span class="key detritus">有機物 40%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>定量した資料なし</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#waterbug">タガメ</a>、<a href="#pondturtle">クサガメ</a>、<a href="#slider">ミドリガメ</a>、<a href="#softshell">スッポン</a>、<a href="#alligatorsnapper">ワニガメ</a>、<a href="#newt">イモリ</a>、<a href="#salamander">カスミサンショウウオ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#dace">カワムツ</a>、<a href="#redfin">ウグイ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#barbel">ニゴイ</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#eel">ウナギ</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が1.9〜3.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+<article id="prawn" data-kind="crustacean">
+<header>
+<img src="photos/prawn.webp" alt="スジエビの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>スジエビ <code>prawn</code></h3>
+<p>透けた体に、黒い筋が走る。夜に活発に歩き回り、死骸にも集まる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>3〜5cm</dd></div>
+<div><dt>生まれたとき</dt><dd>1.2cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>3cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 8匹</span> <span class="water">池 10匹</span> <span class="water">下流 12匹</span> <span class="water">河口 18匹</span> <span class="water">湖 14匹</span> <span class="water">湖から出る川 5匹</span> <span class="water">田んぼ 10匹</span> <span class="water">沼 16匹</span> <span class="water">池の入り江 10匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.3" title="付着藻類 30%"></i><i class="benthos" style="flex:0.35" title="底生小動物 35%"></i><i class="detritus" style="flex:0.35" title="有機物 35%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 30%</span> <span class="key benthos">底生小動物 35%</span> <span class="key detritus">有機物 35%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>定量した資料なし</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#pondturtle">クサガメ</a>、<a href="#slider">ミドリガメ</a>、<a href="#softshell">スッポン</a>、<a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#dace">カワムツ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#barbel">ニゴイ</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#eel">ウナギ</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が3.8〜6.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+<article id="crayfish" data-kind="crustacean">
+<header>
+<img src="photos/crayfish.webp" alt="アメリカザリガニの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>アメリカザリガニ <code>crayfish</code></h3>
+<p>真っ赤な体と、大きなはさみ。驚くと尾をたたいて後ろへ飛ぶ。育つまでは、一口では食べられない。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>7〜12cm</dd></div>
+<div><dt>生まれたとき</dt><dd>2.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>7cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 6匹</span> <span class="water">下流 6匹</span> <span class="water">田んぼ 12匹</span> <span class="water">沼 16匹</span> <span class="water">池の入り江 6匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.25" title="付着藻類 25%"></i><i class="benthos" style="flex:0.3" title="底生小動物 30%"></i><i class="detritus" style="flex:0.45" title="有機物 45%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 25%</span> <span class="key benthos">底生小動物 30%</span> <span class="key detritus">有機物 45%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>資料なし</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#bullfrog">ウシガエル</a>、<a href="#pondturtle">クサガメ</a>、<a href="#slider">ミドリガメ</a>、<a href="#softshell">スッポン</a>、<a href="#alligatorsnapper">ワニガメ</a>、<a href="#apex">カムルチー</a>、<a href="#eel">ウナギ</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が8.8〜15cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+<article id="nativecrayfish" data-kind="crustacean">
+<header>
+<img src="photos/nativecrayfish.webp" alt="ニホンザリガニの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ニホンザリガニ <code>nativecrayfish</code></h3>
+<p>茶色くずんぐりした、小さなザリガニ。冷たく澄んだ流れの石の下にいる。もともと日本にいたのはこの種だけ。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>4〜6.5cm</dd></div>
+<div><dt>生まれたとき</dt><dd>1.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>4cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 6匹</span> <span class="water">上流 7匹</span> <span class="water">中流 6匹</span> <span class="water">湖 6匹</span> <span class="water">湖から出る川 4匹</span> <span class="water">小川 4匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.1" title="付着藻類 10%"></i><i class="benthos" style="flex:0.1" title="底生小動物 10%"></i><i class="detritus" style="flex:0.8" title="有機物 80%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 10%</span> <span class="key benthos">底生小動物 10%</span> <span class="key detritus">有機物 80%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>主に落ち葉（環境省）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#bullfrog">ウシガエル</a>、<a href="#pondturtle">クサガメ</a>、<a href="#slider">ミドリガメ</a>、<a href="#softshell">スッポン</a>、<a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#apex">カムルチー</a>、<a href="#eel">ウナギ</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が5〜8.1cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+<article id="streamcrab" data-kind="crustacean">
+<header>
+<img src="photos/streamcrab.webp" alt="サワガニの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>サワガニ <code>streamcrab</code></h3>
+<p>きれいな流れの石のあいだを、横向きに走る。赤いもの、褐色のもの、青いものがいる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>4〜7cm</dd></div>
+<div><dt>生まれたとき</dt><dd>1.5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>4cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 9匹</span> <span class="water">上流 10匹</span> <span class="water">中流 7匹</span> <span class="water">湖から出る川 4匹</span> <span class="water">小川 9匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.3" title="付着藻類 30%"></i><i class="benthos" style="flex:0.3" title="底生小動物 30%"></i><i class="detritus" style="flex:0.4" title="有機物 40%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 30%</span> <span class="key benthos">底生小動物 30%</span> <span class="key detritus">有機物 40%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>藻、水生昆虫、ミミズ、死骸（富士市）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#pondturtle">クサガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#hunter">ブルーギル</a>、<a href="#char">イワナ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が5〜8.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+<article id="mittencrab" data-kind="crustacean">
+<header>
+<img src="photos/mittencrab.webp" alt="モクズガニの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>モクズガニ <code>mittencrab</code></h3>
+<p>はさみに、藻のような毛が生えている。川でいちばん大きなカニ。甲羅が硬く、大きく育たないと歯が立たない。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>12〜19cm</dd></div>
+<div><dt>生まれたとき</dt><dd>4cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>12cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">上流 2匹</span> <span class="water">中流 4匹</span> <span class="water">池 3匹</span> <span class="water">下流 6匹</span> <span class="water">河口 8匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.15" title="付着藻類 15%"></i><i class="benthos" style="flex:0.1" title="底生小動物 10%"></i><i class="detritus" style="flex:0.75" title="有機物 75%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 15%</span> <span class="key benthos">底生小動物 10%</span> <span class="key detritus">有機物 75%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>胃の中は枯れた植物が中心（<a href="https://www.jstage.jst.go.jp/article/pbr/4/2/4_2_77/_article/-char/ja">Kobayashi 2009</a>）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#softshell">スッポン</a>、<a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が15〜23.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+<article id="redclawcrab" data-kind="crustacean">
+<header>
+<img src="photos/redclawcrab.webp" alt="アカテガニの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>アカテガニ <code>redclawcrab</code></h3>
+<p>赤いはさみと、笑ったような顔の甲羅。水ぎわの浅い所を歩き、危なくなると石の陰へ走る。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>6〜10cm</dd></div>
+<div><dt>生まれたとき</dt><dd>2cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>6cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底を歩く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 3匹</span> <span class="water">池 4匹</span> <span class="water">下流 5匹</span> <span class="water">河口 9匹</span> <span class="water">沼 3匹</span> <span class="water">池の入り江 4匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:0.3" title="底生小動物 30%"></i><i class="detritus" style="flex:0.7" title="有機物 70%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 30%</span> <span class="key detritus">有機物 70%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>資料なし</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が7.5〜12.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+</section>
+<section class="kind" id="kind-herp">
+<h2>両生類・爬虫類</h2>
+<article id="treefrog" data-kind="herp">
+<header>
+<img src="photos/treefrog.webp" alt="アマガエルの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>アマガエル <code>treefrog</code></h3>
+<p>目を通る黒い筋が目印の、小さなカエル。岸ぎわの水面に浮いて、虫を待つ。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>2.5〜4cm</dd></div>
+<div><dt>生まれたとき</dt><dd>1.5cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水面の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 3匹</span> <span class="water">上流 4匹</span> <span class="water">中流 4匹</span> <span class="water">池 5匹</span> <span class="water">湖 4匹</span> <span class="water">湖から出る川 4匹</span> <span class="water">小川 5匹</span> <span class="water">田んぼ 8匹</span> <span class="water">沼 5匹</span> <span class="water">池の入り江 5匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>水面の虫</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:1" title="プランクトン 100%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#waterbug">タガメ</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#apex">カムルチー</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が3.1〜5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="pondfrog" data-kind="herp">
+<header>
+<img src="photos/pondfrog.webp" alt="トノサマガエルの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>トノサマガエル <code>pondfrog</code></h3>
+<p>背中のまん中を通る明るい線と、黒い斑。後ろ脚をそろえて強く蹴り、一気に逃げる。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>5〜9cm</dd></div>
+<div><dt>生まれたとき</dt><dd>2.5cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>中ほどと水面の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 3匹</span> <span class="water">池 5匹</span> <span class="water">下流 4匹</span> <span class="water">湖 4匹</span> <span class="water">湖から出る川 2匹</span> <span class="water">田んぼ 9匹</span> <span class="water">沼 8匹</span> <span class="water">池の入り江 4匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:1" title="プランクトン 100%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#bullfrog">ウシガエル</a>、<a href="#softshell">スッポン</a>、<a href="#alligatorsnapper">ワニガメ</a>、<a href="#giantsalamander">オオサンショウウオ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#apex">カムルチー</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が6.3〜11.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="bullfrog" data-kind="herp">
+<header>
+<img src="photos/bullfrog.webp" alt="ウシガエルの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ウシガエル <code>bullfrog</code></h3>
+<p>目より大きな鼓膜をもつ、いちばん大きなカエル。ほかのカエルやザリガニまで飲み込む。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>11〜17cm</dd></div>
+<div><dt>生まれたとき</dt><dd>4cm</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>中ほどと水面の近く</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 3匹</span> <span class="water">下流 2匹</span> <span class="water">湖 2匹</span> <span class="water">沼 4匹</span> <span class="water">池の入り江 2匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="plankton" style="flex:1" title="プランクトン 100%"></i></span>
+<span class="shares"><span class="key plankton">プランクトン 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#insect">トノサマバッタ</a>、<a href="#cicada">アブラゼミ</a>、<a href="#eveningcicada">ヒグラシ</a>、<a href="#acrida">ショウリョウバッタ</a>、<a href="#darter">アキアカネ</a>、<a href="#goldenring">オニヤンマ</a>、<a href="#mayfly">カゲロウ</a>、<a href="#firefly">ホタル</a>、<a href="#strider">アメンボ</a>、<a href="#earthworm">ミミズ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#treefrog">アマガエル</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#crayfish">アメリカザリガニ</a>、<a href="#nativecrayfish">ニホンザリガニ</a></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#alligatorsnapper">ワニガメ</a>、<a href="#apex">カムルチー</a>、<a href="#taimen">イトウ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が13.8〜21.3cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、高く跳べるようになる</dd></div>
+</dl>
+</section>
+</article>
+<article id="tadpole" data-kind="herp">
+<header>
+<img src="photos/tadpole.webp" alt="オタマジャクシの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>オタマジャクシ <code>tadpole</code></h3>
+<p>カエルの子。浅い水底で、群れて藻を食べる。育つと脚が生え、カエルになって離れていく。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>2〜4.5cm</dd></div>
+<div><dt>生まれたとき</dt><dd>1cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>3.6cmでカエルになる</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 9匹</span> <span class="water">上流 12匹</span> <span class="water">中流 14匹</span> <span class="water">池 16匹</span> <span class="water">下流 14匹</span> <span class="water">湖 16匹</span> <span class="water">湖から出る川 12匹</span> <span class="water">小川 12匹</span> <span class="water">田んぼ 26匹</span> <span class="water">沼 24匹</span> <span class="water">池の入り江 16匹</span></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>見えない餌</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.6" title="付着藻類 60%"></i><i class="detritus" style="flex:0.4" title="有機物 40%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 60%</span> <span class="key detritus">有機物 40%</span></span></dd></div>
+<div><dt>実物の食性</dt><dd>種別の資料なし</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd><a href="#waterbug">タガメ</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#pondturtle">クサガメ</a>、<a href="#slider">ミドリガメ</a>、<a href="#softshell">スッポン</a>、<a href="#newt">イモリ</a>、<a href="#salamander">カスミサンショウウオ</a>、<a href="#dace">カワムツ</a>、<a href="#redfin">ウグイ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#apex">カムルチー</a>、<a href="#rainbowtrout">ニジマス</a>、<a href="#eel">ウナギ</a>、<a href="#catfish">ナマズ</a></dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が2.5〜5.6cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="pondturtle" data-kind="herp">
+<header>
+<img src="photos/pondturtle.webp" alt="クサガメの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>クサガメ <code>pondturtle</code></h3>
+<p>背中に三本の筋が通る、黒っぽいカメ。時々、水面へ首を伸ばして息をする。甲羅が硬い。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>15〜24cm</dd></div>
+<div><dt>生まれたとき</dt><dd>4cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>15cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">中流 2匹</span> <span class="water">池 3匹</span> <span class="water">下流 2匹</span> <span class="water">河口 1匹</span> <span class="water">湖 2匹</span> <span class="water">湖から出る川 1匹</span> <span class="water">田んぼ 2匹</span> <span class="water">沼 3匹</span> <span class="water">池の入り江 2匹</span></dd></div>
+<div><dt>水面で息をする</dt><dd>約45秒ごと</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.25" title="付着藻類 25%"></i><i class="benthos" style="flex:0.5" title="底生小動物 50%"></i><i class="detritus" style="flex:0.25" title="有機物 25%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 25%</span> <span class="key benthos">底生小動物 50%</span> <span class="key detritus">有機物 25%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#earthworm">ミミズ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#crayfish">アメリカザリガニ</a>、<a href="#nativecrayfish">ニホンザリガニ</a>、<a href="#streamcrab">サワガニ</a></dd></div>
+<div><dt>実物の食性</dt><dd>資料なし。雑食として扱う</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が18.8〜30cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+<article id="slider" data-kind="herp">
+<header>
+<img src="photos/slider.webp" alt="ミドリガメの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ミドリガメ <code>slider</code></h3>
+<p>ミシシッピアカミミガメ。目の後ろの赤い模様が目印。池でいちばんよく見かけるカメになってしまった。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>14〜26cm</dd></div>
+<div><dt>生まれたとき</dt><dd>4cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>14cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 3匹</span> <span class="water">下流 3匹</span> <span class="water">河口 2匹</span> <span class="water">沼 4匹</span> <span class="water">池の入り江 3匹</span></dd></div>
+<div><dt>水面で息をする</dt><dd>約40秒ごと</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="algae" style="flex:0.6" title="付着藻類 60%"></i><i class="benthos" style="flex:0.25" title="底生小動物 25%"></i><i class="detritus" style="flex:0.15" title="有機物 15%"></i></span>
+<span class="shares"><span class="key algae">付着藻類 60%</span> <span class="key benthos">底生小動物 25%</span> <span class="key detritus">有機物 15%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#earthworm">ミミズ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#crayfish">アメリカザリガニ</a>、<a href="#nativecrayfish">ニホンザリガニ</a></dd></div>
+<div><dt>実物の食性</dt><dd>水草、藻、魚、甲殻類、水生昆虫（環境省）</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が17.5〜32.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、体が丈夫になる</dd></div>
+</dl>
+</section>
+</article>
+<article id="softshell" data-kind="herp">
+<header>
+<img src="photos/softshell.webp" alt="スッポンの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>スッポン <code>softshell</code></h3>
+<p>平たく柔らかい甲羅と、管のような鼻。ふだんはおとなしいが、噛みつくと離さない。手を出すなら覚悟して。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>22〜34cm</dd></div>
+<div><dt>生まれたとき</dt><dd>5cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>22cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">上流 1匹</span> <span class="water">中流 2匹</span> <span class="water">池 3匹</span> <span class="water">下流 3匹</span> <span class="water">河口 2匹</span> <span class="water">湖 2匹</span> <span class="water">沼 4匹</span> <span class="water">池の入り江 2匹</span></dd></div>
+<div><dt>水面で息をする</dt><dd>約70秒ごと</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#earthworm">ミミズ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#crayfish">アメリカザリガニ</a>、<a href="#nativecrayfish">ニホンザリガニ</a>、<a href="#mittencrab">モクズガニ</a>、<a href="#pondfrog">トノサマガエル</a></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない。噛みつくと、噛み返される</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が27.5〜42.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="alligatorsnapper" data-kind="herp">
+<header>
+<img src="photos/alligatorsnapper.webp" alt="ワニガメの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>ワニガメ <code>alligatorsnapper</code></h3>
+<p>尖った甲羅の、巨大なカメ。水底で口を開け、ミミズに似た舌を動かして魚を誘う。一噛みがとても重いので、近づかないこと。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>60〜80cm。まれに110cmまで育つ</dd></div>
+<div><dt>生まれたとき</dt><dd>10cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>60cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">池 1匹</span> <span class="water">下流 1匹</span> <span class="water">沼 2匹</span></dd></div>
+<div><dt>水面で息をする</dt><dd>約90秒ごと</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>18cmから狩り</dd></div>
+<div><dt>見えない餌<small>（18cmまで。後は食べない）</small></dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#crayfish">アメリカザリガニ</a>、<a href="#nativecrayfish">ニホンザリガニ</a>、<a href="#mittencrab">モクズガニ</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#bullfrog">ウシガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#moroko">モツゴ</a>、<a href="#bitterling">タナゴ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#loach">ドジョウ</a>、<a href="#redfin">ウグイ</a>、<a href="#crucian">ギンブナ</a>、<a href="#whitecrucian">ヘラブナ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってくる。自分の1.25倍以上ある個体だけ。ふつうの大人（60〜80cm）は、自分が64cmを超えると襲わなくなる。最大の大物は、自分が育ちきっても襲う</dd></div>
+<div><dt>一口で食べられる</dt><dd>ふつうの大人は、自分が育ちきっても（70cm）一口では食べられない</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+<article id="newt" data-kind="herp">
+<header>
+<img src="photos/newt.webp" alt="イモリの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>イモリ <code>newt</code></h3>
+<p>黒い背中に、真っ赤な腹。水草の間を、尾をくねらせてゆっくり泳ぐ。赤い腹は、毒があるしるし。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>8〜12cm</dd></div>
+<div><dt>生まれたとき</dt><dd>3cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>8cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 3匹</span> <span class="water">上流 3匹</span> <span class="water">池 2匹</span> <span class="water">湖 3匹</span> <span class="water">小川 3匹</span> <span class="water">田んぼ 4匹</span> <span class="water">沼 2匹</span> <span class="water">池の入り江 4匹</span></dd></div>
+<div><dt>水面で息をする</dt><dd>約60秒ごと</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#earthworm">ミミズ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#mayflynymph">カゲロウの幼虫</a></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が10〜15cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>毒がある。食べると、体が痺れる</dd></div>
+</dl>
+</section>
+</article>
+<article id="salamander" data-kind="herp">
+<header>
+<img src="photos/salamander.webp" alt="カスミサンショウウオの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>カスミサンショウウオ <code>salamander</code></h3>
+<p>小さな褐色のサンショウウオ。浅い水底で落ち葉にまぎれ、ほとんど動かない。尾の黄色い縁が目印。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>7〜11cm</dd></div>
+<div><dt>生まれたとき</dt><dd>3cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>7cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くから水面の近くまで</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">小川 2匹</span> <span class="water">池の入り江 3匹</span></dd></div>
+<div><dt>水面で息をする</dt><dd>約60秒ごと</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>狩り</dd></div>
+<div><dt>見えない餌</dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#earthworm">ミミズ</a>、<a href="#tadpole">オタマジャクシ</a>、<a href="#marshshrimp">ヌマエビ</a></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってこない</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が8.8〜13.8cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、蓄えが増える</dd></div>
+</dl>
+</section>
+</article>
+<article id="giantsalamander" data-kind="herp">
+<header>
+<img src="photos/giantsalamander.webp" alt="オオサンショウウオの姿" width="640" height="320" loading="lazy">
+<div>
+<h3>オオサンショウウオ <code>giantsalamander</code></h3>
+<p>世界最大級の両生類。川底の石になりきり、近づいた魚を一瞬で吸い込む。この川の主。</p>
+</div>
+</header>
+<section>
+<h4>大きさ</h4>
+<dl>
+<div><dt>ゲームでの大人</dt><dd>50〜70cm。まれに110cmまで育つ</dd></div>
+<div><dt>生まれたとき</dt><dd>9cm</dd></div>
+<div><dt>子を残せる大きさ</dt><dd>50cmから</dd></div>
+</dl>
+</section>
+<section>
+<h4>暮らす場所</h4>
+<dl>
+<div><dt>ゲームでの高さ</dt><dd>水底の近くと中ほど</dd></div>
+<div><dt>ゲームの水域</dt><dd><span class="water">渓流 2匹</span> <span class="water">上流 3匹</span> <span class="water">中流 2匹</span></dd></div>
+<div><dt>水面で息をする</dt><dd>約110秒ごと</dd></div>
+</dl>
+</section>
+<section>
+<h4>食べるもの</h4>
+<dl>
+<div><dt>食べ方</dt><dd>16cmから狩り</dd></div>
+<div><dt>見えない餌<small>（16cmまで。後は食べない）</small></dt><dd><span class="bar" aria-hidden="true"><i class="benthos" style="flex:1" title="底生小動物 100%"></i></span>
+<span class="shares"><span class="key benthos">底生小動物 100%</span></span></dd></div>
+<div><dt>獲物</dt><dd><a href="#shrimp">テナガエビ</a>、<a href="#marshshrimp">ヌマエビ</a>、<a href="#prawn">スジエビ</a>、<a href="#nativecrayfish">ニホンザリガニ</a>、<a href="#streamcrab">サワガニ</a>、<a href="#mittencrab">モクズガニ</a>、<a href="#pondfrog">トノサマガエル</a>、<a href="#minnow">オイカワ</a>、<a href="#dace">カワムツ</a>、<a href="#sweetfish">アユ</a>、<a href="#hunter">ブルーギル</a>、<a href="#bass">ハス</a>、<a href="#fatminnow">アブラハヤ</a>、<a href="#goby">ヨシノボリ</a>、<a href="#cherrysalmon">ヤマメ</a>、<a href="#amago">アマゴ</a>、<a href="#char">イワナ</a></dd></div>
+</dl>
+</section>
+<section>
+<h4>食べられる相手と、プレイヤーとの関係</h4>
+<dl>
+<div><dt>天敵</dt><dd>いない</dd></div>
+<div><dt>プレイヤーを</dt><dd>襲ってくる。自分の1.25倍以上ある個体だけ。ふつうの大人（50〜70cm）は、自分が56cmを超えると襲わなくなる。最大の大物は、自分が育ちきっても襲う</dd></div>
+<div><dt>一口で食べられる</dt><dd>自分が62.5〜87.5cm以上のとき（相手がふつうの大人の場合）</dd></div>
+<div><dt>食べたとき</dt><dd>食べると、噛む力がつく</dd></div>
+</dl>
+</section>
+</article>
+</section>
+<section id="doubts">
+<h2>わからなかったこと</h2>
+<ul>
+<li><strong>オオヤマカワゲラの幼虫の食性</strong>を直接調べた資料は見つからなかった。近縁のヒメオオヤマカワゲラを有機物食とする<a href="https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no05/text05-4-3-1.pdf">資料</a>（表に乱れがある）と、同じ科のカミムラカワゲラを捕食性とする<a href="https://link.springer.com/article/10.1007/s10201-007-0210-8">論文</a>があり、分かれている。ゲームでは肉食とする。</li>
+<li><strong>ナマズ、カムルチー、アメリカザリガニ、クサガメ、オタマジャクシの種ごとの違い、ヌマエビとスジエビの割合</strong>は、根拠になる資料を見つけていない。教材として使う前に、図鑑か論文で確かめる。</li>
+<li>餌の増える速さと量は、生き物の数が保たれるように決めた。実際の生産量とは比べていない。</li>
+</ul>
+<p>元の資料：<a href="../fish-habitats.md">魚の生息域と大きさ</a>、<a href="../feeding-ecology.md">餌と食べ分け</a>、<a href="../../src/creatures/species.ts">種のデータ</a></p>
+</section>
+</main>
+<script>
+// なくても全部読める。絞り込み、並べ替え、名前での検索だけを足す
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+
+const filter = document.querySelector('.filter');
+filter.hidden = false;
+function show(kind) {
+  for (const button of filter.children) button.setAttribute('aria-pressed', button.dataset.show === kind);
+  for (const item of $$('[data-kind]:not(article)')) item.toggleAttribute('data-off', kind !== 'all' && item.dataset.kind !== kind);
+}
+filter.addEventListener('click', ({ target }) => target.dataset.show && show(target.dataset.show));
+show('fish');
+
+for (const head of $$('th[data-sort]')) {
+  head.tabIndex = 0;
+  const sort = () => {
+    const down = head.getAttribute('aria-sort') !== 'descending';
+    for (const other of head.parentElement.children) other.removeAttribute('aria-sort');
+    head.setAttribute('aria-sort', down ? 'descending' : 'ascending');
+    const body = head.closest('table').tBodies[0];
+    const value = (row) => Number(row.cells[head.cellIndex].dataset.value);
+    body.append(...[...body.rows].sort((a, b) => (down ? value(b) - value(a) : value(a) - value(b))));
+  };
+  head.addEventListener('click', sort);
+  head.addEventListener('keydown', ({ key }) => key === 'Enter' && sort());
+}
+
+const search = document.querySelector('nav input');
+search.hidden = false;
+// ひらがなで打っても、カタカナの名前に当たるようにする
+const katakana = (text) => text.trim().replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 96));
+search.addEventListener('input', () => {
+  const word = katakana(search.value);
+  for (const list of $$('nav .names')) {
+    for (const item of list.children) item.toggleAttribute('data-off', !item.textContent.includes(word));
+    const none = [...list.children].every((item) => item.hasAttribute('data-off'));
+    list.previousElementSibling.toggleAttribute('data-off', none);
+  }
+});
+search.addEventListener('keydown', ({ key }) => {
+  if (key === 'Enter') document.querySelector('nav .names li:not([data-off]) a')?.click();
+});
+if (matchMedia('(max-width: 820px)').matches) document.querySelector('nav details').open = false;
+</script>
+</body>
+</html>

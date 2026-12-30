@@ -304,6 +304,8 @@ Wikimedia Commons の分類（`https://commons.wikimedia.org/wiki/Category:<学�
 
 図鑑、遊び方の知恵、描く数の上限、保存した記録の読み取りは、一覧から自動で決まるので触らない。ルアーは4種類で決まっているので、足さない。
 
+**図鑑の足し方。** [fish-habitats.md](fish-habitats.md) の生息域、実物の大きさ、ゲームで集まる所と、[feeding-ecology.md](feeding-ecology.md) の食性に、新しい種の行を足す。開発サーバーの `/wiki-photos.html` を開き、題が「58 / 58 種を保存」のように揃うまで待ってから、`npm run wiki` を動かす。魚の行が足りないと、種の名前を出して止まる。
+
 **影絵の足し方。** 開発サーバーの `/silhouettes.html` に、全種ぶんの文が出る。**新しい種の1行だけ**を `silhouettes.ts` に足す。光の具合が変わると、ほかの種の行も少しずつ変わるので、丸ごと置き換えると、関係のない種まで変わる。長い文なので、手で写さずに受け取る。
 
 1. 次を一時フォルダに `receive.mjs` として置き、`node receive.mjs <一時フォルダ>/silhouettes.ts` を裏で動かす。1回受け取るか、90秒たつと終わる。

@@ -6,12 +6,14 @@ PS2『うお 7つの水と伝説のヌシ』の精神的後継作を目指す、
 1. `docs/design.md`：決定事項。仕様書と食い違う場合はこちらを優先
 2. `docs/spec-reference.md`：ユーザーの元の仕様書。参照用で、書き換えない
 3. `docs/research-uo.md`：原作の調査結果と出典
-4. `docs/fish-modeling.md`：生き物を1種作り、ゲームに入れるまでの手順。新しい種を作るとき（魚以外も）に読む
+4. `docs/wiki/index.html`：全種の生息域、食性、大きさの図鑑。1種ぶんは `grep -A 45 'id="sweetfish"' docs/wiki/index.html` で読める。自動で作るので、直接は書き換えない
+5. `docs/fish-modeling.md`：生き物を1種作り、ゲームに入れるまでの手順。新しい種を作るとき（魚以外も）に読む
 
 ## コマンド
 - `npm run dev`：開発サーバー
 - `npm test`：規則のテスト
 - `npm run build`：型検査とビルド
+- `npm run wiki`：図鑑（`docs/wiki/`）を作り直す。種のデータ、水域の数、`docs/fish-habitats.md`、`docs/feeding-ecology.md` を変えたら動かす。姿を変えたら、先に開発サーバーの `/wiki-photos.html` を開いて写真を撮り直す
 
 `main` に送ると、GitHub Actions が https://teitasan.github.io/minamo/ へ自動で公開する（`.github/workflows/deploy.yml`）。
 

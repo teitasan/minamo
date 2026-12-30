@@ -33,22 +33,22 @@
 | アユ | 藻10 | プランクトン6、底生4 | 稚魚は動物プランクトン、川を上ると石の藻（[神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/ayu.html)、[山口県](https://www.pref.yamaguchi.lg.jp/uploaded/attachment/59679.pdf)） |
 | ワカサギ | プランクトン10 | 同じ | 主にプランクトン（[秋田県](https://www.pref.akita.lg.jp/uploads/public/archive_0000001308_00/242-267.pdf)、[枝角類とワムシ](https://www.publish.csiro.au/MF/MF12168)） |
 | オイカワ | 藻5、プランクトン3、底生2 | プランクトン8、藻2 | 藻寄りの雑食（[国土交通省](https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no07/text07-5-2-2.pdf)） |
-| カワムツ | 底生7、藻3（7cmまで。後は少し） | 底生6、プランクトン4 | 落ちてくる虫寄りの雑食（同上） |
-| ウグイ | 底生6.5、藻3.5 | 半々 | 底生動物寄りの雑食（同上） |
+| カワムツ | 底生7、藻3（7cmまで。後は少し） | 底生6、プランクトン4 | 落ちてくる虫寄りの雑食（[国土交通省](https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no07/text07-5-2-2.pdf)） |
+| ウグイ | 底生6.5、藻3.5 | 半々 | 底生動物寄りの雑食（[国土交通省](https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no07/text07-5-2-2.pdf)） |
 | アブラハヤ | 底生5.5、藻4.5 | 底生6、プランクトン4 | 藻、水生昆虫、陸の虫（[長野県](https://www.pref.nagano.lg.jp/suisan/joho/sakanatachi/aburahaya.html)） |
 | モツゴ | 藻3.5、底生3.5、プランクトン3 | プランクトン8、藻2 | ユスリカなどの虫と藻（[長野県](https://www.pref.nagano.lg.jp/suisan/joho/sakanatachi/motsugo.html)）、プランクトンも（[茨城県](https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf)） |
-| タナゴ | 藻5、プランクトン3、底生2 | プランクトン8、藻2 | 近縁のヤリタナゴは小さな虫、甲殻類、藻（茨城県、同上） |
+| タナゴ | 藻5、プランクトン3、底生2 | プランクトン8、藻2 | 近縁のヤリタナゴは小さな虫、甲殻類、藻（[茨城県](https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf)） |
 | メダカ | プランクトン8、藻2 | 同じ | 動植物プランクトンと落ちた虫（[環境省](https://www.env.go.jp/guide/info/ecojin/quiz/20210915.html)） |
-| ギンブナ | 底生3.5、有機物3、プランクトン2、藻1.5 | プランクトン8、藻2 | 動物プランクトン、藻、底生動物（茨城県、同上） |
+| ギンブナ | 底生3.5、有機物3、プランクトン2、藻1.5 | プランクトン8、藻2 | 動物プランクトン、藻、底生動物（[茨城県](https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf)） |
 | ヘラブナ | プランクトン9、藻1 | 同じ | 仔魚はミジンコ、のちに植物プランクトン（[環境省](https://www.env.go.jp/water/report/h14-03/08.pdf)） |
 | コイ | 底生6、有機物2.5、藻1.5 | プランクトン7、底生3 | 泥ごと吸い込み、貝やイトミミズを選り分ける（[長野県](https://www.pref.nagano.lg.jp/suisan/joho/sakanatachi/koi.html)） |
 | ニゴイ | 底生7.5、藻2.5 | 半々 | 水生昆虫、小魚、藻。砂泥ごと吸い込む（[長野県](https://www.pref.nagano.lg.jp/suisan/joho/sakanatachi/nigoi.html)） |
 | ドジョウ | 底生5.5、有機物3.5、藻1 | 同じ | ユスリカやカイミジンコ（[論文](https://www.jstage.jst.go.jp/article/aquaculturesci1953/55/1/55_1_109/_article/-char/ja/)）、泥の有機物と小さな虫（[宮城県](https://www.pref.miyagi.jp/documents/18841/67520.pdf)） |
-| ヨシノボリ | 底生7.5、藻2.5 | 同じ | 育つにつれ底生動物へ（環境省、ヘラブナと同じ資料） |
+| ヨシノボリ | 底生7.5、藻2.5 | 同じ | 育つにつれ底生動物へ（[環境省](https://www.env.go.jp/water/report/h14-03/08.pdf)） |
 | ヤマメ、アマゴ | 底生10 | 同じ | 9月は陸の虫、ほかの時期は水生動物が主（[神奈川県](https://www.pref.kanagawa.jp/documents/27320/917909.pdf)）、アマゴと陸の虫（[京都大学](https://www.kyoto-u.ac.jp/ja/research-news/2025-05-21)） |
-| イワナ | 底生10（12cmまで。後は少し） | 同じ | 渓流魚の資料（神奈川県、同上）。稚魚はユスリカやコカゲロウ |
+| イワナ | 底生10（12cmまで。後は少し） | 同じ | 渓流魚の資料（[神奈川県](https://www.pref.kanagawa.jp/documents/27320/917909.pdf)）。稚魚はユスリカやコカゲロウ |
 | ニジマス | 底生8、プランクトン2（13cmまで。後は少し） | 半々 | 渓流魚の資料から推した |
-| ハス | プランクトン10（11cmまで） | 同じ | 幼魚は動物プランクトン（[魚の生息域](fish-habitats.md)の出典） |
+| ハス | プランクトン10（11cmまで） | 同じ | 幼魚は動物プランクトン（[国土交通省](https://www.qsr.mlit.go.jp/chikugo/siryo/02-kawa/01_chikugo/gyorui/hasu.html)） |
 | ブルーギル | 底生5、プランクトン3、藻2（8cmまで。後は少し） | プランクトン7、底生3 | 直接の資料は集めていない |
 | カムルチー | プランクトン6、底生4（13cmまで） | 同じ | 資料なし |
 | ナマズ、イトウ | 底生10（13cmまで） | 同じ | 資料なし |
@@ -59,7 +59,7 @@
 | 種 | 割合 | 根拠 |
 |---|---|---|
 | カゲロウの幼虫 | 藻8、有機物2 | シロタニガワカゲロウは石に張りつき、藻を食べる（[国土交通省](https://www.skr.mlit.go.jp/tokushima/river/event/yoshikouza/no05/text05-4-3-1.pdf)） |
-| カワゲラの幼虫 | 底生10。カゲロウの幼虫も狩る | 下の「わからなかったこと」 |
+| カワゲラの幼虫 | 底生10。カゲロウの幼虫も狩る | 近縁の種の資料が、有機物食と捕食性に分かれている。ゲームでは肉食とする |
 | テナガエビ | 底生4.5、有機物3.5、藻2 | 淡水エビの中では肉食寄り |
 | スジエビ | 底生3.5、有機物3.5、藻3 | 定量した資料なし |
 | ヌマエビ | 藻6、有機物4 | 定量した資料なし |

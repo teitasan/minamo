@@ -62,6 +62,72 @@
 | **ナマズ**<br>`catfish` | 中下流、湖・池・沼 | 成魚は比較的浅く、隠れる場所が多い泥底を利用。緩い流れの砂泥底にもいる。 | 深い淵だけに限定すると、浅い泥底の利用を表現できない。 | [国交省・倉吉](https://www.cgr.mlit.go.jp/kurayoshi/river/mizube/zukan/s06.htm)<br>[埼玉県](https://www.pref.saitama.lg.jp/a0505/namazu.html) |
 | **イトウ**<br>`taimen` | 北海道の大河川下流、湿原の湖沼、湖と流入河川。海にも出る | 川の成魚には流れの弱い大きな淵と隠れ場所が重要。稚魚は小河川のごく浅い岸際で草木の根の下に入る。 | 春に上流の淵尻で産卵。朱鞠内湖では湖と流入河川を往来する生活史が推定されている。 | [道総研・稚魚](https://www.hro.or.jp/fisheries/publication/ima/o7u1kr000000546i.html)<br>[北海道北部の調査](https://www.jstage.jst.go.jp/article/hozen/28/2/28_2318/_html/-char/ja)<br>[道総研・朱鞠内湖](https://www.hro.or.jp/upload/41319/kenpou924itou.pdf#page=3) |
 
+## 実物の大きさ
+
+図鑑に載る成魚の大きさ。多くは全長だが、断っていない資料もある。ふつうの大きさを載せるか、最大を載せるかも、資料ごとに違う。ゲームでの体長は [species.ts](../src/creatures/species.ts) にある。
+
+| 魚 | 大きさ | 出典 |
+|---|---|---|
+| **イワナ**<br>`char` | 30〜80cm。神奈川県では35cmくらいまで | [神奈川県・ニッコウイワナ](https://www.pref.kanagawa.jp/docs/a4y/images/nikkouiwana.html) |
+| **ヤマメ**<br>`cherrysalmon` | 30cmくらいまで | [神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/yamame.html) |
+| **アマゴ**<br>`amago` | 25cmほど。海へ下る型は50cmほど | [神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/amago.html) |
+| **ニジマス**<br>`rainbowtrout` | 3〜4年で40〜50cm、最大80cmくらい | [神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/nijimasu.html) |
+| **アブラハヤ**<br>`fatminnow` | 15cmほどまで | [神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/aburahaya.html) |
+| **アユ**<br>`sweetfish` | 10〜30cm | [島根県](https://www.pref.shimane.lg.jp/industry/suisan/shinkou/kawa_mizuumi/seibutu/ayu.html) |
+| **オイカワ**<br>`minnow` | 15cmほど | [神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/oikawa.html) |
+| **カワムツ**<br>`dace` | 3年で11〜16cm | [大阪環農水研](https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2150b2c26b1c855/2750b5bb28bcfd8.html) |
+| **ウグイ**<br>`redfin` | 50cmほどまで | [神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/ugui.html) |
+| **ハス**<br>`bass` | 30cm | [国立環境研](https://www.nies.go.jp/biodiversity/invasive/DB/detail/50610.html) |
+| **ワカサギ**<br>`smelt` | 14cmほど。琵琶湖などでは20cm以上にもなる | [茨城県・霞ヶ浦](https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf)<br>[神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/wakasagi.html) |
+| **メダカ**<br>`ricefish` | 4cm | [神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/minamimedaka.html) |
+| **モツゴ**<br>`moroko` | 8cmほど | [茨城県](https://www.pref.ibaraki.jp/soshiki/seikatsukankyo/kasumigauraesc/05_gakushu/supporterdata/documents/20170111_04kasumigaurafish.pdf) |
+| **タナゴ**<br>`bitterling` | 最大10cm | [青森県産業技術センター](https://www.aomori-itc.or.jp/soshiki/suisan_naisuimen/naisuimen/tanago.html) |
+| **ドジョウ**<br>`loach` | 約15cm | [新潟市水族館](https://www.marinepia.or.jp/picturebook/fish/entry-11574.html) |
+| **ギンブナ**<br>`crucian` | 4〜5年で25cmくらい | [神奈川県](https://www.pref.kanagawa.jp/docs/a4y/images/ginbuna.html) |
+| **ヘラブナ**<br>`whitecrucian` | 40cm。大きいものは50cm | [国立環境研・ゲンゴロウブナ](https://www.nies.go.jp/biodiversity/invasive/DB/detail/50540.html) |
+| **ブルーギル**<br>`hunter` | 25cm | [国立環境研](https://www.nies.go.jp/biodiversity/invasive/DB/detail/50310.html) |
+| **ヨシノボリ**<br>`goby` | 約7cm | [太田川河川事務所](https://www.cgr.mlit.go.jp/ootagawa/Bio/fishes/index280.htm) |
+| **ニゴイ**<br>`barbel` | 50cm | [新潟市水族館](https://www.marinepia.or.jp/picturebook/fish/entry-11611.html) |
+| **コイ**<br>`carp` | 60cmほど。まれに100cmを超える | [国交省・筑後川](https://www.qsr.mlit.go.jp/chikugo/siryo/02-kawa/01_chikugo/gyorui/koi.html) |
+| **ウナギ**<br>`eel` | 最大で約100cm | [茨城県](https://www.pref.ibaraki.jp/nourinsuisan/naisuishi/gyogancho/documents/022_unagi.pdf) |
+| **カムルチー**<br>`apex` | 70〜80cm | [国立環境研](https://www.nies.go.jp/biodiversity/invasive/DB/detail/50420.html) |
+| **ナマズ**<br>`catfish` | 60cmほど | [国交省・倉吉](https://www.cgr.mlit.go.jp/kurayoshi/river/mizube/zukan/s06.htm) |
+| **イトウ**<br>`taimen` | 雄は約40cm、雌は約60cm。釣りの図鑑では、最大で100〜150cm | [北海道](https://www.pref.hokkaido.lg.jp/sr/gid/fis016.html)<br>[ホンダ釣り倶楽部](https://www.honda.co.jp/fishing/picture-book/itou/) |
+
+## ゲームで集まる所
+
+[habitat.ts](../src/ecosystem/habitat.ts) の `affinity` を言葉にしたもの。行き先を選ぶときの好みで、ここにしかいないという意味ではない。腹が減ると、餌のある所へも出ていく。式を変えたら、ここも直す。
+
+| 種 | 集まる所 |
+|---|---|
+| **イワナ**<br>`char` | 石や倒木の陰で、流れの緩い所。水底寄り |
+| **ヤマメ**<br>`cherrysalmon` | 速い流れと緩い流れの境目。深い所の、水底寄り |
+| **アマゴ**<br>`amago` | 淵の深みで、水底が浅くなり始める斜面。10cmまでは、浅く緩い岸ぎわ |
+| **ニジマス**<br>`rainbowtrout` | 川では、流れの速い所。湖では、決まった好みがない |
+| **アブラハヤ**<br>`fatminnow` | 水底の近く。流れの緩い所を好む |
+| **アユ**<br>`sweetfish` | 流れが速く、藻の付いた石や砂れきのある所 |
+| **オイカワ**<br>`minnow` | 浅く開けた所。少し流れのある所を好む |
+| **カワムツ**<br>`dace` | 水面の近く。流れが緩く、物陰のある淵 |
+| **ウグイ**<br>`redfin` | 深く、流れの緩い所 |
+| **ハス**<br>`bass` | 流れが緩く、水草や岩のない開けた所 |
+| **ワカサギ**<br>`smelt` | 岸から離れた深い所の、水の中ほど。物陰には寄らない |
+| **メダカ**<br>`ricefish` | 浅く、流れの緩い所の、水面の近く |
+| **モツゴ**<br>`moroko` | 流れの緩い泥底 |
+| **タナゴ**<br>`bitterling` | 流れの緩い所 |
+| **ドジョウ**<br>`loach` | 流れの緩い泥底。砂底にもいる |
+| **ギンブナ**<br>`crucian` | 泥底の近く。流れの緩い所を好む |
+| **ヘラブナ**<br>`whitecrucian` | 水底から離れた、流れの緩い所 |
+| **ブルーギル**<br>`hunter` | 水草の中。流れの緩い所を好む |
+| **ヨシノボリ**<br>`goby` | 砂れきの底 |
+| **ニゴイ**<br>`barbel` | 砂底の近く。流れの緩い所を好む |
+| **コイ**<br>`carp` | 泥底と砂底の近く。流れの緩い所を好む |
+| **ウナギ**<br>`eel` | 石、倒木、水草の陰。20cmまでは浅い所、育つと深い所 |
+| **カムルチー**<br>`apex` | 水草のある浅い所。流れの緩い泥底を好む |
+| **ナマズ**<br>`catfish` | 物陰のある泥底。浅く緩い所を好む |
+| **イトウ**<br>`taimen` | 川では、深く流れの緩い、物陰のある所。湖では、決まった好みがない |
+| **カゲロウの幼虫**<br>`mayflynymph` | 石と砂れきの上や、石の陰。流れの速い所を好む |
+| **カワゲラの幼虫**<br>`stoneflynymph` | 石と砂れきの上や、石の陰。流れの速い所を好む |
+
 ## 地域差と移入をどう読むか
 
 - **ヤマメとアマゴ**は本来の分布を水系や地域で分けて考える。放流で両者の分布が変わった所もある。同じ川で上からアマゴ、次にヤマメという並びは、現在の[ゲーム内配置](../src/world/areas.ts)に固有の演出。[大阪環農水研・ヤマメ](https://www.knsk-osaka.jp/zukan/zukan_database/tansui/2750b34e3c47c34/1950b71361cfd15.html)、[四万十川財団・アマゴ](https://www.shimanto.or.jp/?p=6588)
