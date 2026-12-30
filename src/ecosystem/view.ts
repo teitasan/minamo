@@ -11,7 +11,7 @@ import { AREAS, stockOf } from '../world/areas';
 import { floorHeight, leanOnFloor } from '../world/terrain';
 import { archOf, courseOnFloor, NECK, REACH, spineOf, STIFF, Trail, type Arch, type Supple } from '../creatures/arch';
 import { footing, type Creature } from './creature';
-import { liftAtStone, pecks, sideOf } from './feeding';
+import { liftAtStone, pecks, scrapeEnds, sideOf } from './feeding';
 import type { Carcass } from './food';
 import type { Sight } from './sight';
 
@@ -159,8 +159,14 @@ export function createEcosystemView(
       if (sink > 0.97) continue;
       position.lerpVectors(c.previousPosition, c.position, alpha).setY(position.y - sink * c.scale * 0.35);
       const { yaw, pitch, roll, bend, kick, ...gape } = feedingOf(c, dt);
-      const turned = MathUtils.lerp(c.previousYaw, c.yaw, alpha) + yaw;
+      let turned = MathUtils.lerp(c.previousYaw, c.yaw, alpha) + yaw;
       let [tilted, tipped] = [MathUtils.lerp(c.previousPitch, c.pitch, alpha) + pitch, roll];
+      if (c.scrape && c.scrape.time > 0) {
+        const press = MathUtils.smoothstep(Math.min(c.scrape.time, scrapeEnds(c) - c.scrape.time), 0, 0.2);
+        turned += c.scrape.yaw * press;
+        tilted += c.scrape.pitch * press;
+        position.addScaledVector(c.scrape.shift, c.scale * press);
+      }
       if (c.species.motion === 'bottom') {
         // 水底に立つ間は坂に沿い、跳ねて離れるほど、進む向きに戻る
         const standing = 1 - MathUtils.smoothstep(position.y - floorHeight(position.x, position.z), 0.25 * c.scale, 0.8 * c.scale);

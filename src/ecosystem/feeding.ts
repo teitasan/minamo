@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
-import { directionOf } from '../core/angles';
+import { directionOf, shortestTurn } from '../core/angles';
 import { biteEnds, habitOf, leadOf, peckDart, shutAt } from '../creatures/bite';
 import { bedShare, grazeRate, menuOf, type Menu } from '../rules/diet';
 import { waterAt } from '../world/terrain';
@@ -27,6 +27,10 @@ export interface Scrape {
   readonly spot: Vector3;
   readonly normal: Vector3;
   readonly forward: Vector3;
+  /** 描画時の補正。移動量は体長単位 */
+  readonly shift: Vector3;
+  readonly yaw: number;
+  readonly pitch: number;
   /** 削り始めてからの秒数。着くまでは 0 */
   time: number;
   /** 着くまでに使える残り時間 */
@@ -120,8 +124,7 @@ export interface Surfaces {
 
 /** 近くの面のうち、口を当てやすい所を選ぶ。藻を好む種は岩を、ほかは水底を好む。なければ null */
 export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
-  let best: Scrape | null = null;
-  let bestCost: number = S.range;
+  let best: { spot: Vector3; normal: Vector3; cost: number } | null = null;
   const { algae = 0, benthos = 0, detritus = 0 } = tasteOf(c);
   const stony = algae > Math.max(benthos, detritus);
   for (let i = 0; i < S.looks; i++) {
@@ -138,22 +141,31 @@ export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
     if (gap > 0.1 || away.y < 0.3 || probe.y > waterAt(probe.x, probe.z) - c.scale) continue;
     const isRock = surfaces.solidDistance(probe.x, probe.y, probe.z) < 0.1;
     const cost = probe.distanceTo(c.position) + (isRock === stony ? 0 : S.prefer);
-    if (cost >= bestCost) continue;
-    // 口を支点に、流れに向かって尾を上げる。入らない場所は候補から外す。
-    if (c.flow.lengthSq() > 0.04) onto.copy(c.flow).negate();
-    else directionOf(c.yaw, 0, onto);
-    onto.addScaledVector(away, -onto.dot(away));
-    if (onto.lengthSq() < 1e-8) continue;
-    onto.normalize();
-    for (let lean: number = S.lean; lean <= 1.2; lean += 0.15) {
-      axis.copy(onto).multiplyScalar(Math.cos(lean)).addScaledVector(away, -Math.sin(lean));
-      if (!fitsAtStone(c, surfaces, probe, axis)) continue;
-      best = { spot: probe.clone(), normal: away.clone(), forward: axis.clone(), time: 0, patience: S.patience };
-      bestCost = cost;
-      break;
-    }
+    if (cost < S.range && (!best || cost < best.cost)) best = { spot: probe.clone(), normal: away.clone(), cost };
   }
-  return best;
+  if (!best) return null;
+  const { spot, normal } = best;
+  // 流れに頭を向ける。流れがなければ、今の向きのまま
+  if (c.flow.lengthSq() > 0.04) onto.copy(c.flow).negate();
+  else directionOf(c.yaw, 0, onto);
+  onto.addScaledVector(normal, -onto.dot(normal)).normalize();
+  const forward = onto.clone().multiplyScalar(Math.cos(S.lean)).addScaledVector(normal, -Math.sin(S.lean));
+  // 移動経路はそのままに、描画用の角度と口を支点にした移動量を一度だけ決める。
+  let clearance = Infinity;
+  const pose = forward.clone();
+  for (let lean: number = S.lean; lean <= 1.2; lean += 0.15) {
+    axis.copy(onto).multiplyScalar(Math.cos(lean)).addScaledVector(normal, -Math.sin(lean));
+    const lift = liftNeeded(c, surfaces, spot, axis);
+    if (lift < clearance) {
+      pose.copy(axis);
+      clearance = lift;
+    }
+    if (lift === 0) break;
+  }
+  const shift = forward.clone().sub(pose).multiplyScalar(MOUTH).addScaledVector(normal, clearance / c.scale);
+  const yaw = shortestTurn(Math.atan2(forward.x, forward.z), Math.atan2(pose.x, pose.z));
+  const pitch = Math.asin(MathUtils.clamp(pose.y, -1, 1)) - Math.asin(MathUtils.clamp(forward.y, -1, 1));
+  return { spot, normal, forward, shift, yaw, pitch, time: 0, patience: S.patience };
 }
 
 // 体長を単位に、口から頭・腹・尾の付け根までの距離と各部の半径を近似する。
@@ -163,12 +175,12 @@ const TAIL = -0.35;
 const HEAD_RADIUS = 0.08;
 const TAIL_RADIUS = 0.07;
 const [axis, sample] = [new Vector3(), new Vector3()];
-function fitsAtStone({ scale, species }: Creature, surfaces: Surfaces, spot: Vector3, forward: Vector3): boolean {
-  const clear = (back: number, radius: number) => {
+function liftNeeded({ scale, species }: Creature, surfaces: Surfaces, spot: Vector3, forward: Vector3): number {
+  const depth = (back: number, radius: number) => {
     sample.copy(spot).addScaledVector(forward, -back * scale);
-    return surfaces.distance(sample.x, sample.y, sample.z) >= radius * scale;
+    return radius * scale - surfaces.distance(sample.x, sample.y, sample.z);
   };
-  return clear(MOUTH - HEAD, HEAD_RADIUS) && clear(MOUTH, species.stance ?? 0.17) && clear(MOUTH - TAIL, TAIL_RADIUS);
+  return Math.max(0, depth(MOUTH - HEAD, HEAD_RADIUS), depth(MOUTH, species.stance ?? 0.17), depth(MOUTH - TAIL, TAIL_RADIUS));
 }
 
 /** 口を石に押し当てるときの、体の真ん中の位置 */

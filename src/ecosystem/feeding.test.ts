@@ -99,8 +99,11 @@ test('尾の後ろに段差があれば、口を同じ所につけたまま尾�
     normal: (_, out) => out.set(0, 1, 0),
   })!;
   expect(stone.spot.length()).toBeCloseTo(0);
-  expect(stone.forward.y).toBeLessThan(-Math.sin(CONFIG.feeding.scrape.lean));
-  const tail = besideStone(stone, c.scale, new Vector3()).addScaledVector(stone.forward, -0.35);
+  expect(stone.pitch).toBeLessThan(0);
+  const pose = stone.forward.clone().applyAxisAngle(new Vector3(1, 0, 0), -stone.pitch);
+  const center = besideStone(stone, c.scale, new Vector3()).add(stone.shift);
+  expect(center.clone().addScaledVector(pose, 0.43).distanceTo(stone.spot)).toBeCloseTo(0);
+  const tail = center.addScaledVector(pose, -0.35);
   expect(distance(tail.x, tail.y, tail.z)).toBeGreaterThanOrEqual(0.07);
 });
 
