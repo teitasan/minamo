@@ -4,7 +4,7 @@ import { CONFIG } from '../config';
 import { biteEnds, habitOf, leadOf } from '../creatures/bite';
 import { speciesOf, type SpeciesId } from '../creatures/species';
 import { createCreature } from './creature';
-import { closeOn, findStone, openFor, stepBite, stepPeck } from './feeding';
+import { besideStone, closeOn, findStone, liftAtStone, openFor, stepBite, stepPeck } from './feeding';
 
 const DT = 1 / 60;
 const make = (id: SpeciesId, size: number, position = new Vector3(0, 10, 0)) => createCreature(speciesOf(id), size, -1, position, () => 0.3);
@@ -88,4 +88,33 @@ test('アユは岩を選び、流れに頭を向けて口を下げる', () => {
   expect(stone.forward.z).toBeLessThan(-0.5);
   expect(stone.forward.length()).toBeCloseTo(1);
   expect(stone.forward.dot(stone.spot)).toBeLessThan(0);
+});
+
+test('尾の後ろに段差があれば、口を同じ所につけたまま尾を上げる', () => {
+  const c = make('carp', 10, new Vector3(0, 1, 0));
+  c.yaw = 0;
+  const distance = (_x: number, y: number, z: number) => Math.min(y, Math.hypot(y - 0.4, z + 0.66) - 0.09);
+  const stone = findStone(c, {
+    distance, solidDistance: () => Infinity,
+    normal: (_, out) => out.set(0, 1, 0),
+  })!;
+  expect(stone.spot.length()).toBeCloseTo(0);
+  expect(stone.forward.y).toBeLessThan(-Math.sin(CONFIG.feeding.scrape.lean));
+  const tail = besideStone(stone, c.scale, new Vector3()).addScaledVector(stone.forward, -0.35);
+  expect(distance(tail.x, tail.y, tail.z)).toBeGreaterThanOrEqual(0.07);
+});
+
+test('傾いた面で口を下げても、採餌地点の法線だけで口先を面に戻せる', () => {
+  const c = make('carp', 30, new Vector3(0, 2, 0));
+  const normal = new Vector3(0, 0.8, 0.6);
+  const stone = findStone(c, {
+    distance: (_, y, z) => 0.8 * y + 0.6 * z, solidDistance: () => Infinity,
+    normal: (_, out) => out.copy(normal),
+  })!;
+  const center = besideStone(stone, c.scale, new Vector3());
+  const dipped = stone.forward.clone().addScaledVector(normal, -0.2).normalize();
+  const mouthHeight = () => center.clone().addScaledVector(dipped, 0.43 * c.scale).sub(stone.spot).dot(normal);
+  expect(mouthHeight()).toBeLessThan(0);
+  liftAtStone(stone, c.scale, center, dipped);
+  expect(mouthHeight()).toBeCloseTo(0);
 });

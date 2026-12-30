@@ -11,7 +11,7 @@ import { AREAS, stockOf } from '../world/areas';
 import { floorHeight, leanOnFloor } from '../world/terrain';
 import { archOf, courseOnFloor, NECK, REACH, spineOf, STIFF, Trail, type Arch, type Supple } from '../creatures/arch';
 import { footing, type Creature } from './creature';
-import { pecks, sideOf } from './feeding';
+import { liftAtStone, pecks, sideOf } from './feeding';
 import type { Carcass } from './food';
 import type { Sight } from './sight';
 
@@ -176,6 +176,9 @@ export function createEcosystemView(
         // 曲げても、体の真ん中は元の場所に置く
         spineOf(arch, 0, base);
         position.sub(base.applyEuler(turn.set(-tilted, turned, 0)).multiplyScalar(c.scale));
+      }
+      if (c.scrape) {
+        liftAtStone(c.scrape, c.scale, position, directionOf(turned, tilted, facing));
       }
       drawPrey(c, position, turned, tilted);
       draw(c.species.id, {
