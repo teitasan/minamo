@@ -317,7 +317,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'alligatorsnapper', kind: 'herp', name: 'ワニガメ', gives: 'bite',
     note: '尖った甲羅の、巨大なカメ。水底で口を開け、ミミズに似た舌を動かして魚を誘う。一噛みがとても重いので、近づかないこと。',
-    motion: 'swim', size: [60, 80], giant: 110, population: 0, height: [2, 14], breath: 90, stance: 0.13, hugs: true, rests: { at: 'bed', share: 0.9 },
+    motion: 'swim', size: [60, 75], population: 0, height: [2, 14], breath: 90, stance: 0.13, hugs: true, rests: { at: 'bed', share: 0.9 },
     cruise: 0.8, burst: 12, sight: 12, alarm: 0, diet: [...SHRIMPS, ...CRAYFISHES, 'mittencrab', 'pondfrog', 'bullfrog', 'minnow', 'dace', 'moroko', 'bitterling', 'goby', 'loach', 'redfin', 'crucian', 'whitecrucian', 'hunter', 'bass', 'rosybitterling', 'wataka', 'gigi', 'sleeper'], hunt: { from: 88, full: 55 }, damage: 55, schools: 0,
     life: { birth: 10, mature: 60, matureTime: 320, hunger: 0.09, brood: 2, cost: 37, rest: 260, graze: { rate: 1.6, until: 18, eats: { benthos: 1 } }, crowd: 1, call: 60 },
   },
