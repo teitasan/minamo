@@ -17,6 +17,7 @@ import type { Sight } from './sight';
 
 /** 生まれた子が、元の大きさで見えるようになるまでの秒数 */
 const HATCH_TIME = 0.8;
+const SUPPORT_POINTS = [0.5, 0.35, 0.15, 0, -0.2, -0.4, -0.5];
 /** 死骸が、消える前に砂へ沈みきるまでの秒数 */
 const FADE_TIME = 3;
 
@@ -127,10 +128,13 @@ export function createEcosystemView(
     if (!trail) trails.set(c, (trail = [new Trail(yaw), new Trail(pitch)]));
     const swum = (c.velocity.length() * dt) / c.scale;
     const [side, rise] = [trail[0].follow(yaw, swum, dt), trail[1].follow(pitch, swum, dt)];
-    if (!c.species.hugs) return [archOf(side, rise, supple), pitch];
+    // 沖を泳いで底で休む魚も、着底時には頭と尾を斜面に沿わせる。
+    const restsOnBed = !c.species.hugs && c.species.rests?.at === 'bed';
+    if (!c.species.hugs && !restsOnBed) return [archOf(side, rise, supple), pitch];
     const above = at.y - floorHeight(at.x, at.z) - footing(c);
     const low = 1 - MathUtils.smoothstep(above, 0.08 * c.scale, 0.35 * c.scale);
-    if (low === 0) return [archOf(side, rise, supple), pitch];
+    if (low === 0 && (!restsOnBed || above > 0.7 * c.scale)) return [archOf(side, rise, supple), pitch];
+    if (low === 0) return support(archOf(side, rise, supple), pitch);
     const flat = archOf(side, { head: 0, mid: 0, tail: 0 }, supple);
     const under = (along: number) => {
       const { x, z } = onSpine(flat, along, yaw, 0);
@@ -138,7 +142,19 @@ export function createEcosystemView(
     };
     const laid = courseOnFloor([under(0.5), under(0.5 - NECK), under(0.5 - NECK - REACH / 2), under(-0.5)], supple[1]);
     const head = MathUtils.lerp(rise.head, laid.head, low);
-    return [archOf(side, { head, mid: MathUtils.lerp(rise.mid, laid.mid, low), tail: MathUtils.lerp(rise.tail, laid.tail, low) }, supple), head];
+    const arch = archOf(side, { head, mid: MathUtils.lerp(rise.mid, laid.mid, low), tail: MathUtils.lerp(rise.tail, laid.tail, low) }, supple);
+    return restsOnBed ? support(arch, head) : [arch, head];
+
+    // 斜面の変わり目や潜降中は、曲げた後の背骨でも確認する。補正は描画位置だけに加える。
+    function support(curve: Arch, tilt: number): readonly [Arch, number] {
+      const belly = footing(c);
+      for (const along of SUPPORT_POINTS) {
+        const { x, y, z } = onSpine(curve, along, yaw, tilt);
+        const ground = floorHeight(at.x + x * c.scale, at.z + z * c.scale);
+        at.y = Math.max(at.y, ground + belly - y * c.scale);
+      }
+      return [curve, tilt];
+    }
   };
   return (creatures, carcasses, alpha, dt) => {
     clock += dt;
