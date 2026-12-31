@@ -14,6 +14,7 @@ import { roamingPace, worth } from '../rules/forage';
 import { grow, vigor } from '../rules/growth';
 import { fishStage, fitsMouth } from '../rules/fishStages';
 import { relationTo } from '../rules/size';
+import { courseOf, turnRate } from '../rules/turn';
 import { POND, settled, stockOf, type Area } from '../world/areas';
 import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
@@ -543,6 +544,18 @@ export class Ecosystem {
     if (!c.scrape && !(c.restTime > 0)) this.avoid(c, desired);
     // ふだんは流れに逆らって居場所を保つ。追うときと逃げるときは、流れの向きで速さが変わる
     if (c.mode === 'wander') desired.sub(c.flow).clampLength(0, burst * 0.9);
+    // 魚は、その場で回らず、進みながら弧を描いて曲がる。逃げるときと追うときは、すばやく向きを変える
+    const calm = species.kind === 'fish' && c.mode === 'wander';
+    // 餌の間近では、行き過ぎないようにまっすぐ寄る
+    const arcs = calm && !(c.scrape && c.scrape.gap < c.scale);
+    let holds = false;
+    const level = Math.hypot(desired.x, desired.z);
+    if (arcs && level > 1e-3) {
+      const course = courseOf(c.yaw, Math.atan2(desired.x, desired.z), level, species.cruise * c.speed);
+      holds = course.hold;
+      desired.x = Math.sin(course.yaw) * course.speed;
+      desired.z = Math.cos(course.yaw) * course.speed;
+    }
     const change = this.offset.subVectors(desired, velocity);
     const limit = accel * dt;
     if (change.length() > limit) change.setLength(limit);
@@ -553,14 +566,18 @@ export class Ecosystem {
     this.contain(c);
 
     const rate = 9 * c.scale ** -0.35;
-    if (c.scrape && c.scrape.time > 0) {
+    if (c.scrape?.beside) {
       const { x, y, z } = c.scrape.forward;
-      c.yaw += shortestTurn(c.yaw, Math.atan2(x, z)) * (1 - Math.exp(-rate * dt));
+      const pace = species.cruise * c.speed;
+      const most = species.kind === 'fish' ? turnRate(pace, pace, c.scale) * dt : Infinity;
+      c.yaw += clamp(shortestTurn(c.yaw, Math.atan2(x, z)) * (1 - Math.exp(-rate * dt)), -most, most);
       c.pitch = damp(c.pitch, Math.asin(y), rate, dt);
     } else if (velocity.length() > 0.2) {
-      const level = Math.hypot(velocity.x, velocity.z);
-      c.yaw += shortestTurn(c.yaw, Math.atan2(velocity.x, velocity.z)) * (1 - Math.exp(-rate * dt));
-      c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, level), -1.1, 1.1), rate, dt);
+      const along = Math.hypot(velocity.x, velocity.z);
+      const turn = shortestTurn(c.yaw, Math.atan2(velocity.x, velocity.z)) * (1 - Math.exp(-rate * dt));
+      const most = calm ? turnRate(along, species.cruise * c.speed, c.scale) * dt : Infinity;
+      if (!holds) c.yaw += clamp(turn, -most, most);
+      c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, along), -1.1, 1.1), rate, dt);
     } else if (c.airTime > 0) c.pitch = damp(c.pitch, AIR_TILT, 3, dt);
     else if (c.restTime > 0) c.pitch = damp(c.pitch, species.rests!.tilt ?? 0, 3, dt);
   }
@@ -674,7 +691,11 @@ export class Ecosystem {
     const { scrape } = c;
     besideStone(scrape, c.scale, desired).sub(c.position);
     const gap = desired.length();
-    if (scrape.time > 0 || gap < 0.18 * c.scale) {
+    scrape.gap = gap;
+    scrape.beside = scrape.time > 0 || gap < 0.18 * c.scale;
+    // 口を下ろす前に、体の向きを合わせる
+    const { x, z } = scrape.forward;
+    if (scrape.time > 0 || (scrape.beside && Math.abs(shortestTurn(c.yaw, Math.atan2(x, z))) < S.aligned)) {
       const { strokeTime } = S;
       const strokes = Math.floor(scrape.time / strokeTime + 0.55);
       scrape.time += dt;
@@ -1179,7 +1200,9 @@ export class Ecosystem {
   }
 
   private animate(c: Creature, dt: number): void {
-    const effort = clamp(c.velocity.length() / c.species.burst, 0, 1);
+    // 魚は、向きを変えるときも尾で水を押す。尾が横へ振れる速さの分だけ強める
+    const sweep = c.species.kind === 'fish' ? (Math.abs(shortestTurn(c.previousYaw, c.yaw)) / dt) * c.scale * 0.5 : 0;
+    const effort = clamp(Math.max(c.velocity.length(), sweep) / c.species.burst, 0, 1);
     c.swimEffort = damp(c.swimEffort, effort, 6, dt);
     // 大きい魚ほど、ゆっくり尾を振る
     c.swimPhase += dt * MathUtils.lerp(4, 24, c.swimEffort) * c.scale ** -0.4;

@@ -93,12 +93,13 @@ test('アユは岩を選び、流れに頭を向けて口を下げる', () => {
 test('尾の後ろに段差があれば、口を同じ所につけたまま尾を上げる', () => {
   const c = make('carp', 10, new Vector3(0, 1, 0));
   c.yaw = 0;
-  const distance = (_x: number, y: number, z: number) => Math.min(y, Math.hypot(y - 0.4, z + 0.66) - 0.09);
+  const distance = (_x: number, y: number, z: number) => Math.min(y, Math.hypot(y - 0.4, z + 0.23) - 0.09);
   const stone = findStone(c, {
     distance, solidDistance: () => Infinity,
     normal: (_, out) => out.set(0, 1, 0),
   })!;
-  expect(stone.spot.length()).toBeCloseTo(0);
+  // 後ずさりしないよう、口先の真下を選ぶ
+  expect(stone.spot.distanceTo(new Vector3(0, 0, 0.43))).toBeCloseTo(0);
   expect(stone.pitch).toBeLessThan(0);
   const pose = stone.forward.clone().applyAxisAngle(new Vector3(1, 0, 0), -stone.pitch);
   const center = besideStone(stone, c.scale, new Vector3()).add(stone.shift);

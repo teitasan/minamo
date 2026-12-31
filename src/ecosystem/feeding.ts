@@ -35,6 +35,9 @@ export interface Scrape {
   time: number;
   /** 着くまでに使える残り時間 */
   patience: number;
+  /** 着く所までの距離と、着いて口を当てる構えに入ったか */
+  gap: number;
+  beside: boolean;
 }
 
 /** 身をひねる向き。個体ごとに決まっていて、アユではいつも同じ側のあごを石に当てる */
@@ -128,9 +131,10 @@ export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
   const { algae = 0, benthos = 0, detritus = 0 } = tasteOf(c);
   const stony = algae > Math.max(benthos, detritus);
   for (let i = 0; i < S.looks; i++) {
-    // 自分の真下と、周りの何か所かから、一番近い面へ下りていく
+    // 口先の真下と、周りの何か所かから、一番近い面へ下りていく
     const turn = (i / (S.looks - 1)) * Math.PI * 2 + c.yaw;
-    const out = i === 0 ? 0 : S.around * c.scale;
+    // 真下を選ぶと、口を当てるために後ずさりする
+    const out = (i === 0 ? MOUTH : S.around) * c.scale;
     probe.set(c.position.x + Math.sin(turn) * out, c.position.y, c.position.z + Math.cos(turn) * out);
     let gap = Infinity;
     for (let k = 0; k < 10 && gap > 0.03; k++) {
@@ -145,8 +149,9 @@ export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
   }
   if (!best) return null;
   const { spot, normal } = best;
-  // 流れに頭を向ける。流れがなければ、今の向きのまま
+  // 流れに頭を向ける。流れがなければ、近づいていく向きのまま口を当てる
   if (c.flow.lengthSq() > 0.04) onto.copy(c.flow).negate();
+  else if (Math.hypot(spot.x - c.position.x, spot.z - c.position.z) > 0.2 * c.scale) onto.subVectors(spot, c.position).setY(0);
   else directionOf(c.yaw, 0, onto);
   onto.addScaledVector(normal, -onto.dot(normal)).normalize();
   const forward = onto.clone().multiplyScalar(Math.cos(S.lean)).addScaledVector(normal, -Math.sin(S.lean));
@@ -165,7 +170,7 @@ export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
   const shift = forward.clone().sub(pose).multiplyScalar(MOUTH).addScaledVector(normal, clearance / c.scale);
   const yaw = shortestTurn(Math.atan2(forward.x, forward.z), Math.atan2(pose.x, pose.z));
   const pitch = Math.asin(MathUtils.clamp(pose.y, -1, 1)) - Math.asin(MathUtils.clamp(forward.y, -1, 1));
-  return { spot, normal, forward, shift, yaw, pitch, time: 0, patience: S.patience };
+  return { spot, normal, forward, shift, yaw, pitch, time: 0, patience: S.patience, gap: Infinity, beside: false };
 }
 
 // 体長を単位に、口から頭・腹・尾の付け根までの距離と各部の半径を近似する。
