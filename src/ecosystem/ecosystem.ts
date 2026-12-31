@@ -771,7 +771,8 @@ export class Ecosystem {
       c.gliding = lunge.glide > 0;
       c.energy = spend(c.energy, (CONFIG.energy.cap / style.lasting) * dt);
       desired.copy(c.lunge.velocity).multiplyScalar(flow);
-      c.lunge.velocity.applyAxisAngle(c.lunge.axis, c.lunge.curl * desired.length() * dt).multiplyScalar(Math.exp(-c.lunge.drag * dt * flow));
+      c.lunge.velocity.multiplyScalar(Math.exp(-c.lunge.drag * dt * flow));
+      this.arc(c.lunge, position, velocity.length() * dt, scale);
       const closing = this.offset.subVectors(target.position, position).normalize().dot(this.ahead.subVectors(velocity, target.velocity));
       if (gap > 0) openFor(c, gap, Math.max(closing, speed * 0.35));
       if (isExposed(target) && this.mouthMeets(c, target.position, girth + scale * C.gape)) {
@@ -810,9 +811,8 @@ export class Ecosystem {
         // 溜めた側へ回り込む弧にする。弧の終わりで、体の真ん中ではなく口が相手に届くよう、頭の長さだけ手前を通す
         const axis = UP.clone().applyAxisAngle(this.normal.copy(aim).normalize(), this.between(-lunge.tilt, lunge.tilt));
         if (bow !== 0) aim.addScaledVector(this.normal.applyAxisAngle(axis, bow), -Math.min(scale * 0.33, aim.length() * 0.5));
-        const curl = (2 * Math.sin(bow)) / aim.length();
         c.braced = true;
-        c.lunge = { velocity: aim.clone().applyAxisAngle(axis, -bow).setLength(speed), wait, since: 0, time: timeTo(lunge.range * lunge.over * scale), drag, axis, curl };
+        c.lunge = { velocity: aim.clone().applyAxisAngle(axis, -bow).setLength(speed), wait, since: 0, time: timeTo(lunge.range * lunge.over * scale), drag, goal: aim.clone().add(position) };
         desired.copy(c.lunge.velocity).setLength(wait > 0 || lunge.glide > 0 ? cruise * 0.5 : speed);
         return;
       }
@@ -825,6 +825,15 @@ export class Ecosystem {
     if (waiting) desired.applyAxisAngle(UP, -bow);
   }
 
+  /** 飛びかかる向きを、今の場所から、飛び出す前に決めた所へ届く弧に沿わせる。相手は追わない。通り過ぎたら、まっすぐ進む */
+  private arc({ velocity, goal }: NonNullable<Creature['lunge']>, position: Vector3, step: number, scale: number): void {
+    const to = this.ahead.subVectors(goal, position);
+    const far = to.length();
+    const axis = this.normal.crossVectors(velocity, to);
+    const off = velocity.angleTo(to);
+    if (far < 0.15 * scale || off > 1.4 || axis.lengthSq() < 1e-9) return;
+    velocity.applyAxisAngle(axis.normalize(), Math.min(off, ((2 * Math.sin(off)) / far) * step));
+  }
   /** 頭から口先までが、相手の体に触れたか */
   private mouthMeets({ position, velocity, scale }: Creature, at: Vector3, radius: number): boolean {
     const ahead = this.ahead.copy(velocity).normalize();

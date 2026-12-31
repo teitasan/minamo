@@ -123,9 +123,9 @@ export interface Creature extends Quarry {
   swimPhase: number;
   /**
    * 飛びかかる向きと速さ、飛び出すまでの時間、飛び出してからの時間、飛んでいる残り時間。向きを決めていなければ null。
-   * drag は毎秒失う速さの割合、axis と curl は弧の軸と、1進むごとに曲がる角度
+   * drag は毎秒失う速さの割合、goal は飛び出す前に決めた行き先
    */
-  lunge: { readonly velocity: Vector3; wait: number; since: number; time: number; readonly drag: number; readonly axis: Vector3; readonly curl: number } | null;
+  lunge: { readonly velocity: Vector3; wait: number; since: number; time: number; readonly drag: number; readonly goal: Vector3 } | null;
   /** ひと蹴りで飛び出し、尾を振らずに滑っているか */
   gliding: boolean;
   /** いまの追跡で、飛びかかりを外した回数 */

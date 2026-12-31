@@ -98,6 +98,9 @@ test('食われなかったルアーは、岩に埋まらずに引き上げら�
 test('ルアーに食いつくと、腹は膨れずに針に掛かる。引き合いの間は噛みつけず、襲われない', () => {
   let hooked = '';
   const { game, run } = setup({ events: { hooked: (lure) => (hooked = lure.id) } });
+  // 15cm先のルアーに口が届く大きさにする
+  game.size = 20;
+  game.player.scale = 2;
   game.angler.cast(game.player.pose.position, game.size);
   const lure = game.angler.lure!;
   lure.position.copy(game.player.pose.position).add(new Vector3(0, 0, 1.5));
@@ -189,6 +192,8 @@ test('狭い渓流でも、ルアーは15秒は水中にあり、そばに魚が
 
 test('二人が離れた岸からルアーを出し、片方に掛かると、もう片方は引き上げる', () => {
   const { game, run } = setup();
+  game.size = 20;
+  game.player.scale = 2;
   const [one, two] = game.anglers as [typeof game.angler, typeof game.angler];
   const at = game.player.pose.position;
   expect(one.cast(at, game.size)).toBe(true);
