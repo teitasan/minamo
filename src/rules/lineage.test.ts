@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
+import { relationTo } from './size';
 import { SPECIES } from '../creatures/species';
 import { boost, born, canCourt, FIRST, forteOf, inherit, nourish, stapleOf, TRAITS, type Physique } from './lineage';
 
@@ -68,6 +69,6 @@ test('どの力も、いくつかの生き物から身につく。小さいう�
   for (const trait of TRAITS) {
     const givers = SPECIES.filter((s) => s.gives === trait);
     expect(givers.length).toBeGreaterThanOrEqual(8);
-    expect(Math.min(...givers.map((s) => s.size[0]))).toBeLessThan(CONFIG.size.playerStart * 0.5);
+    expect(givers.some((s) => relationTo(CONFIG.size.playerStart, s.size[0]) === 'prey')).toBe(true);
   }
 });
