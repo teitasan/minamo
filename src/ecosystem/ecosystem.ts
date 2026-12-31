@@ -22,6 +22,7 @@ import { floorHeight, waterAt } from '../world/terrain';
 import { adultSize, createCreature, footing, isExposed, resize, type Creature, type Quarry } from './creature';
 import { atBed, besideStone, carryOn, closeOn, findStone, grubs, openFor, scrapeEnds, scrapeRest, NOTHING, sideOf, stepBite, stepPeck, tasteOf } from './feeding';
 import { affinity, lakeShelf, offshore } from './habitat';
+import { surfaceFeeders, Vibrations } from './vibration';
 import { Larder, type Carcass } from './food';
 
 const { waterLevel } = CONFIG.world;
@@ -100,6 +101,7 @@ export class Ecosystem {
   /** この更新で、流れに運ばれて出ていったもの */
   private readonly leavers: Creature[] = [];
   readonly larder: Larder;
+  private readonly vibrations: Vibrations;
   /** 今の空。暮らし方が変わる */
   sky: Sky = DAYTIME;
   private insectWait = 0;
@@ -119,6 +121,7 @@ export class Ecosystem {
     /** 水の流れ。null なら止まった水 */
     private readonly current: Current | null = null,
   ) {
+    this.vibrations = new Vibrations(area, (s, scale, p) => this.habitat(s, scale, p));
     this.larder = new Larder(area, obstacles, hidden);
   }
 
@@ -134,6 +137,7 @@ export class Ecosystem {
 
   /** 水域が遠ざかったら、生き残った実体を現在の成長段階で戻す。 */
   release(): void {
+    this.vibrations.clear();
     for (const c of this.creatures) {
       const g = this.groupOf(c);
       if (g) {
@@ -268,6 +272,7 @@ export class Ecosystem {
     c.mode = 'chase';
     c.lostTime = 0;
     c.excursion = 0;
+    this.vibrations.beginChase(c);
     c.pursuitStart.copy(c.position);
     c.sighted = true;
     c.lastSeen.copy(target.position);
@@ -296,6 +301,7 @@ export class Ecosystem {
   }
 
   step(dt: number, visitor: Visitor): void {
+    this.vibrations.step(dt);
     for (const group of this.groups.values()) group.length = 0;
     for (const schools of this.schools.values()) for (const school of schools) school.members.length = 0;
     for (const c of this.creatures) {
@@ -315,6 +321,7 @@ export class Ecosystem {
         // プレイヤーを追っている間は、視線が切れたのを見落とさないよう細かく見る
         c.senseTime = c.target === visitor ? 0.05 : this.between(0.12, 0.24);
         this.sense(c, visitor);
+        this.vibrations.listen(c);
         this.current?.(c.position.x, c.position.y, c.position.z, c.flow);
       }
       c.hungerTime -= dt;
@@ -428,13 +435,18 @@ export class Ecosystem {
     const range = huntingRange(appetite(hunt, belly - mood), c.scale, sight);
     // 飢えると、確実でない相手にも噛みつく
     const least = belly < Math.min(L.desperateAt, hunt.full) ? L.desperateLeast : 1;
-    if (range > 0) {
-      const limit = range ** 2;
+    // 物音の近くだけ注意深く見る。視野・遮蔽・食性・体格の条件は普段と同じ。
+    const focus = this.vibrations.focus(c);
+    const alert = focus && c.position.distanceToSquared(focus) < 16 ** 2;
+    if (range > 0 || alert) {
+      const limit = (alert ? Math.max(sight, range) : range) ** 2;
       for (const id of species.diet) {
         for (const o of this.groups.get(id)!) {
           if (!isExposed(o)) continue;
           const d = o.position.distanceToSquared(c.position);
-          if (d < nearest && d < limit && fits(c, o) && biteChance(c.size, o.size) >= least && this.sees(c, o.position, range, true)) {
+          if (d >= nearest || d >= limit) continue;
+          const reach = alert && o.position.distanceToSquared(focus) < 4 ** 2 ? Math.max(sight, range) : range;
+          if (d < reach ** 2 && fits(c, o) && biteChance(c.size, o.size) >= least && this.sees(c, o.position, reach, true)) {
             nearest = d;
             best = o;
           }
@@ -519,6 +531,7 @@ export class Ecosystem {
           const closing = this.offset.subVectors(target.position, position).normalize().dot(this.ahead.subVectors(velocity, target.velocity));
           openFor(c, gap, Math.max(closing, chase * 0.35));
         }
+        if (!stalking && c.windTime <= 0) this.vibrations.rush(c);
         // 逃げる先を少し読んで追う
         desired
           .copy(blind ? c.lastSeen : target.position)
@@ -536,7 +549,7 @@ export class Ecosystem {
       accel = species.burst * 3;
     }
     else if (!(species.breath && this.breathe(c, dt, desired)) && !(species.rests && this.rest(c, dt, desired)) && !(grubs(c) && this.scrape(c, dt, desired))) {
-      this.wander(c, desired);
+      if (!this.vibrations.approach(c, desired)) this.wander(c, desired);
       if (species.hugs) this.hug(c, desired);
     }
 
@@ -1105,7 +1118,8 @@ export class Ecosystem {
   }
 
   /** 空から落ちている間は true。水面に着くと、波紋を立てる */
-  private drop({ position, velocity }: Creature, dt: number): boolean {
+  private drop(c: Creature, dt: number): boolean {
+    const { position, velocity } = c;
     const surface = waterAt(position.x, position.z);
     if (position.y <= surface + (velocity.y < 0 ? 0 : AFLOAT)) return false;
     velocity.y -= 14 * dt;
@@ -1113,6 +1127,7 @@ export class Ecosystem {
     if (position.y > surface) return true;
     position.y = surface;
     velocity.set(0, 0, 0);
+    if (c.species.motion === 'surface') this.vibrations.emit(c, 'splash');
     this.events.ripple?.(position.x, position.z, 0.35);
     return false;
   }
@@ -1164,6 +1179,7 @@ export class Ecosystem {
       c.yaw = fleeing ? Math.atan2(position.x - c.threat.x, position.z - c.threat.z) + this.between(-0.5, 0.5) : c.yaw + this.between(-1.8, 1.8);
       const push = fleeing ? species.burst : this.between(species.cruise, species.burst);
       velocity.set(Math.sin(c.yaw) * push, 0, Math.cos(c.yaw) * push);
+      this.vibrations.emit(c, 'flutter');
       this.events.ripple?.(position.x, position.z, 0.1);
     }
     velocity.multiplyScalar(Math.exp(-1.6 * dt));
@@ -1233,6 +1249,7 @@ export class Ecosystem {
     prey.alive = false;
     // 並外れて大きな個体も、ふつうの大人と同じだけ食べれば足りる
     c.energy = eat(c.energy, Math.min(c.size, c.species.size[1]), prey.size);
+    this.vibrations.emit(c, 'bite');
     this.events.eaten?.(prey, c);
   }
 
@@ -1254,9 +1271,14 @@ export class Ecosystem {
   }
 
   /** 口の届く見えない餌を、好みと、残っている量に応じて食べ分ける */
-  private graze(c: Creature, { graze }: Life): void {
+  private graze(c: Creature, { graze, mature }: Life): void {
     const time = c.grazeTime;
     c.grazeTime = 0;
+    // 水面の虫を食べる成魚には、繁殖に必要な量を確保しながら獲物を食べる余地を残す。
+    const adult = c.species.kind === 'fish' && c.size >= mature;
+    const limited = adult && surfaceFeeders.has(c.species);
+    const room = limited ? 85 - c.energy.belly : Infinity;
+    if (room <= 0) return;
     const rate = grazeRate(graze, c.size);
     if (rate === 0) return;
     const { position: { x, y, z }, species } = c;
@@ -1274,7 +1296,8 @@ export class Ecosystem {
     let sum = 0;
     for (const food of FOODS) sum += share(food);
     if (sum === 0) return;
-    const want = (rate * time * (c.scrape ? CONFIG.feeding.scrape.mouthful : 1)) / sum;
+    const amount = rate * time * (c.scrape ? CONFIG.feeding.scrape.mouthful : 1);
+    const want = Math.min(amount, room) / sum;
     let got = 0;
     for (const food of FOODS) got += this.larder.graze(food, cell, want * share(food));
     c.energy = feed(c.energy, got);
