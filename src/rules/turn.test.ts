@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
-import { courseOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from './turn';
+import { courseOf, glideOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from './turn';
 
 const { lead, pace, still, drift, quick } = CONFIG.ecosystem.turn;
 const DT = 1 / 60;
@@ -64,4 +64,12 @@ test('頭はすばやく上下へ向け、水平へはゆっくり戻す', () =>
     return time;
   };
   expect(seconds(0.45, 0)).toBeGreaterThan(seconds(0, 0.45) * 1.3);
+});
+
+test('水底へ下りる角度は、低くなるほど浅くなり、着くころにはほぼ水平になる', () => {
+  const angles = [2, 1, 0.5, 0.2, 0].map((above) => glideOf(above * 3, 3));
+  for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeLessThan(angles[i - 1]!);
+  expect(angles.at(-1)).toBeLessThan(0.15);
+  // 鼻先（体の真ん中から体長の半分前）は、腹より先に着かない
+  for (const above of [0.2, 0.5, 1]) expect(Math.sin(glideOf(above * 3, 3)) / 2).toBeLessThan(above);
 });

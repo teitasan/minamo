@@ -32,6 +32,8 @@ const [MIDDLE_X, MIDDLE_Z] = [912, 1453];
 const SHOALING = 0.5;
 /** 狩りが終わってから、また腹を空かせるまでの秒数 */
 const REST = 2.5;
+/** 底から持ち上げてから、狩りを控える秒数 */
+const LANDING = 15;
 /** 餌の代わりに置く主人公。泳ぐものは、輪を描いて回る */
 const BASS = { 'player-still': '主人公（止まっている）', 'player-swim': '主人公（泳ぐ）' } as const;
 const isBass = (id: string): id is keyof typeof BASS => id in BASS;
@@ -206,6 +208,20 @@ function lead(c: Creature): void {
   c.goalTime = 6;
 }
 
+/** 水底で暮らす魚が、底へ下りて着くところを見る。その間は、腹を満たして狩りをさせない */
+function raise(): void {
+  hunter.energy = fullVitals();
+  hunter.hungerTime = LANDING;
+  hunter.mode = 'wander';
+  hunter.target = hunter.scrape = hunter.lunge = null;
+  hunter.restTime = 0;
+  hunter.breathTime = Infinity;
+  const { position, scale } = hunter;
+  position.y = Math.min(waterAt(position.x, position.z) - scale, floorHeight(position.x, position.z) + 1.6 * scale);
+  hunter.previousPosition.copy(position);
+  calm = -LANDING;
+}
+
 function addPrey(): void {
   if (!prey) return;
   const size = preySize.input.valueAsNumber;
@@ -253,6 +269,7 @@ function restart(): void {
   for (const shoal of shoals.values()) shoal.group.removeFromParent();
   const cast = new Map([species, ...(prey ? [prey] : [])].map((one) => [one.id, shoalOf(one)]));
   draw = createEcosystemView(scene, cast, sight);
+  lift.disabled = !species.hugs && species.rests?.at !== 'bed';
   const query = new URLSearchParams({ hunter: species.id, prey: preyKind.value });
   history.replaceState(null, '', `?${query}`);
 }
@@ -324,6 +341,7 @@ const nudge = () => {
 };
 button(buttons, 'コマ送り', nudge);
 button(buttons, '腹を空かせる', () => (starve(hunter), lead(hunter)));
+const lift = button(buttons, '底から持ち上げる', raise);
 button(buttons, '最初から', () => restart());
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLSelectElement) return;

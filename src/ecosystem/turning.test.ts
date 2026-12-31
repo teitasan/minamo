@@ -5,7 +5,7 @@ import { speciesOf, type SpeciesId } from '../creatures/species';
 import { seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
 import { floorHeight } from '../world/terrain';
-import { createCreature } from './creature';
+import { createCreature, footing } from './creature';
 import { Ecosystem, type Visitor } from './ecosystem';
 
 const DT = 1 / 60;
@@ -64,6 +64,37 @@ test('上下へ向かうときは、頭が先に傾き、体は後から上が�
       }
       expect(steepest, id).toBeGreaterThan(0.1);
       expect(steepest, id).toBeLessThan(0.6);
+    }
+  }
+});
+
+test('水底で暮らす魚は、頭から突っ込まず、底の手前で体を起こし、前へ滑りながら腹から着く', () => {
+  for (const [id, size] of [['goby', 7], ['loach', 11], ['sleeper', 17]] as const) {
+    for (const rests of [false, true]) {
+      const eco = new Ecosystem(open, () => false, seeded(6), {});
+      const c = createCreature(speciesOf(id), size, -1, new Vector3(0, floorHeight(0, 0) + size * 0.16, 0), seeded(5));
+      c.yaw = 0;
+      c.goal.set(0, c.position.y, 40);
+      c.goalTime = c.scrapeWait = c.hungerTime = c.breathTime = 60;
+      if (rests) c.restTime = 5;
+      c.velocity.set(0, 0, c.species.cruise * c.speed);
+      eco.creatures.push(c);
+      let [steepest, landed] = [0, false];
+      for (let i = 0; i < 15 * 60 && !landed; i++) {
+        eco.step(DT, nobody);
+        const above = (c.position.y - floorHeight(c.position.x, c.position.z) - footing(c)) / c.scale;
+        steepest = Math.min(steepest, c.pitch);
+        const ahead = c.scale / 2;
+        const slope = Math.atan2(floorHeight(c.position.x + Math.sin(c.yaw) * ahead, c.position.z + Math.cos(c.yaw) * ahead) - floorHeight(c.position.x, c.position.z), ahead);
+        // 坂から見た、体の傾き
+        if (above < 0.3 && above > 0.08) expect(slope - c.pitch, `${id} ${rests} ${above.toFixed(2)}`).toBeLessThan(0.5);
+        // 水平になってから、真下へ沈まない
+        const down = Math.atan2(-c.velocity.y, Math.hypot(c.velocity.x, c.velocity.z));
+        if (above < 0.3 && above > 0.08) expect(down + slope, `${id} ${rests} ${above.toFixed(2)}`).toBeLessThan(0.5);
+        landed = above < 0.08; // 急な坂では、この高さでもう腹が触れている
+      }
+      expect(steepest, id).toBeLessThan(-0.3);
+      expect(landed, `${id} ${rests}`).toBe(true);
     }
   }
 });

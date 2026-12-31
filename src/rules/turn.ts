@@ -35,6 +35,10 @@ export const tiltOf = (rise: number, level: number, most: number): number => Mat
 export const tipOf = (tip: number, tilt: number, wanted: number, most: number, scale: number, dt: number): number =>
   spinOf(tip, (wanted - tilt) * (Math.abs(wanted) < Math.abs(tilt) && wanted * tilt >= 0 ? T.settle : 1), most, scale, dt);
 
+/** 水底へ下りるときの、頭を下げる角度の限り。above は、腹が着くまでの高さ。低くなるほど浅くして、鼻先からではなく腹から着く */
+export const glideOf = (above: number, scale: number): number =>
+  Math.min(T.climb[1]!, Math.asin(Math.min(1, (T.flare * Math.max(0, above)) / scale + T.touch)));
+
 /** 体の横へ滑る勢いのうち、dt 秒後に残る割合。水は体の横を強く押すので、速いほど早く、進む向きが体の向きへ寄る */
 export const slipLeft = (speed: number, scale: number, dt: number): number =>
   Math.exp(-(T.grip[0]! + (T.grip[1]! * speed) / scale) * dt);

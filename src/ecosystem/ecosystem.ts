@@ -14,7 +14,7 @@ import { roamingPace, worth } from '../rules/forage';
 import { grow, vigor } from '../rules/growth';
 import { fishStage, fitsMouth } from '../rules/fishStages';
 import { relationTo } from '../rules/size';
-import { courseOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from '../rules/turn';
+import { courseOf, glideOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from '../rules/turn';
 import { POND, settled, stockOf, type Area } from '../world/areas';
 import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
@@ -508,6 +508,7 @@ export class Ecosystem {
       desired.y = desired.y * 0.6 + Math.cos(c.size * 23) * 0.3;
       desired.z += Math.cos(c.swimPhase * 0.6 + c.size * 5) * 0.6;
       desired.normalize().multiplyScalar(burst);
+      if (species.hugs) desired.y = Math.max(desired.y, this.glide(c, this.heightOver(c), Math.hypot(desired.x, desired.z)));
       accel = species.burst * (style?.kick ?? 5);
     } else if (c.mode === 'chase' && c.target && style && LUNGES[species.id]) {
       this.hunt(c, c.target, LUNGES[species.id]!, visitor, burst, desired, dt);
@@ -576,10 +577,10 @@ export class Ecosystem {
       if (species.hugs) this.hug(c, desired);
     }
 
-    if (c.scrape || c.restTime > 0 || (species.breath && c.breathTime <= 0)) steep = true;
+    if (c.scrape || species.hugs || c.restTime > 0 || (species.breath && c.breathTime <= 0)) steep = true;
 
-    // 石に口を当てる間と、水底で休む間は、面を避けない。飛びかかる間も、底の近くの相手から逸れないよう、決めた線を進む
-    if (!c.scrape && !(c.restTime > 0) && !c.lunge) {
+    // 石に口を当てる間と、休む間は、面を避けない。底に沿う魚が下りる間は、岩だけをよける。飛びかかる間も、底の近くの相手から逸れないよう、決めた線を進む
+    if (!c.scrape && !(c.restTime > 0 && !(species.hugs && this.sinks(c))) && !c.lunge) {
       const eager = desired.length();
       this.avoid(c, desired);
       // 行き先が岸や岩の向こうなら、面の前で止まってしまうので、選び直す
@@ -592,8 +593,6 @@ export class Ecosystem {
     // 餌の間近では、行き過ぎないようにまっすぐ寄る。飛びかかる間は、決めた弧に体を沿わせる
     const arcs = calm ? !(c.scrape && c.scrape.gap < c.scale) : this.wheels(c, desired);
     const before = velocity.length();
-    // 水底に沿う魚は、起伏に遅れないように、上下だけは進む向きに体を合わせる
-    const tilts = arcs && !species.hugs;
     if (!arcs || !this.steer(c, desired, accel, steep, dt)) {
       const change = this.offset.subVectors(desired, velocity);
       const limit = accel * dt;
@@ -622,9 +621,15 @@ export class Ecosystem {
       const turn = shortestTurn(c.yaw, Math.atan2(velocity.x, velocity.z)) * (1 - Math.exp(-rate * dt));
       const most = calm ? turnRate(along, species.cruise * c.speed, c.scale) * dt : Infinity;
       if (!arcs) c.yaw += clamp(turn, -most, most);
-      if (c.scrape && !tilts && species.kind === 'fish') this.tip(c, tiltOf(velocity.y, along, C.turn.climb[1]!), dt);
-      else if (!tilts) c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, along), -1.1, 1.1), rate, dt);
-    } else if (tilts) {
+      if (arcs) {
+        // 傾きは steer が決めた
+      } else if (c.scrape && species.kind === 'fish') this.tip(c, tiltOf(velocity.y, along, C.turn.climb[1]!), dt);
+      else {
+        // 水底で休みに入るときは、止まりながら沈むので、進む向きに合わせると頭から倒れ込む
+        const lowest = c.restTime > 0 && species.rests!.at === 'bed' ? glideOf(this.heightOver(c), c.scale) : 1.1;
+        c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, along), -lowest, 1.1), rate, dt);
+      }
+    } else if (arcs) {
       // 傾きは steer が決めた
     } else if (c.airTime > 0) c.pitch = damp(c.pitch, AIR_TILT, 3, dt);
     else if (c.restTime > 0) c.pitch = damp(c.pitch, species.rests!.tilt ?? 0, 3, dt);
@@ -634,7 +639,7 @@ export class Ecosystem {
       c.spin = clamp(shortestTurn(c.previousYaw, c.yaw) / dt, -quick, quick);
       c.turned = c.whipTime = 0;
     }
-    if (!tilts && !(c.scrape && species.kind === 'fish')) c.tip = clamp((c.pitch - c.previousPitch) / dt, -C.turn.quick, C.turn.quick);
+    if (!arcs && !(c.scrape && species.kind === 'fish')) c.tip = clamp((c.pitch - c.previousPitch) / dt, -C.turn.quick, C.turn.quick);
   }
 
   /** 追っている魚が、大きく向き直っている途中か。まっすぐ追う間は、狙いに体を合わせる */
@@ -669,13 +674,10 @@ export class Ecosystem {
     const hovers = !c.scrape && (course.hold || level < 0.05 * cruise);
     const limit = C.turn.climb[steep ? 1 : 0]!;
     const pace = Math.hypot(velocity.x, velocity.z);
-    let wanted = 0;
-    if (!species.hugs) {
-      wanted = !hovers ? tiltOf(desired.y, level, limit) : c.airTime > 0 ? AIR_TILT : c.restTime > 0 ? species.rests!.tilt ?? 0 : 0;
-      this.tip(c, wanted, dt);
-      // その場では、ひれだけでゆっくり上下する
-      if (hovers) desired.y = clamp(desired.y, -lift, lift);
-    }
+    const wanted = !hovers ? tiltOf(desired.y, level, limit) : c.airTime > 0 ? AIR_TILT : c.restTime > 0 ? species.rests!.tilt ?? 0 : 0;
+    this.tip(c, wanted, dt);
+    // その場では、ひれだけでゆっくり上下する
+    if (hovers && !species.hugs) desired.y = clamp(desired.y, -lift, lift);
     if (course.hold && hovers) {
       desired.x *= course.speed / level;
       desired.z *= course.speed / level;
@@ -695,7 +697,7 @@ export class Ecosystem {
     c.whipTime = Math.max(0, c.whipTime - dt);
     const swift = c.whipTime > 0 ? Math.max(course.speed, cruise * C.turn.whip.speed) : course.speed;
     const most = (c.whipTime > 0 ? accel * 2 : accel) * dt;
-    // 水底に沿う魚は、上下だけを別に動かす
+    // 水底に沿う魚は、起伏に遅れないように、上下だけを別に動かす。底から離れているほど、頭の向く方へ滑る
     const height = velocity.y;
     const nose = directionOf(c.yaw, species.hugs ? 0 : c.pitch, this.ahead);
     if (species.hugs) velocity.y = 0;
@@ -704,7 +706,10 @@ export class Ecosystem {
     const along = velocity.dot(nose);
     const left = slipLeft(velocity.length(), scale, dt);
     velocity.addScaledVector(nose, -along).multiplyScalar(left).addScaledVector(nose, along + clamp(speed - along, -most, most));
-    if (species.hugs) velocity.y = height + clamp(desired.y - height, -most, most);
+    if (species.hugs) {
+      const free = MathUtils.smoothstep(this.heightOver(c) / scale, 0.08, 0.3);
+      velocity.y = height + clamp(lerp(desired.y, hovers ? desired.y : pace * Math.tan(c.pitch), free) - height, -most, most);
+    }
     // ひれで上下するのは、体を傾けても足りない分だけ
     else velocity.y += (1 - left) * clamp(desired.y - Math.sin(wanted) * speed, -lift, lift);
     return true;
@@ -916,10 +921,14 @@ export class Ecosystem {
     const cruise = species.cruise * speed;
     const rise = (at === 'bed' ? floorHeight(position.x, position.z) + footing(c) : waterAt(position.x, position.z) - depth * scale) - position.y;
     desired.set(0, clamp(rise * 2, -cruise, cruise), 0);
-    // 着くまでは、前へ進みながら近づく。倒木などに載って下がれなくなったら、そこで休む
-    if (Math.abs(rise) > 0.1 + 0.2 * scale && c.velocity.length() > 0.2) {
-      desired.x = Math.sin(c.yaw) * cruise * 0.4;
-      desired.z = Math.cos(c.yaw) * cruise * 0.4;
+    // 水底へは、腹が着くまで前へ滑り、着いてから止まる。手前で止まると、真下へ沈んで見える
+    const lands = at === 'bed' && this.sinks(c);
+    // 着くまでは、前へ進みながら近づく。下がれなくなったら、そこで休む
+    if (lands || (at !== 'bed' && Math.abs(rise) > 0.1 + 0.2 * scale && c.velocity.length() > 0.2)) {
+      const pace = cruise * (lands ? 0.9 : 0.4);
+      desired.x = Math.sin(c.yaw) * pace;
+      desired.z = Math.cos(c.yaw) * pace;
+      if (lands) this.hug(c, desired);
       return true;
     }
     c.restTime -= dt;
@@ -929,10 +938,37 @@ export class Ecosystem {
   }
 
   /** 水底の起伏に沿って進む */
-  private hug({ species, position, velocity, scale, speed }: Creature, desired: Vector3): void {
-    const cruise = species.cruise * speed;
-    const ground = Math.max(floorHeight(position.x, position.z), floorHeight(position.x + velocity.x * 0.4, position.z + velocity.z * 0.4));
-    desired.y = clamp((ground + footing({ species, scale }) - position.y) * 3, -cruise, cruise);
+  private hug(c: Creature, desired: Vector3): void {
+    const { species: { cruise }, position, velocity, scale, speed, yaw } = c;
+    const above = this.heightOver(c);
+    // 底から離れているほど、急いで戻る
+    const haste = 1 + C.turn.homing * clamp(above / scale, 0, 1);
+    desired.x *= haste;
+    desired.z *= haste;
+    const level = Math.hypot(desired.x, desired.z);
+    // 少なくとも鼻先の下までは、先を見る
+    const run = Math.max(0.5 * scale, Math.hypot(velocity.x, velocity.z) * 0.4);
+    /** 坂を上り下りする速さ。下りる角度は、坂の傾きから測る */
+    const slope = ((floorHeight(position.x + Math.sin(yaw) * run, position.z + Math.cos(yaw) * run) - floorHeight(position.x, position.z)) / run) * level;
+    desired.y = clamp(slope + (above < 0 ? -above * 3 : this.glide(c, above, level, slope)), -cruise * speed * 1.3, cruise * speed);
+  }
+
+  /** 腹が水底に着くまでの高さ */
+  private heightOver(c: Creature): number {
+    return c.position.y - floorHeight(c.position.x, c.position.z) - footing(c);
+  }
+
+  /** 腹がまだ、水底にも、倒木などにも着いていないか */
+  private sinks(c: Creature): boolean {
+    const { position: { x, y, z }, scale } = c;
+    const near = 0.01 + 0.02 * scale;
+    return this.heightOver(c) > near && this.obstacles.distance(x, y, z) > footing(c) + near;
+  }
+
+  /** 水底へ滑り下りる速さ。level は水平に進む速さ。頭を起こすのにかかる間を見越して、早めに緩める。前へ進んでいなければ、ひれでゆっくり沈む */
+  private glide({ species, velocity, scale, speed }: Creature, above: number, level: number, slope = 0): number {
+    const soon = above + Math.min(0, velocity.y - slope) * C.turn.foresee * scale ** 0.4;
+    return -Math.max(Math.tan(glideOf(soon, scale)) * level, Math.min(above * 2, C.turn.lift * species.cruise * speed));
   }
 
   /** 時々、近くの石や水底へ寄り、口を当てて餌をとる。行かないときは false */
@@ -1170,7 +1206,7 @@ export class Ecosystem {
     const ahead = this.ahead.copy(c.position).addScaledVector(c.velocity, 0.5).addScaledVector(c.flow, 0.5);
     const margin = 0.5 + c.scale * 0.5;
     // 水底に沿って動く種は、岩だけを横へよける
-    const low = c.species.hugs === true && c.mode === 'wander' && c.breathTime > 0;
+    const low = c.species.hugs === true && c.mode === 'wander' && (c.breathTime > 0 || c.restTime > 0);
     const d = low ? this.obstacles.solidDistance(ahead.x, ahead.y, ahead.z) : this.obstacles.distance(ahead.x, ahead.y, ahead.z);
     if (d < margin) {
       const speed = Math.max(c.species.cruise, desired.length());
