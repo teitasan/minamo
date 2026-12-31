@@ -37,10 +37,10 @@ function setup({ observing = false, luck = 0, cover = (() => false) as Cover, ob
   return { game, put, run };
 }
 
-test('主人公は体長20cmで始まり、初期描画の縮尺も一致する', () => {
+test('主人公は体長5cmで始まり、初期描画の縮尺も一致する', () => {
   const game = new Game(open, () => false, seeded(5), {});
-  expect(game.size).toBe(20);
-  expect(game.player.scale).toBe(2);
+  expect(game.size).toBe(5);
+  expect(game.player.scale).toBe(0.5);
 });
 
 test('正面の小さな獲物に飛びかかって食べると、腹が膨れて、その生き物の力がつく', () => {
