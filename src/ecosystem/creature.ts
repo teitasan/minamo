@@ -1,6 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import type { Species } from '../creatures/species';
+import { swingFrom, type Swing } from '../creatures/swing';
 import { fullVitals, type Vitals } from '../rules/vitals';
 import { growthTo, type Growth } from '../rules/growth';
 import type { Bite, Scrape } from './feeding';
@@ -52,6 +53,14 @@ export interface Creature extends Quarry {
   readonly flow: Vector3;
   yaw: number;
   pitch: number;
+  /** 頭を振る勢い（毎秒ラジアン）、続けて曲がった角度、曲がり終えて水を蹴る残り時間 */
+  spin: number;
+  /** 頭が上下へ傾く勢い（毎秒ラジアン） */
+  tip: number;
+  turned: number;
+  whipTime: number;
+  /** 追いながら、大きく向き直っている途中か */
+  wheeling: boolean;
   /** 描画で前後の更新の間を補うための、直前の姿勢 */
   readonly previousPosition: Vector3;
   previousYaw: number;
@@ -73,6 +82,8 @@ export interface Creature extends Quarry {
   readonly lastSeen: Vector3;
   /** 襲いかかる前に構えている残り時間 */
   windTime: number;
+  /** いまの追跡で、もう体を溜めたか。溜めた後は、間を置かずに飛び出して口を開く */
+  braced: boolean;
   readonly threat: Vector3;
   /** 次に周りを見るまでの時間。毎回見ないことで、反応の遅れにもなる */
   senseTime: number;
@@ -106,8 +117,25 @@ export interface Creature extends Quarry {
   grazeTime: number;
   /** 食べている死骸の場所。食べていなければ null */
   feast: Vector3 | null;
-  /** 尾びれの動き */
+  /** 群れの行き先が変わったことに気づくまでの残り時間。それまでは、まっすぐ泳ぎ続ける */
+  heedTime: number;
+  /** 個体ごとの揺らぎの位相。群れや逃げる向きを散らすのに使う */
   swimPhase: number;
+  /**
+   * 飛びかかる向きと速さ、飛び出すまでの時間、飛び出してからの時間、飛んでいる残り時間。向きを決めていなければ null。
+   * drag は毎秒失う速さの割合、axis と curl は弧の軸と、1進むごとに曲がる角度
+   */
+  lunge: { readonly velocity: Vector3; wait: number; since: number; time: number; readonly drag: number; readonly axis: Vector3; readonly curl: number } | null;
+  /** ひと蹴りで飛び出し、尾を振らずに滑っているか */
+  gliding: boolean;
+  /** いまの追跡で、飛びかかりを外した回数 */
+  misses: number;
+  /** 飛びかかりを外して、体勢を立て直している残り時間 */
+  recoverTime: number;
+  /** 前へ飛び出そうとする加速。尾の振りだけに使う */
+  push: number;
+  /** 尾の振り方と、泳ぎの強さ（0〜1） */
+  readonly swing: Swing;
   swimEffort: number;
 }
 
@@ -125,6 +153,9 @@ export function resize(c: Pick<Creature, 'species' | 'size' | 'scale' | 'speed'>
   c.scale = size / 10;
   c.speed = Math.min(G.maxSpeed, (size / ((min + max) / 2)) ** G.speedGrowth);
 }
+
+/** 群れの尾がそろわないよう、個体ごとに位相をずらす */
+const quirkPhase = (adult: number): number => ((adult * 100) % 1) * 2 * Math.PI;
 
 export function createCreature(
   species: Species,
@@ -145,13 +176,13 @@ export function createCreature(
     position: position.clone(),
     velocity: new Vector3(),
     flow: new Vector3(),
-    yaw, pitch: 0,
+    yaw, pitch: 0, spin: 0, tip: 0, turned: 0, whipTime: 0, wheeling: false,
     previousPosition: position.clone(), previousYaw: yaw, previousPitch: 0,
     alive: true,
     buryTime: 0,
     mode: 'wander',
     goal: position.clone(), goalTime: 0,
-    target: null, lostTime: 0, excursion: 0, pursuitStart: position.clone(), sighted: false, lastSeen: new Vector3(), windTime: 0,
+    target: null, lostTime: 0, excursion: 0, pursuitStart: position.clone(), sighted: false, lastSeen: new Vector3(), windTime: 0, braced: false,
     threat: new Vector3(),
     senseTime: random() * 0.2,
     fleeTime: 0,
@@ -161,7 +192,7 @@ export function createCreature(
     // 全員がそろって上がらないよう、ずらしておく
     breathTime: (species.breath ?? 0) * ((adult * 100) % 1), airTime: 0, restTime: 0,
     leapTime: (species.leaps ?? 0) * (0.5 + ((adult * 10) % 1)), aloft: false, leaving: false,
-    swimPhase: random() * 10, swimEffort: 0,
+    heedTime: 0, swimPhase: random() * 10, lunge: null, gliding: false, misses: 0, recoverTime: 0, push: 0, swing: swingFrom(quirkPhase(adult)), swimEffort: 0,
   };
   resize(c, size);
   return c;

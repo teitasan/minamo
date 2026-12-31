@@ -14,13 +14,15 @@ import { roamingPace, worth } from '../rules/forage';
 import { grow, vigor } from '../rules/growth';
 import { fishStage, fitsMouth } from '../rules/fishStages';
 import { relationTo } from '../rules/size';
-import { courseOf, turnRate } from '../rules/turn';
+import { courseOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from '../rules/turn';
 import { POND, settled, stockOf, type Area } from '../world/areas';
 import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
 import { floorHeight, waterAt } from '../world/terrain';
-import { adultSize, createCreature, footing, isExposed, resize, type Creature, type Quarry } from './creature';
-import { atBed, besideStone, carryOn, closeOn, findStone, grubs, openFor, scrapeEnds, scrapeRest, NOTHING, sideOf, stepBite, stepPeck, tasteOf } from './feeding';
+import { adultSize, createCreature, footing, isExposed, resize, type Creature, type Mode, type Quarry } from './creature';
+import { habitOf, springOf } from '../creatures/bite';
+import { surgeOf, swing } from '../creatures/swing';
+import { atBed, besideStone, closeOn, coasts, findStone, grubs, openFor, scrapeEnds, scrapeRest, NOTHING, sideOf, stepBite, stepPeck, tasteOf } from './feeding';
 import { affinity, lakeShelf, offshore } from './habitat';
 import { surfaceFeeders, Vibrations } from './vibration';
 import { Larder, type Carcass } from './food';
@@ -52,6 +54,14 @@ const ceiling = ({ species: { breath, rests }, scale, position: { x, z } }: Crea
   waterAt(x, z) - (breath || rests?.at === 'surface' ? 0.05 : 0.16) * scale;
 
 const fits = (hunter: Creature, prey: Creature) => fitsMouth(hunter.species, hunter.size, prey.species, prey.size);
+
+/** 魚の泳ぎの型。魚のほかは undefined */
+const styleOf = ({ style }: Species) => (style ? C.styles[style] : undefined);
+
+/** 飛びかかる噛みつきの値。使わない種では undefined */
+type Lunge = Readonly<Record<keyof typeof C.lunges.apex, number>>;
+const LUNGES: Partial<Record<SpeciesId, Lunge>> = C.lunges;
+const UP = new Vector3(0, 1, 0);
 
 /** 魚を食べる種か。薄暗い時間を狙うのは、この種だけ */
 const huntsFish = (species: Species) => species.damage > 0;
@@ -277,6 +287,9 @@ export class Ecosystem {
     c.sighted = true;
     c.lastSeen.copy(target.position);
     c.windTime = windup;
+    c.braced = windup > 0;
+    c.lunge = null;
+    c.recoverTime = c.misses = 0;
     c.target = target;
   }
 
@@ -396,7 +409,9 @@ export class Ecosystem {
         // ゆっくり近づけば、速く寄るより近くまで許す
         const range = wary * clamp(visitor.velocity.length() / 9, 0.35, 1.1);
         const d = visitor.position.distanceToSquared(c.position);
-        if (d < nearest && d < range * range && this.sees(c, visitor.position, range)) {
+        // 魚は、速く近づくものが押す水を、死角からでも体の横で感じる
+        const felt = species.kind === 'fish' ? species.alarm * C.lateral * clamp(visitor.velocity.length() / 9, 0, 1.1) : 0;
+        if (d < nearest && (d < felt * felt || (d < range * range && this.sees(c, visitor.position, range)))) {
           nearest = d;
           c.threat.copy(visitor.position);
         }
@@ -404,7 +419,8 @@ export class Ecosystem {
     }
     if (nearest < Infinity) {
       c.mode = 'flee';
-      c.fleeTime = this.between(0.9, 1.6);
+      const [least, most] = styleOf(species)?.flee ?? L.fleeTime;
+      c.fleeTime = this.between(least, most);
       c.target = null;
       return;
     }
@@ -412,7 +428,7 @@ export class Ecosystem {
       const { position } = c.target;
       // 岩陰に入られると見失う。プレイヤーが水草に入れば、どれだけ近くても見失う
       const onVisitor = c.target === visitor;
-      c.sighted = !(onVisitor && this.covers(position)) && this.sees(c, position, sight);
+      c.sighted = !(onVisitor && this.covers(position)) && this.sees(c, position, sight * (styleOf(species)?.follow ?? 1));
       if (c.sighted) c.lastSeen.copy(position);
       if (species.kind === 'fish') {
         const cost = species.id === 'apex'
@@ -420,7 +436,8 @@ export class Ecosystem {
           : Math.max(0, 0.55 - this.habitat(species, c.scale, c.lastSeen));
         c.excursion += cost * c.senseTime;
       }
-      if (!c.sighted) c.lostTime += c.senseTime;
+      // 飛びかかりを外して行き過ぎた間は、見失ったうちに入れない
+      if (!c.sighted) c.lostTime += c.lunge || c.recoverTime > 0 ? 0 : c.senseTime;
       else if (!onVisitor) c.lostTime = 0;
       return;
     }
@@ -469,16 +486,21 @@ export class Ecosystem {
 
   private swim(c: Creature, dt: number, visitor: Visitor): void {
     if (c.aloft) return this.fall(c, dt);
+    if (c.heedTime > 0) c.heedTime -= dt;
     const { species, position, velocity } = c;
     const cruise = species.cruise * c.speed;
-    const burst = species.burst * c.speed * (c.woundTime > 0 ? c.limp : 1) * (c.energy.exhausted ? L.tiredSpeed : 1);
+    const style = styleOf(species);
+    const burst = species.burst * c.speed * (c.woundTime > 0 ? c.limp : 1) * (c.energy.exhausted ? style?.tired ?? L.tiredSpeed : 1);
     const desired = this.desired.set(0, 0, 0);
-    let accel = species.cruise * 2;
+    // 飛び出した勢いは、水の抵抗だけで落ちる。速いほど強く効き、遅くなるほど長く滑る
+    const slides = style && c.mode === 'wander' && !(c.whipTime > 0) && velocity.length() > cruise * 1.5;
+    let accel = slides ? (C.coast * velocity.lengthSq()) / c.scale : species.cruise * 2;
     if (c.mode !== 'wander') c.scrape = null;
+    if (c.mode !== 'chase') c.lunge = null;
 
     if (c.mode === 'flee') {
       c.fleeTime -= dt;
-      c.energy = spend(c.energy, CONFIG.swim.dashCostPerSecond * L.fleeCost * dt);
+      c.energy = spend(c.energy, (style ? CONFIG.energy.cap / style.lasting : CONFIG.swim.dashCostPerSecond * L.fleeCost) * dt);
       if (c.fleeTime <= 0) c.mode = 'wander';
       desired.subVectors(position, c.threat).normalize();
       // 群れが同じ方向へ固まらず、散るようにする
@@ -486,7 +508,13 @@ export class Ecosystem {
       desired.y = desired.y * 0.6 + Math.cos(c.size * 23) * 0.3;
       desired.z += Math.cos(c.swimPhase * 0.6 + c.size * 5) * 0.6;
       desired.normalize().multiplyScalar(burst);
-      accel = species.burst * 5;
+      accel = species.burst * (style?.kick ?? 5);
+    } else if (c.mode === 'chase' && c.target && style && LUNGES[species.id]) {
+      this.hunt(c, c.target, LUNGES[species.id]!, visitor, burst, desired, dt);
+      const most = species.burst * style.kick;
+      if (c.lunge && c.lunge.wait <= 0) accel = most * 2;
+      // 溜めるときは、すっと勢いを抜いて止まる。噛みついた後は、ふだんの泳ぎへ滑らかに戻す
+      else if ((c.mode as Mode) === 'chase') accel = c.windTime > 0 || c.recoverTime > 0 ? Math.min(most, Math.max(species.cruise, velocity.length()) * C.settle) : most;
     } else if (c.mode === 'chase' && c.target) {
       const { target } = c;
       const onVisitor = target === visitor;
@@ -497,32 +525,21 @@ export class Ecosystem {
       const chase = burst * (onVisitor ? D.chaseRatio : 1) * lerp(1.05, 0.85, c.energy.belly / CONFIG.energy.cap);
       /** 噛みつける距離まで、あとどれだけか */
       const gap = d - (c.scale * 0.45 + target.size * 0.02 + 0.12);
-      const catfish = !onVisitor && species.id === 'catfish';
-      const stalking = catfish && gap > 9 && !blind;
+      const reach = style ? burst * style.lasting * C.stalk.reach : 0;
+      const stalking = style?.stalks === true && !c.braced && gap > reach && !blind;
+      if (style?.stalks && !c.braced && !stalking && !blind) {
+        // 間合いに入ったら、いったん止まって体を溜める。溜めたら、届かなくても飛び出す
+        c.braced = true;
+        c.windTime = habitOf(species.id).coilTime;
+      }
       if (c.windTime > 0) c.windTime -= dt;
       else {
-        // ナマズは遠くから底を忍び寄り、最後の約1mだけ突進する。対プレイヤーの追跡は従来通り。
-        const cost = stalking ? 0.15 : 1;
-        c.energy = spend(c.energy, CONFIG.swim.dashCostPerSecond * cost * dt);
+        // 待ち伏せる魚は、遠くからは忍び寄り、間合いに入ってから突進する。プレイヤーには、構えてからすぐ飛び出す
+        const cost = stalking ? CONFIG.swim.dashCostPerSecond * C.stalk.cost : style ? CONFIG.energy.cap / style.lasting : CONFIG.swim.dashCostPerSecond;
+        c.energy = spend(c.energy, cost * dt);
       }
-      if ((!onVisitor && !fits(c, target as Creature)) || c.excursion >= 1 || !isExposed(target) || c.energy.exhausted || c.lostTime >= (onVisitor ? D : C).giveUpTime - 1e-6 || d > species.sight * predatorSight(this.sky) * 1.3) {
-        // 逃げられたら、しばらく息を整える
-        c.mode = 'wander';
-        c.target = null;
-        c.hungerTime = restRatio(this.sky) * this.between(...L.missRest) * lerp(0.4, 1, c.energy.belly / CONFIG.energy.cap);
-        if (onVisitor) {
-          c.hungerTime = this.between(...D.evadedRest);
-          c.angry = false;
-          // 見失ったあたりを少し探してから、離れていく
-          c.goal.copy(c.lastSeen);
-          c.goalTime = this.between(1, 2);
-          if (visitor.alive) this.events.evaded?.(c);
-        }
-        if (c.excursion >= 1 || species.id === 'apex') {
-          c.goal.copy(c.pursuitStart);
-          c.goalTime = 12;
-          c.hungerTime = Math.max(c.hungerTime, 4);
-        }
+      if (this.lost(c, target, visitor)) {
+        this.giveUp(c, visitor);
       } else if (!blind && !(c.windTime > 0) && gap < 0) {
         if (onVisitor) this.attack(c);
         else this.snap(c, target as Creature);
@@ -539,60 +556,280 @@ export class Ecosystem {
           .sub(position)
           .normalize()
           .multiplyScalar(c.windTime > 0 ? cruise * 0.5 : stalking ? cruise * 1.5 : chase);
-        accel = species.burst * 3;
+        accel = species.burst * (style?.kick ?? 3);
       }
     }
+    // 全力で泳ぐ魚は、尾で蹴るたびに伸び、滑る間に落ちる
+    if (style && c.mode !== 'wander' && !c.lunge && !(c.windTime > 0) && desired.length() > cruise * 1.6) desired.multiplyScalar(surgeOf(c.swing));
+    /** 目当てがあって、急な角度でも上り下りするか */
+    let steep = c.mode !== 'wander';
     if (c.mode !== 'wander') c.restTime = c.airTime = 0;
     else if (species.leaps && this.leap(c, dt, desired)) {
       // 跳び出した勢いを、水の中の動きや水面の境で消さない
       if (c.aloft) return;
       accel = species.burst * 3;
+      steep = true;
     }
     else if (!(species.breath && this.breathe(c, dt, desired)) && !(species.rests && this.rest(c, dt, desired)) && !(grubs(c) && this.scrape(c, dt, desired))) {
-      if (!this.vibrations.approach(c, desired)) this.wander(c, desired);
+      if (coasts(c)) directionOf(c.yaw, 0, desired).multiplyScalar(cruise);
+      else if (!this.vibrations.approach(c, desired)) this.wander(c, desired);
       if (species.hugs) this.hug(c, desired);
     }
 
-    // 石に口を当てる間と、水底で休む間は、面を避けない
-    if (!c.scrape && !(c.restTime > 0)) this.avoid(c, desired);
+    if (c.scrape || c.restTime > 0 || (species.breath && c.breathTime <= 0)) steep = true;
+
+    // 石に口を当てる間と、水底で休む間は、面を避けない。飛びかかる間も、底の近くの相手から逸れないよう、決めた線を進む
+    if (!c.scrape && !(c.restTime > 0) && !c.lunge) {
+      const eager = desired.length();
+      this.avoid(c, desired);
+      // 行き先が岸や岩の向こうなら、面の前で止まってしまうので、選び直す
+      if (c.mode === 'wander' && desired.length() < eager * C.turn.stuck) c.goalTime = 0;
+    }
     // ふだんは流れに逆らって居場所を保つ。追うときと逃げるときは、流れの向きで速さが変わる
     if (c.mode === 'wander') desired.sub(c.flow).clampLength(0, burst * 0.9);
-    // 魚は、その場で回らず、進みながら弧を描いて曲がる。逃げるときと追うときは、すばやく向きを変える
+    // 魚は、その場で回らず、進みながら弧を描いて曲がる。追う間も、外して向き直るときと、大きく向きを変えるときは同じ。逃げるときは、すばやく向きを変える
     const calm = species.kind === 'fish' && c.mode === 'wander';
-    // 餌の間近では、行き過ぎないようにまっすぐ寄る
-    const arcs = calm && !(c.scrape && c.scrape.gap < c.scale);
-    let holds = false;
-    const level = Math.hypot(desired.x, desired.z);
-    if (arcs && level > 1e-3) {
-      const course = courseOf(c.yaw, Math.atan2(desired.x, desired.z), level, species.cruise * c.speed);
-      holds = course.hold;
-      desired.x = Math.sin(course.yaw) * course.speed;
-      desired.z = Math.cos(course.yaw) * course.speed;
-    }
-    const change = this.offset.subVectors(desired, velocity);
-    const limit = accel * dt;
-    if (change.length() > limit) change.setLength(limit);
-    velocity.add(change);
+    // 餌の間近では、行き過ぎないようにまっすぐ寄る。飛びかかる間は、決めた弧に体を沿わせる
+    const arcs = calm ? !(c.scrape && c.scrape.gap < c.scale) : this.wheels(c, desired);
+    const before = velocity.length();
+    // 水底に沿う魚は、起伏に遅れないように、上下だけは進む向きに体を合わせる
+    const tilts = arcs && !species.hugs;
+    if (!arcs || !this.steer(c, desired, accel, steep, dt)) {
+      const change = this.offset.subVectors(desired, velocity);
+      const limit = accel * dt;
+      if (change.length() > limit) change.setLength(limit);
+      c.push = change.length() / dt;
+      velocity.add(change);
+    } else c.push = Math.max(0, velocity.length() - before) / dt;
+    if (!style || c.mode === 'wander' || desired.length() <= before) c.push = 0;
+    if (style && c.mode === 'wander' && velocity.length() > cruise * 1.5) this.skim(c, dt);
     stepBite(c, dt);
     stepPeck(c, dt);
     position.addScaledVector(velocity, dt).addScaledVector(c.flow, dt);
     this.contain(c);
 
-    const rate = 9 * c.scale ** -0.35;
+    // 飛びかかる弧には、体の向きを遅れずに沿わせる。遅れると、横滑りして見える
+    const rate = 9 * c.scale ** -0.35 * (c.lunge && c.gliding ? C.lungeTurn : 1);
     if (c.scrape?.beside) {
       const { x, y, z } = c.scrape.forward;
       const pace = species.cruise * c.speed;
       const most = species.kind === 'fish' ? turnRate(pace, pace, c.scale) * dt : Infinity;
       c.yaw += clamp(shortestTurn(c.yaw, Math.atan2(x, z)) * (1 - Math.exp(-rate * dt)), -most, most);
-      c.pitch = damp(c.pitch, Math.asin(y), rate, dt);
+      if (species.kind === 'fish') this.tip(c, Math.asin(y), dt);
+      else c.pitch = damp(c.pitch, Math.asin(y), rate, dt);
     } else if (velocity.length() > 0.2) {
       const along = Math.hypot(velocity.x, velocity.z);
       const turn = shortestTurn(c.yaw, Math.atan2(velocity.x, velocity.z)) * (1 - Math.exp(-rate * dt));
       const most = calm ? turnRate(along, species.cruise * c.speed, c.scale) * dt : Infinity;
-      if (!holds) c.yaw += clamp(turn, -most, most);
-      c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, along), -1.1, 1.1), rate, dt);
+      if (!arcs) c.yaw += clamp(turn, -most, most);
+      if (c.scrape && !tilts && species.kind === 'fish') this.tip(c, tiltOf(velocity.y, along, C.turn.climb[1]!), dt);
+      else if (!tilts) c.pitch = damp(c.pitch, clamp(Math.atan2(velocity.y, along), -1.1, 1.1), rate, dt);
+    } else if (tilts) {
+      // 傾きは steer が決めた
     } else if (c.airTime > 0) c.pitch = damp(c.pitch, AIR_TILT, 3, dt);
     else if (c.restTime > 0) c.pitch = damp(c.pitch, species.rests!.tilt ?? 0, 3, dt);
+    if (!arcs) {
+      // 追うのをやめて曲がり始めるときに、頭の回る勢いを引き継ぐ
+      const quick = C.turn.quick * c.scale ** -0.4;
+      c.spin = clamp(shortestTurn(c.previousYaw, c.yaw) / dt, -quick, quick);
+      c.turned = c.whipTime = 0;
+    }
+    if (!tilts && !(c.scrape && species.kind === 'fish')) c.tip = clamp((c.pitch - c.previousPitch) / dt, -C.turn.quick, C.turn.quick);
+  }
+
+  /** 追っている魚が、大きく向き直っている途中か。まっすぐ追う間は、狙いに体を合わせる */
+  private wheels(c: Creature, desired: Vector3): boolean {
+    const { species, velocity, yaw } = c;
+    if (species.kind !== 'fish' || c.mode !== 'chase' || c.lunge) return (c.wheeling = false);
+    const off = Math.abs(shortestTurn(yaw, Math.atan2(desired.x, desired.z)));
+    // 横滑りが収まるまで続ける。途中でやめると、体の向きが滑っている向きへ引き戻される
+    const slip = Math.abs(shortestTurn(yaw, Math.atan2(velocity.x, velocity.z)));
+    return (c.wheeling = c.recoverTime > 0 || off > C.turn.sharp || (c.wheeling && (off > 0.2 || slip > 0.15)));
+  }
+
+  /** 頭を上下へ傾ける */
+  private tip(c: Creature, wanted: number, dt: number): void {
+    const cruise = c.species.cruise * c.speed;
+    c.tip = tipOf(c.tip, c.pitch, wanted, turnRate(Math.max(c.velocity.length(), cruise), cruise, c.scale), c.scale, dt);
+    c.pitch += c.tip * dt;
+  }
+
+  /**
+   * 左右も上下も、頭から向きを変え、体はそれまでの勢いで滑りながら付いてくる。大きく曲がった終わりには、尾を戻して水を蹴る。
+   * わずかに下がりたいだけで、向きを変えずに漂うときは false
+   */
+  private steer(c: Creature, desired: Vector3, accel: number, steep: boolean, dt: number): boolean {
+    const { velocity, species, scale } = c;
+    const cruise = species.cruise * c.speed;
+    const level = Math.hypot(desired.x, desired.z);
+    const turn = level > 1e-3 ? shortestTurn(c.yaw, Math.atan2(desired.x, desired.z)) : 0;
+    const course = courseOf(turn, level, cruise);
+    const lift = C.turn.lift * cruise;
+    // 真下の餌へは、頭を下げて寄る
+    const hovers = !c.scrape && (course.hold || level < 0.05 * cruise);
+    const limit = C.turn.climb[steep ? 1 : 0]!;
+    const pace = Math.hypot(velocity.x, velocity.z);
+    let wanted = 0;
+    if (!species.hugs) {
+      wanted = !hovers ? tiltOf(desired.y, level, limit) : c.airTime > 0 ? AIR_TILT : c.restTime > 0 ? species.rests!.tilt ?? 0 : 0;
+      this.tip(c, wanted, dt);
+      // その場では、ひれだけでゆっくり上下する
+      if (hovers) desired.y = clamp(desired.y, -lift, lift);
+    }
+    if (course.hold && hovers) {
+      desired.x *= course.speed / level;
+      desired.z *= course.speed / level;
+      c.spin = spinOf(c.spin, 0, Infinity, scale, dt);
+      c.yaw += c.spin * dt;
+      c.turned = 0;
+      return false;
+    }
+    c.spin = spinOf(c.spin, turn, turnRate(pace, cruise, scale), scale, dt);
+    c.yaw += c.spin * dt;
+    // 向きを変え終わるころ、ためた尾を戻して抜け出す
+    if (Math.abs(turn) > C.turn.lead) c.turned += c.spin * dt;
+    else {
+      if (Math.abs(c.turned) > C.turn.sharp) c.whipTime = C.turn.whip.time * scale ** 0.4;
+      c.turned = 0;
+    }
+    c.whipTime = Math.max(0, c.whipTime - dt);
+    const swift = c.whipTime > 0 ? Math.max(course.speed, cruise * C.turn.whip.speed) : course.speed;
+    const most = (c.whipTime > 0 ? accel * 2 : accel) * dt;
+    // 水底に沿う魚は、上下だけを別に動かす
+    const height = velocity.y;
+    const nose = directionOf(c.yaw, species.hugs ? 0 : c.pitch, this.ahead);
+    if (species.hugs) velocity.y = 0;
+    const steepest = swift * Math.tan(limit);
+    const speed = species.hugs || hovers ? swift : steep ? Math.max(swift, desired.length()) : Math.hypot(swift, clamp(desired.y, -steepest, steepest));
+    const along = velocity.dot(nose);
+    const left = slipLeft(velocity.length(), scale, dt);
+    velocity.addScaledVector(nose, -along).multiplyScalar(left).addScaledVector(nose, along + clamp(speed - along, -most, most));
+    if (species.hugs) velocity.y = height + clamp(desired.y - height, -most, most);
+    // ひれで上下するのは、体を傾けても足りない分だけ
+    else velocity.y += (1 - left) * clamp(desired.y - Math.sin(wanted) * speed, -lift, lift);
+    return true;
+  }
+
+  /** 追うのをやめるときか */
+  private lost(c: Creature, target: Quarry, visitor: Visitor): boolean {
+    const { species } = c;
+    const style = styleOf(species);
+    const onVisitor = target === visitor;
+    const patience = style ? style.giveUp[onVisitor ? 1 : 0] : (onVisitor ? D : C).giveUpTime;
+    return (!onVisitor && !fits(c, target as Creature)) || c.excursion >= 1 || !isExposed(target) || c.energy.exhausted || c.lostTime >= patience - 1e-6
+      || target.position.distanceTo(c.position) > species.sight * predatorSight(this.sky) * 1.3 * (style?.follow ?? 1);
+  }
+
+  /** 逃げられたので追うのをやめ、しばらく息を整える */
+  private giveUp(c: Creature, visitor: Visitor): void {
+    const onVisitor = c.target === visitor;
+    c.mode = 'wander';
+    c.target = null;
+    c.hungerTime = restRatio(this.sky) * this.between(...L.missRest) * lerp(0.4, 1, c.energy.belly / CONFIG.energy.cap);
+    if (onVisitor) {
+      c.hungerTime = this.between(...D.evadedRest);
+      c.angry = false;
+      // 見失ったあたりを少し探してから、離れていく
+      c.goal.copy(c.lastSeen);
+      c.goalTime = this.between(1, 2);
+      if (visitor.alive) this.events.evaded?.(c);
+    }
+    if (c.excursion >= 1 || c.species.id === 'apex') {
+      c.goal.copy(c.pursuitStart);
+      c.goalTime = 12;
+      c.hungerTime = Math.max(c.hungerTime, 4);
+    }
+  }
+
+  /** 忍び寄るか追いかけて間合いに入り、向きを決めて飛びかかる。desired に泳ぐ向きと速さを入れる */
+  private hunt(c: Creature, target: Quarry, lunge: Lunge, visitor: Visitor, burst: number, desired: Vector3, dt: number): void {
+    const { species, position, velocity, scale } = c;
+    const style = styleOf(species)!;
+    const cruise = species.cruise * c.speed;
+    const onVisitor = target === visitor;
+    const blind = !c.sighted || (onVisitor && this.covers(target.position));
+    /** 相手の体の太さの目安 */
+    const girth = target.size * 0.02 + 0.12;
+    /** 口先から相手まで、あとどれだけか */
+    const gap = target.position.distanceTo(position) - scale * 0.45 - girth;
+    const speed = burst * lunge.speed;
+    // 近いほど、まっすぐ噛みに行く。間近で弧を描くと、相手の周りを回って外す
+    const bow = lunge.bow * clamp(gap / scale, 0, 1) * sideOf(c);
+
+    if (c.lunge && c.lunge.wait > 0) {
+      // 狙いを定めたまま、飛び出す寸前まで溜める
+      c.lunge.wait -= dt;
+      c.windTime -= dt;
+      desired.copy(c.lunge.velocity).setLength(cruise * 0.5);
+      return;
+    }
+    if (c.lunge) {
+      // 溜めた体が伸びるのに合わせて、速さを乗せる。1コマで全速にすると、飛んで見える
+      c.lunge.since += dt;
+      const flow = lunge.glide > 0 ? MathUtils.smoothstep(c.lunge.since, 0, springOf(scale)) : 1;
+      c.lunge.time -= dt * flow;
+      c.gliding = lunge.glide > 0;
+      c.energy = spend(c.energy, (CONFIG.energy.cap / style.lasting) * dt);
+      desired.copy(c.lunge.velocity).multiplyScalar(flow);
+      c.lunge.velocity.applyAxisAngle(c.lunge.axis, c.lunge.curl * desired.length() * dt).multiplyScalar(Math.exp(-c.lunge.drag * dt * flow));
+      const closing = this.offset.subVectors(target.position, position).normalize().dot(this.ahead.subVectors(velocity, target.velocity));
+      if (gap > 0) openFor(c, gap, Math.max(closing, speed * 0.35));
+      if (isExposed(target) && this.mouthMeets(c, target.position, girth + scale * C.gape)) {
+        c.lunge = null;
+        if (onVisitor) this.attack(c);
+        else this.snap(c, target as Creature);
+      } else if (c.lunge.time <= 0) {
+        // 外した。諦めるか、行き過ぎた所で体勢を立て直す
+        c.lunge = null;
+        c.braced = false;
+        if (++c.misses < lunge.tries) c.recoverTime = lunge.again;
+        else this.giveUp(c, visitor);
+      }
+      return;
+    }
+
+    const braced = c.windTime > 0;
+    c.windTime -= dt;
+    c.recoverTime -= dt;
+    const waiting = c.windTime > 0 || c.recoverTime > 0;
+    if (this.lost(c, target, visitor)) return this.giveUp(c, visitor);
+    const within = !blind && gap < lunge.range * scale;
+    if (within && c.recoverTime <= 0) {
+      if (lunge.brace > 0 && !c.braced) {
+        // 間合いに入ったら、止まって体を溜める
+        c.braced = true;
+        c.windTime = onVisitor ? lunge.brace : habitOf(species.id).coilTime;
+      } else if (c.windTime <= (onVisitor ? lunge.lock : 0)) {
+        // 相手の動きを少し読んで、向きを決める。速く動く相手は読み切れない
+        const wait = Math.max(0, c.windTime);
+        const drag = lunge.glide > 0 ? speed / (lunge.glide * scale) : 0;
+        const timeTo = (d: number) => drag > 0 ? -Math.log(1 - Math.min(0.95, (d * drag) / speed)) / drag : d / speed;
+        const until = wait + (lunge.glide > 0 ? springOf(scale) / 2 : 0) + Math.min(0.5, timeTo(Math.max(0, gap)));
+        const away = this.ahead.copy(target.velocity).clampLength(0, lunge.lead);
+        const aim = this.offset.copy(target.position).addScaledVector(away, until).sub(position);
+        // 溜めた側へ回り込む弧にする。弧の終わりで、体の真ん中ではなく口が相手に届くよう、頭の長さだけ手前を通す
+        const axis = UP.clone().applyAxisAngle(this.normal.copy(aim).normalize(), this.between(-lunge.tilt, lunge.tilt));
+        if (bow !== 0) aim.addScaledVector(this.normal.applyAxisAngle(axis, bow), -Math.min(scale * 0.33, aim.length() * 0.5));
+        const curl = (2 * Math.sin(bow)) / aim.length();
+        c.braced = true;
+        c.lunge = { velocity: aim.clone().applyAxisAngle(axis, -bow).setLength(speed), wait, since: 0, time: timeTo(lunge.range * lunge.over * scale), drag, axis, curl };
+        desired.copy(c.lunge.velocity).setLength(wait > 0 || lunge.glide > 0 ? cruise * 0.5 : speed);
+        return;
+      }
+    } else if (braced && !waiting) c.braced = false; // 溜めている間に離れられたら、また忍び寄る
+    const creeping = style.stalks || waiting;
+    if (!waiting) c.energy = spend(c.energy, (creeping ? CONFIG.swim.dashCostPerSecond * C.stalk.cost : CONFIG.energy.cap / style.lasting) * dt);
+    const pace = waiting ? cruise * 0.5 : creeping ? cruise * 1.5 : burst * (onVisitor ? D.chaseRatio : 1);
+    desired.copy(blind ? c.lastSeen : target.position).addScaledVector(target.velocity, blind || waiting ? 0 : Math.min(0.4, (gap + scale) / pace)).sub(position).setLength(pace);
+    // 溜めている間から、弧の出だしの向きに構えておく
+    if (waiting) desired.applyAxisAngle(UP, -bow);
+  }
+
+  /** 頭から口先までが、相手の体に触れたか */
+  private mouthMeets({ position, velocity, scale }: Creature, at: Vector3, radius: number): boolean {
+    const ahead = this.ahead.copy(velocity).normalize();
+    const along = clamp(this.offset.subVectors(at, position).dot(ahead), scale * 0.2, scale * 0.45);
+    return this.offset.addScaledVector(ahead, -along).lengthSq() < radius ** 2;
   }
 
   /** 育った個体は時々、水面へ駆け上がって跳ぶ。跳ばないときは false */
@@ -733,7 +970,9 @@ export class Ecosystem {
       // 暗くなると群れがほどけ、めいめいに漂う
       const together = cohesion(this.sky);
       pace = dayPace(this.sky);
-      desired.subVectors(school.goal, position).normalize().multiplyScalar(0.7 * lerp(0.4, 1, together));
+      if (c.heedTime > 0) desired.set(Math.sin(c.yaw), 0, Math.cos(c.yaw));
+      else desired.subVectors(school.goal, position).normalize();
+      desired.multiplyScalar(0.7 * lerp(0.4, 1, together));
       desired.x += Math.sin(c.swimPhase * 0.11 + c.growth!.limit * 41) * (1 - together) * 0.7;
       desired.z += Math.cos(c.swimPhase * 0.09 + c.growth!.limit * 67) * (1 - together) * 0.7;
       this.flock(c, school, desired, together);
@@ -928,8 +1167,28 @@ export class Ecosystem {
       const speed = Math.max(c.species.cruise, desired.length());
       this.obstacles.normal(ahead, this.normal);
       if (low) this.normal.setY(0).normalize();
-      desired.addScaledVector(this.normal, speed * 1.4 * clamp(1 - d / margin, 0, 1.5)).clampLength(0, speed);
+      const near = clamp(1 - d / margin, 0, 1.5);
+      if (c.mode === 'flee' && c.species.kind === 'fish') {
+        // 岸に追い込まれても止まらず、面に沿って逃げる
+        const into = Math.min(0, desired.dot(this.normal));
+        desired.addScaledVector(this.normal, -into);
+        if (desired.length() < speed * 0.3) desired.addScaledVector(c.velocity, 1).addScaledVector(this.normal, -Math.min(0, desired.dot(this.normal)));
+        desired.addScaledVector(this.normal, speed * 0.7 * near).setLength(speed);
+      } else desired.addScaledVector(this.normal, speed * 1.4 * near).clampLength(0, speed);
     }
+  }
+
+  /** 噛みついた勢いで水底や岩へ突っ込むときは、速さを保ったまま、向きを面に沿わせていく。ぶつかると、そこで急に止まって見える */
+  private skim({ position, velocity, species, scale }: Creature, dt: number): void {
+    const speed = velocity.length();
+    const gap = Math.max(0, this.obstacles.distance(position.x, position.y, position.z) - (species.stance ?? 0.17) * scale);
+    if (gap * C.skim > speed) return;
+    this.obstacles.normal(position, this.normal);
+    const into = -velocity.dot(this.normal) - gap * C.skim;
+    if (into <= 0) return;
+    velocity.addScaledVector(this.normal, into * (1 - Math.exp(-C.pullOut * dt)));
+    // 面へまっすぐ向かっているときは、曲がりきれないので勢いも落ちる
+    velocity.setLength(Math.max(velocity.length(), speed * 0.98));
   }
 
   /** 流れに運ばれて水域の端まで来たら、出ていく */
@@ -1218,10 +1477,27 @@ export class Ecosystem {
   private animate(c: Creature, dt: number): void {
     // 魚は、向きを変えるときも尾で水を押す。尾が横へ振れる速さの分だけ強める
     const sweep = c.species.kind === 'fish' ? (Math.abs(shortestTurn(c.previousYaw, c.yaw)) / dt) * c.scale * 0.5 : 0;
-    const effort = clamp(Math.max(c.velocity.length(), sweep) / c.species.burst, 0, 1);
-    c.swimEffort = damp(c.swimEffort, effort, 6, dt);
-    // 大きい魚ほど、ゆっくり尾を振る
+    const { cruise, burst, style } = c.species;
+    // 飛び出すときは、速さが乗る前から強く尾を振る
+    const speed = c.velocity.length();
+    if (c.mode === 'flee' || (c.mode === 'wander' && speed < cruise * c.speed * 1.5)) c.gliding = false;
+    const drive = speed + c.push * C.beat.lead;
+    const { cruiseBeat: beat, beat: { rise, glide, hold } } = C;
+    const effortOf = (v: number) => clamp(!style ? v / burst : v < cruise ? (beat * v) / cruise : beat + ((1 - beat) * (v - cruise)) / (burst - cruise), 0, 1);
+    // ひと蹴りで飛び出す魚は、うねりを一つ大きく送ったら、ゆるく尾を振りながら滑る。身を翻すときは、また尾で水を押す
+    const effort = Math.max(Math.min(effortOf(drive), c.gliding ? glide : 1), effortOf(sweep));
+    c.swimEffort = damp(c.swimEffort, effort, style && effort > c.swimEffort ? rise : 6, dt);
     c.swimPhase += dt * MathUtils.lerp(4, 24, c.swimEffort) * c.scale ** -0.4;
+    // 溜める、飛び出す、滑るの間も、同じ一つの波を送り続ける。止めたり別の形に差し替えたりすると、体が固まったまま動かされて見える
+    const waiting = c.mode === 'chase' && c.windTime > 0;
+    swing(c.swing, dt, {
+      scale: c.scale, effort: c.swimEffort,
+      // 歩く生き物の脚は、進む速さに合わせる
+      knee: style ? beat : c.species.motion === 'swim' ? 0.35 : 1,
+      haste: style && !waiting ? clamp((c.swimEffort - beat) / (1 - beat), 0, 1) : 0,
+      kick: style && ((c.lunge !== null && c.lunge.wait <= 0 && c.lunge.since < 2 * dt) || (c.bite !== null && c.bite.time < 2 * dt && !waiting)),
+      hold: waiting ? hold : undefined,
+    });
   }
 
   // ---- 食べる ----
@@ -1230,7 +1506,8 @@ export class Ecosystem {
   private attack(c: Creature): void {
     c.mode = 'wander';
     c.target = null;
-    carryOn(c);
+    // 狩りの前の行き先は、たいてい後ろにある。勢いが落ちてから、その場で選び直す
+    c.goalTime = 0;
     c.hungerTime = this.between(...D.rest);
     closeOn(c, null);
     this.events.attacked?.(c);
@@ -1241,7 +1518,8 @@ export class Ecosystem {
   private snap(c: Creature, prey: Creature): void {
     c.mode = 'wander';
     c.target = null;
-    carryOn(c);
+    // 狩りの前の行き先は、たいてい後ろにある。勢いが落ちてから、その場で選び直す
+    c.goalTime = 0;
     c.hungerTime = restRatio(this.sky) * this.between(...L.mealRest);
     const slipped = this.random() >= biteChance(c.size, prey.size, prey.energy.health) && this.wound(prey, c.position, biteDamage(c.size, prey.size));
     closeOn(c, slipped ? null : prey);
@@ -1396,6 +1674,8 @@ export class Ecosystem {
     }
     for (let i = 0; i < life.brood; i++) {
       const at = new Vector3(this.between(-0.6, 0.6), 0, this.between(-0.6, 0.6)).add(c.position);
+      // 水域の端にいる親からは、外へはみ出さないように産む
+      this.area.fence(at);
       // 歩みの遅い水底の子は、親元に溜まらないよう、仲間のいない砂の中から出てこさせる
       const { birth } = child.life!;
       const settles = child.motion === 'bottom' && this.findHome(child, birth / 10, null, 0, at, this.area.within(c.position.x, c.position.z));
@@ -1513,7 +1793,24 @@ export class Ecosystem {
         const menu = tasteOf(members[0]!);
         this.findFood(species, members[0]!.scale, center, ({ x, z }) => this.larder.taste(menu, x, z), goal);
         school.time = this.between(10, 22);
+        this.passTurn(members);
       }
+    }
+  }
+
+  /** 行き先が変わったことを、群れの先頭から後ろへ順に気づかせる。全員が同時に曲がると、1つの物が回ったように見える */
+  private passTurn(members: readonly Creature[]): void {
+    const heading = this.offset.set(0, 0, 0);
+    for (const o of members) heading.add(o.velocity).add(o.flow);
+    if (heading.lengthSq() === 0) return;
+    heading.normalize();
+    let front = -Infinity;
+    for (const o of members) front = Math.max(front, o.position.dot(heading));
+    const { speed, stray } = C.flockWave;
+    for (const o of members) {
+      const behind = front - o.position.dot(heading);
+      // 先頭の近くはばらつかせず、後ろほど気づく時がまちまちになる
+      o.heedTime = behind / speed + o.quirk * stray * Math.min(1, behind / o.scale);
     }
   }
 
@@ -1589,6 +1886,8 @@ export class Ecosystem {
           // 水底の餌にも頼る魚は、その割合だけ、底の近くへ下りてくる
           if (this.random() < bedShare(menu)) y = Math.min(y, floor + clear + this.random() * Math.min(6, (surface - floor) * 0.4));
       }
+      // 浅い所では、水面から測った高さが底より下になることがある
+      y = Math.max(y, floor + clear);
       // 底から垂直に clear だけ離しても、斜面では面までの隔たりがそれより短い。浅い川では、底近くで暮らす種の居場所が
       // なくなるので、半分探しても見つからなければ、岩と流木からの隔たりだけを見る
       const gap = i < 20 ? this.obstacles.distance(x, y, z) : this.obstacles.solidDistance(x, y, z);

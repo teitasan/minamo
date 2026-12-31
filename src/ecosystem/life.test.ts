@@ -98,6 +98,8 @@ test('餓死すると死骸が水底へ沈み、エビが食べに来る', () =>
   const s = setup();
   const starving = s.put('bass', 30, 0, 0, 0, 10);
   starving.energy = { ...starving.energy, health: 1 };
+  // エビを追って離れていかないようにする
+  starving.hungerTime = 99;
   const shrimp = s.put('shrimp', 6, 4, 0, 30, floorHeight(4, 0));
   s.run(1);
   expect(s.eco.count('bass')).toBe(0);

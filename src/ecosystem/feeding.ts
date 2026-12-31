@@ -19,6 +19,8 @@ export interface Bite {
   shut: number;
   /** くわえた獲物。まだ届いていないか、逃げられたら null */
   readonly prey: Creature | null;
+  /** 構えるところから始めたか。先に体を溜めて飛び出していれば、もう溜めない */
+  readonly coils: boolean;
 }
 
 /** 石の藻を削る、または水底を探る動きの進み具合 */
@@ -45,24 +47,25 @@ export const sideOf = ({ quirk }: Pick<Creature, 'quirk'>): 1 | -1 => (quirk > 0
 
 /** 獲物まで gap だけ残して closing の速さで近づいている。届くころに口が開ききるように、構え始める */
 export function openFor(c: Creature, gap: number, closing: number): void {
-  if (c.bite || gap > closing * leadOf(habitOf(c.species.id))) return;
-  c.bite = { time: 0, met: Infinity, shut: Infinity, prey: null };
+  const habit = habitOf(c.species.id);
+  // もう体を溜めて飛び出していれば、口を開くところから始める
+  const time = c.braced ? habit.coilTime : 0;
+  if (c.bite || gap > closing * (leadOf(habit) - time)) return;
+  c.bite = { time, met: Infinity, shut: Infinity, prey: null, coils: !c.braced };
 }
 
 /** 口が獲物に届いた。逃げられたら prey は null */
 export function closeOn(c: Creature, prey: Creature | null): void {
   const habit = habitOf(c.species.id);
   // 構えないうちに届いたか、一度閉じてしまっていれば、口を開くところからやり直す
-  const time = c.bite && c.bite.shut === Infinity ? c.bite.time : habit.coilTime;
-  c.bite = { time, met: time, shut: shutAt(habit, time), prey };
+  const opening = c.bite?.shut === Infinity ? c.bite : null;
+  const time = opening ? opening.time : habit.coilTime;
+  c.bite = { time, met: time, shut: shutAt(habit, time), prey, coils: opening?.coils ?? false };
 }
 
-/** 食べたあとは、身を翻した先へ泳ぎ抜ける。狩りの前に目指していた所は、たいてい後ろにある */
-export function carryOn(c: Creature): void {
-  directionOf(c.yaw + habitOf(c.species.id).veer * sideOf(c), 0, probe);
-  c.goal.copy(c.position).addScaledVector(probe, 3 + 5 * c.scale);
-  c.goalTime = B.onward;
-}
+/** 食いついた勢いで、まっすぐ進んでいる間か。口を閉じるまでと、勢いが残っている間 */
+export const coasts = ({ bite, velocity, species, speed }: Pick<Creature, 'bite' | 'velocity' | 'species' | 'speed'>): boolean =>
+  bite !== null && bite.met < Infinity && (bite.time < bite.shut || velocity.length() > species.cruise * speed * B.onward);
 
 /** 見えない餌を食べない種と大きさの好み */
 export const NOTHING: Menu = {};
@@ -108,14 +111,6 @@ export function stepBite(c: Creature, dt: number): void {
   if (!(since >= 0)) return;
   // その場に踏ん張る。水に対して止まるのではなく、流れに押し戻されないように泳ぐ
   if (since < B.brakeTime) velocity.add(c.flow).multiplyScalar(Math.exp(-B.brakeDrag * habit.brake * dt)).sub(c.flow);
-  // くわえたまま身を翻す
-  const turning = bite.time - bite.shut;
-  if (turning > 0 && turning < B.veerTime && c.mode === 'wander') {
-    const angle = (habit.veer / B.veerTime) * dt * sideOf(c);
-    const { x, z } = velocity;
-    velocity.x = x * Math.cos(angle) + z * Math.sin(angle);
-    velocity.z = z * Math.cos(angle) - x * Math.sin(angle);
-  }
 }
 
 /** 面までの距離と、面から離れる向きだけを使う */

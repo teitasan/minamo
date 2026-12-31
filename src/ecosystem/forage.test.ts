@@ -51,8 +51,8 @@ function stripWest(larder: Larder): void {
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 
-/** 餌のない西側から始めて、東側で過ごした時間の割合 */
-function timeInEast(id: SpeciesId, size: number, count: number, seconds: number): number {
+/** 西側から始めて、東側で過ごした時間の割合。strip なら、西側の餌を食べ尽くしておく */
+function timeInEast(id: SpeciesId, size: number, count: number, seconds: number, strip = true): number {
   let east = 0;
   let total = 0;
   for (const seed of SEEDS) {
@@ -60,7 +60,7 @@ function timeInEast(id: SpeciesId, size: number, count: number, seconds: number)
     const group: Creature[] = [];
     for (let i = 0; i < count; i++) group.push(s.put(id, size, -12 + (i % 3), (i - count / 2) * 0.8, 60, count > 1 ? 0 : -1));
     s.run(seconds, () => {
-      stripWest(s.eco.larder);
+      if (strip) stripWest(s.eco.larder);
       for (const c of group) {
         total++;
         if (c.position.x > 0) east++;
@@ -71,7 +71,8 @@ function timeInEast(id: SpeciesId, size: number, count: number, seconds: number)
 }
 
 test('小魚の群れは、餌のある側へ移って過ごす', () => {
-  expect(timeInEast('minnow', 8, 6, 40)).toBeGreaterThan(0.65);
+  // 群れの行き先しだいで割合そのものは大きくばらつくので、餌に偏りがないときと比べる
+  expect(timeInEast('minnow', 8, 6, 40)).toBeGreaterThan(timeInEast('minnow', 8, 6, 40, false) + 0.05);
 });
 
 test('群れは、流れの中でも、上流へずれていかない', () => {

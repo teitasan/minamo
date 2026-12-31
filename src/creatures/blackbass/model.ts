@@ -41,7 +41,7 @@ export class BlackBass {
   constructor(parts: BassParts, private readonly light: WaterLight, private readonly capacity: number) {
     this.move = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.gear = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    this.curl = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+    this.curl = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(THREE.DynamicDrawUsage);
     this.arch = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     const own = (shape: THREE.BufferGeometry) => {
       const geometry = new THREE.BufferGeometry().setIndex(shape.index);
@@ -74,10 +74,10 @@ export class BlackBass {
     dummy.scale.setScalar(pose.scale);
     dummy.updateMatrix();
     this.body.setMatrixAt(this.used, dummy.matrix);
-    const effort = THREE.MathUtils.lerp(pose.swimEffort, CONFIG.strike.sweep, motion.kick);
+    const effort = Math.max(pose.swimEffort, motion.kick);
     this.move.setXYZW(this.used, pose.swimPhase + motion.stroke, effort, motion.bend, motion.mouth);
     this.gear.setXYZW(this.used, motion.spread, motion.beat, motion.gill, motion.throat);
-    this.curl.setX(this.used, motion.curl);
+    this.curl.setXY(this.used, motion.curl, THREE.MathUtils.lerp(pose.swimDepth ?? pose.swimEffort, CONFIG.strike.sweep, motion.kick));
     // 噛みつく位置とずれないように、頭は動かさず、胴と尾だけを曲げる
     this.arch.setXYZW(this.used, ...motion.arch);
     this.used++;

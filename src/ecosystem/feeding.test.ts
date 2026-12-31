@@ -4,7 +4,7 @@ import { CONFIG } from '../config';
 import { biteEnds, habitOf, leadOf } from '../creatures/bite';
 import { speciesOf, type SpeciesId } from '../creatures/species';
 import { createCreature } from './creature';
-import { besideStone, closeOn, findStone, liftAtStone, openFor, stepBite, stepPeck } from './feeding';
+import { besideStone, closeOn, coasts, findStone, liftAtStone, openFor, stepBite, stepPeck } from './feeding';
 
 const DT = 1 / 60;
 const make = (id: SpeciesId, size: number, position = new Vector3(0, 10, 0)) => createCreature(speciesOf(id), size, -1, position, () => 0.3);
@@ -34,18 +34,32 @@ test('届いたら、くわえた獲物を飲み込むまで覚えている', ()
   expect(end).toBeGreaterThan(0.8);
 });
 
-test('ブルーギルは止まって食べ、ハスとニゴイは勢いのまま泳ぎ抜け、カムルチーは身を翻す', () => {
+test('ブルーギルは止まって食べ、ハスとニゴイは勢いのまま泳ぎ抜ける', () => {
   const after = (id: SpeciesId, size: number) => {
     const c = make(id, size);
     c.velocity.set(0, 0, 10);
+    c.yaw = 0;
     closeOn(c, null);
     for (let t = 0; t < 1; t += DT) stepBite(c, DT);
-    return { speed: c.velocity.length(), turned: Math.abs(Math.atan2(c.velocity.x, c.velocity.z)) };
+    return c.velocity.length();
   };
-  expect(after('hunter', 18).speed).toBeLessThan(1);
-  expect(after('bass', 30).speed).toBeCloseTo(10);
-  expect(after('barbel', 35).speed).toBeGreaterThan(5);
-  expect(after('apex', 45).turned).toBeCloseTo(CONFIG.feeding.habits.apex.veer, 0);
+  expect(after('hunter', 18)).toBeLessThan(1);
+  expect(after('bass', 30)).toBeCloseTo(10);
+  expect(after('barbel', 35)).toBeGreaterThan(5);
+});
+
+test('獲物をくわえたら、口を閉じて勢いが落ちるまでは、まっすぐ進む', () => {
+  const c = make('apex', 45);
+  const cruise = c.species.cruise * c.speed;
+  c.velocity.set(0, 0, 0);
+  expect(coasts(c)).toBe(false);
+  closeOn(c, null);
+  expect(coasts(c)).toBe(true);
+  while (c.bite!.time < c.bite!.shut) stepBite(c, DT);
+  c.velocity.set(0, 0, cruise * 3);
+  expect(coasts(c)).toBe(true);
+  c.velocity.set(0, 0, cruise);
+  expect(coasts(c)).toBe(false);
 });
 
 test('ついばむと前へ出て、元の所へは戻らない', () => {

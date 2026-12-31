@@ -286,7 +286,7 @@ test('名前を出す相手は右クリックで狙う相手と同じで、似�
 
 test('狙った相手は、近くに別の獲物がいても優先して噛みつき、食べたら外れる', () => {
   const { game, put, run } = setup();
-  const target = put('minnow', 7, 0, 1.8);
+  const target = put('minnow', 7, 0, 1.4);
   game.toggleLock(0, 0);
   const other = put('insect', 4, 0.4, 1.2);
   run(DT);

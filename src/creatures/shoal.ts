@@ -17,6 +17,10 @@ export interface Stance {
   /** 体を動かす位相と、0（微動）〜1（全力）の強さ */
   readonly swimPhase: number;
   readonly swimEffort: number;
+  /** 尾を振る深さ（swing.ts）。省けば強さと同じ */
+  readonly swimDepth?: number;
+  /** 胸びれや背びれの位相。省けば尾と一緒に動く */
+  readonly finPhase?: number;
 }
 
 /** 1匹ごとの見た目の違い */
@@ -92,7 +96,7 @@ export class Shoal {
 
   private tier(level: Level): Tier {
     const each = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * size), size).setUsage(THREE.DynamicDrawUsage);
-    const [matrix, move, look, gape] = [each(16), each(4), each(2), each(4)];
+    const [matrix, move, look, gape] = [each(16), each(4), each(4), each(4)];
     const arch = this.supple !== STIFF ? each(4) : null;
     const meshes = this.parts.map(({ material, geometry }) => {
       const mesh = new THREE.InstancedMesh(geometry(level).setAttribute('aMove', move).setAttribute('aLook', look).setAttribute('aGape', gape), material, this.capacity);
@@ -113,7 +117,7 @@ export class Shoal {
     for (const level of LEVELS) this.tiers[level].used = 0;
   }
 
-  add({ position, yaw, pitch, roll, scale, swimPhase, swimEffort }: Stance, { dress, tone, bend, arch = STRAIGHT }: Look, { mouth, throat, gill, brake, coil }: Gape = SHUT): void {
+  add({ position, yaw, pitch, roll, scale, swimPhase, swimEffort, swimDepth = swimEffort, finPhase = swimPhase * 0.7 }: Stance, { dress, tone, bend, arch = STRAIGHT }: Look, { mouth, throat, gill, brake, coil }: Gape = SHUT): void {
     // 画面に映る大きさの目安
     const share = scale / Math.max(1e-3, position.distanceTo(this.eye));
     const { near, mid } = CONFIG.view.detail;
@@ -127,7 +131,7 @@ export class Shoal {
     dummy.matrix.toArray(tier.matrix.array, tier.used * 16);
     tier.move.setXYZW(tier.used, swimPhase, swimEffort, bend, brake);
     tier.gape.setXYZW(tier.used, mouth, throat, gill, coil);
-    tier.look.setXY(tier.used, dress, tone);
+    tier.look.setXYZW(tier.used, dress, tone, swimDepth, finPhase);
     tier.arch?.setXYZW(tier.used, ...arch);
     tier.used++;
   }

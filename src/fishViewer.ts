@@ -8,6 +8,7 @@ import { BassMotion } from './creatures/blackbass/motion';
 import { PLANS } from './creatures/plans';
 import { LEVELS, Shoal } from './creatures/shoal';
 import { SPECIES, type Species } from './creatures/species';
+import { swing, swingFrom } from './creatures/swing';
 import { skyAt } from './rules/day';
 import { createWorldLayout } from './world/layout';
 import { createScenery } from './world/scenery';
@@ -98,7 +99,7 @@ function feedingOf({ id, motion, scrapes }: Species): BitePose {
 const motion = new BassMotion();
 const centre = new THREE.Vector3(0, CONFIG.world.waterLevel * 0.55, 0);
 let yaw = 0;
-let phase = 0;
+const stroke = swingFrom(0);
 
 /** 体長に合わせた距離で、選んだ向きから見る */
 function frame() {
@@ -152,12 +153,13 @@ resize();
 const still = new THREE.Vector3();
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
-  const dt = Math.min(0.05, (now - last) / 1000) * pace.valueAsNumber;
+  const dt = THREE.MathUtils.clamp((now - last) / 1000, 0, 0.05) * pace.valueAsNumber;
   last = now;
   const scale = size.valueAsNumber / 10;
   const power = effort.valueAsNumber;
   yaw += turning.valueAsNumber * dt;
-  phase += dt * THREE.MathUtils.lerp(3, 22, power) * scale ** -0.4;
+  // 強さ25%までが巡航。それより強いと、蹴って滑る
+  swing(stroke, dt, { scale, effort: power, knee: 0.25, haste: (power - 0.25) / 0.75, kick: kind.selectedIndex > 0 && since === 0 });
   const striking = biteTime > 0;
   biteTime -= dt;
   since += dt;
@@ -166,7 +168,7 @@ renderer.setAnimationLoop((now) => {
   gulp.update(dt, { position: centre, yaw: 0, pitch: 0, scale }, still, motion, true);
   const picked = kind.selectedIndex - 1;
   fish.begin();
-  if (picked < 0) fish.add({ position: centre, yaw: 0, pitch: 0, roll: 0, scale, swimPhase: phase, swimEffort: power }, motion);
+  if (picked < 0) fish.add({ position: centre, yaw: 0, pitch: 0, roll: 0, scale, swimPhase: stroke.phase, swimEffort: power, swimDepth: stroke.depth }, motion);
   others.forEach(({ shoal, ...species }, i) => {
     shoal.only = detail.selectedIndex > 0 ? LEVELS[detail.selectedIndex - 1]! : null;
     shoal.begin(camera.position);
@@ -177,7 +179,7 @@ renderer.setAnimationLoop((now) => {
       const { dress: worn, tone } = shoal.look(size.valueAsNumber, n === 0 ? 0 : c);
       const { yaw: aside, pitch, roll, bend, kick, ...gape } = feedingOf(species);
       shoal.add(
-        { position, yaw: aside + (n === 0 ? 0 : (a - 0.5) * 0.5), pitch, roll, scale, swimPhase: phase + n * 1.7, swimEffort: Math.max(power, kick) },
+        { position, yaw: aside + (n === 0 ? 0 : (a - 0.5) * 0.5), pitch, roll, scale, swimPhase: stroke.phase + n * 1.7, swimEffort: power, swimDepth: kick === 0 ? stroke.depth : Math.max(stroke.depth, kick), finPhase: stroke.fin + n * 1.7 },
         { dress: n === 0 ? dress.valueAsNumber : worn, tone: n === 0 ? 1 : tone, bend: species.sideways ? 1 : motion.bend + bend },
         gape,
       );

@@ -48,8 +48,9 @@ test('飛び出すときは尾を大きく振り、畳んだひれを張って�
   const before = motion.stroke;
   const frames = strike(motion, 0.15);
   expect(most(frames, 'kick')).toBeGreaterThan(0.9);
-  // 少なくとも1往復
-  expect(motion.stroke - before).toBeGreaterThan(Math.PI * 2);
+  // 片側から反対側まで、大きくひと振りする。何度も往復すると、早回しに見える
+  expect(motion.stroke - before).toBeGreaterThan(Math.PI);
+  expect(motion.stroke - before).toBeLessThan(Math.PI * 2);
   expect(motion.kick).toBeLessThan(0.02);
   expect(Math.min(...frames.slice(0, 15).map((f) => f.spread))).toBeLessThan(0.2);
   expect(most(frames.slice(15), 'spread')).toBeGreaterThan(0.85);

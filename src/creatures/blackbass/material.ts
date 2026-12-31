@@ -11,7 +11,7 @@ import type { Skin } from './skin';
 const MOVES = /* glsl */ `
 attribute vec4 aMove;  // 位相, 強さ, 曲がり, 口の開き
 attribute vec4 aGear;  // ひれの張り, 胸びれの位相, えらの開き, のどの下がり
-attribute float aCurl;
+attribute vec2 aCurl;  // 岸で縮める曲がり, 尾を振る深さ
 attribute vec4 aRig;
 attribute vec3 aBase;
 attribute vec3 aTint;
@@ -19,15 +19,15 @@ varying vec3 vTint;
 varying vec3 vWorld;
 varying float vGrown;
 
-${spine(GAITS.trout)}
+${spine(GAITS.trout, 'aCurl.y')}
 ${ARCH}
 #define follow followArch
 // 岸で体を縮める。胴は長さを保った円弧、硬い頭と尾びれはその接線に沿わせる
 void curlBody(inout vec3 p, inout vec3 n, float node) {
-  if (abs(aCurl) < 0.001) return;
+  if (abs(aCurl.x) < 0.001) return;
   float z = clamp(node, -0.31, 0.23);
-  float angle = aCurl * (z - 0.04);
-  vec2 center = vec2(1.0 - cos(angle), sin(angle)) / aCurl + vec2(0.0, 0.04);
+  float angle = aCurl.x * (z - 0.04);
+  vec2 center = vec2(1.0 - cos(angle), sin(angle)) / aCurl.x + vec2(0.0, 0.04);
   mat2 arc = turn(-angle);
   p.xz = center + arc * vec2(p.x, p.z - z);
   n.xz = arc * n.xz;
@@ -118,18 +118,19 @@ if (kind < ${FIN.soft}.5) {
   arm.zy = lay * arm.zy;
   n.zy = lay * n.zy;
   float soft = kind < 0.5 ? 0.25 : 1.0;
-  arm.x += sin(aMove.x * 0.8 - u * 3.4 - v * 1.3) * v * v * 0.011 * soft * (0.5 + effort);
+  arm.x += sin(aGear.y * 1.1 - u * 3.4 - v * 1.3) * v * v * 0.011 * soft * (0.75 - 0.5 * effort);
   lag = v * v * 0.34 * soft;
 } else if (kind < ${FIN.tail}.5) {
   // 尾びれは先ほど遅れて付いてくる。上下の端は中ほどより硬い
   float edge = abs(u - 0.5) * 2.0;
-  arm.y *= mix(0.86, 1.0, spread);
+  // 水を押すときと止まるときは広げ、惰性の間はすぼめる
+  arm.y *= mix(0.86, 1.0, max(spread, smoothstep(-0.6, 0.6, aCurl.y)));
   lag = v * v * mix(0.75, 0.32, edge * edge) * (0.35 + 0.65 * effort);
 } else {
   // 胸びれと腹びれ。止まっているときは漕ぎ、速く泳ぐときは、体に埋まらない所まで添わせる
   bool front = kind < ${FIN.pectoral}.5;
-  // 止まるときは、泳ぎの途中でも張り出して水を受ける
-  float rest = max(1.0 - smoothstep(0.15, 0.85, effort), smoothstep(0.75, 1.0, spread));
+  // 止まるときは、泳ぎの途中でも張り出して水を受ける。惰性で進む間は、少し開いて向きを整える
+  float rest = max(max(1.0 - smoothstep(0.35, 0.75, effort), smoothstep(0.75, 1.0, spread)), 0.35 * smoothstep(0.0, 0.7, -aCurl.y));
   float beat = aGear.y + (side > 0.0 ? 0.0 : 0.5) - v * 1.15 - u * 0.5;
   float sweep = front ? mix(-0.1, 0.05, rest) + sin(beat) * 0.34 * rest + max(0.0, spread - 0.5) * 0.7 : mix(-0.22, 0.0, rest) + max(0.0, spread - 0.5) * 0.4;
   float flap = front ? cos(beat) * 0.3 * rest : sin(beat * 0.6) * 0.1 * rest;

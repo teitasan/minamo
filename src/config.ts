@@ -91,10 +91,10 @@ export const CONFIG = {
     /** 早めに押した分を覚えておく秒数 */
     buffer: 0.25,
     /** 飛びかかる速さと、相手へ吸い付きながら口を開けている秒数 */
-    lungeSpeed: 12,
-    lungeTime: 0.35,
+    lungeSpeed: 20,
+    lungeTime: 0.25,
     /** 飛びかかった勢いを殺す水の抵抗。速さの2乗に比例し、速いほど強く、遅くなるほど緩やかに効く */
-    lungeDrag: 0.2,
+    lungeDrag: 0.35,
     /** 飛びかかれる距離と、体長に対する伸び。逃げる相手にも届くよう、進む距離より短くする */
     range: 1.7,
     rangeGrowth: 0.5,
@@ -115,9 +115,9 @@ export const CONFIG = {
   },
   /** 噛みつくときの主人公の動き。見た目だけで、判定には影響しない。時間は秒 */
   strike: {
-    /** 尾で蹴る速さ（体長10cmのとき、ラジアン毎秒）と、振れ幅（全力で泳ぐときを 1 とする） */
-    beat: 40,
-    sweep: 1.4,
+    /** 尾で蹴る速さ（体長10cmのとき、ラジアン毎秒）と、振れ幅（全力で泳ぐときを 1 とする）。速く何度も振らず、大きくひと振りする */
+    beat: 14,
+    sweep: 1.7,
     /** 蹴り続ける時間と、収まるまでの時間。息切れして飛び出せないときの蹴りの強さ */
     kickTime: 0.16,
     kickFade: 0.34,
@@ -139,100 +139,112 @@ export const CONFIG = {
     /** 食べた獲物が口の奥へ消えるまでの時間 */
     swallowTime: 0.1,
   },
+  /**
+   * 尾の振り（creatures/swing.ts）。見た目に効く。速さは体長10cmのときの値で、大きい魚ほどゆっくりにする。
+   * calm はふだん尾を振る速さ（ゆっくり, 全力、毎秒ラジアン）、burst は力を込めて振る速さ。strokes は力を込めて振る回数（片側を1回と数える）と、
+   * coast はそのあと惰性で進む秒数（急ぎ始め, 全力）。vary はそのばらつき。deep・strike・slack は、急ぐとき、噛みつくとき、惰性の間の振りの深さ。
+   * gather は力が乗る速さ、relax は惰性に移って振れ幅が縮む速さ、fade は波がゆっくりになる速さ、settle はふだんの振りに戻る速さ（毎秒）。
+   * from はこれより急ぐと蹴って進む境目、surge は速さの伸び縮み、fin は胸びれと背びれが動く速さ
+   */
+  swing: {
+    calm: [4, 24], burst: 26, strokes: [2, 4], coast: [0.55, 0.34], vary: 0.2, deep: 0.6, strike: 1.1, slack: -0.75,
+    gather: 16, relax: 10, fade: 4, settle: 3, from: 0.3, surge: 0.22, fin: 5.2,
+  },
   /** 主人公のほかの生き物の、食べる動き。見た目に効く。時間は秒 */
   feeding: {
     /**
      * 種ごとの、獲物の食べ方。
      * coilTime と coil は飛び出す前に体を溜める時間と深さ、open・hold・close は口を開く、開いたまま、閉じる時間。
-     * brake はひれを張って止まる強さ、veer は食べたあとに身を翻す角度、chews は飲み込むまでに口を動かす回数、shakes と shake は首を振る回数と角度
+     * brake はひれを張って止まる強さ、chews は飲み込むまでに口を動かす回数、shakes と shake は首を振る回数と角度
      */
     habits: {
-      // 群れから飛び出してついばみ、すぐ身を翻す
-      minnow: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.07, brake: 0, veer: 1.5, chews: 2, shakes: 0, shake: 0 },
-      // 小魚をくわえたまま、素早く向きを変える
-      dace: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.15, veer: 1.9, chews: 3, shakes: 0, shake: 0 },
-      sweetfish: { coilTime: 0, coil: 0, open: 0.07, hold: 0.03, close: 0.08, brake: 0, veer: 0.6, chews: 1, shakes: 0, shake: 0 },
+      // 群れから飛び出してついばむ
+      minnow: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.07, brake: 0, chews: 2, shakes: 0, shake: 0 },
+      // 小魚をくわえたまま泳ぎ抜ける
+      dace: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.15, chews: 3, shakes: 0, shake: 0 },
+      sweetfish: { coilTime: 0, coil: 0, open: 0.07, hold: 0.03, close: 0.08, brake: 0, chews: 1, shakes: 0, shake: 0 },
       // 獲物の前でひれを張って止まり、突き出した口で吸い込む。その場でもぐもぐと噛む
-      hunter: { coilTime: 0, coil: 0, open: 0.08, hold: 0.06, close: 0.11, brake: 1, veer: 0, chews: 5, shakes: 0, shake: 0 },
+      hunter: { coilTime: 0, coil: 0, open: 0.08, hold: 0.06, close: 0.11, brake: 1, chews: 5, shakes: 0, shake: 0 },
       // 追いついた勢いのまま大口で襲い、走り抜けながら飲み込む
-      bass: { coilTime: 0.12, coil: 0.35, open: 0.11, hold: 0.07, close: 0.12, brake: 0, veer: 0.7, chews: 2, shakes: 0, shake: 0 },
+      bass: { coilTime: 0.12, coil: 0.35, open: 0.11, hold: 0.07, close: 0.12, brake: 0, chews: 2, shakes: 0, shake: 0 },
       // 体を S の字に溜めて一気に飛び出し、くわえると首を振って身をひねる
-      apex: { coilTime: 0.3, coil: 1, open: 0.12, hold: 0.08, close: 0.1, brake: 0.6, veer: 2.2, chews: 2, shakes: 3, shake: 0.32 },
-      // 流れてきた虫へ飛び出し、くわえると元の場所へ身を翻す
-      fatminnow: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0.1, veer: 1.5, chews: 2, shakes: 0, shake: 0 },
-      redfin: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.09, brake: 0.1, veer: 1.4, chews: 3, shakes: 0, shake: 0 },
-      cherrysalmon: { coilTime: 0.06, coil: 0.25, open: 0.06, hold: 0.04, close: 0.08, brake: 0, veer: 2, chews: 1, shakes: 0, shake: 0 },
-      amago: { coilTime: 0.06, coil: 0.25, open: 0.06, hold: 0.04, close: 0.08, brake: 0, veer: 2, chews: 1, shakes: 0, shake: 0 },
-      char: { coilTime: 0.12, coil: 0.45, open: 0.08, hold: 0.06, close: 0.1, brake: 0.3, veer: 1.4, chews: 2, shakes: 1, shake: 0.18 },
-      rainbowtrout: { coilTime: 0.1, coil: 0.35, open: 0.09, hold: 0.06, close: 0.1, brake: 0, veer: 1.6, chews: 2, shakes: 1, shake: 0.16 },
+      apex: { coilTime: 0.3, coil: 1, open: 0.12, hold: 0.08, close: 0.1, brake: 0, chews: 2, shakes: 2, shake: 0.2 },
+      // 流れてきた虫へ飛び出す
+      fatminnow: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0.1, chews: 2, shakes: 0, shake: 0 },
+      redfin: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.09, brake: 0.1, chews: 3, shakes: 0, shake: 0 },
+      cherrysalmon: { coilTime: 0.06, coil: 0.25, open: 0.06, hold: 0.04, close: 0.08, brake: 0, chews: 1, shakes: 0, shake: 0 },
+      amago: { coilTime: 0.06, coil: 0.25, open: 0.06, hold: 0.04, close: 0.08, brake: 0, chews: 1, shakes: 0, shake: 0 },
+      char: { coilTime: 0.12, coil: 0.45, open: 0.08, hold: 0.06, close: 0.1, brake: 0.3, chews: 2, shakes: 1, shake: 0.18 },
+      rainbowtrout: { coilTime: 0.1, coil: 0.35, open: 0.09, hold: 0.06, close: 0.1, brake: 0, chews: 2, shakes: 1, shake: 0.16 },
       // 水底の餌の前で止まり、口を伸ばして吸い込む
-      goby: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
+      goby: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, chews: 3, shakes: 0, shake: 0 },
       // 止まらず、水底の餌を吸い込みながら泳ぎ抜ける
-      barbel: { coilTime: 0, coil: 0, open: 0.09, hold: 0.07, close: 0.12, brake: 0.2, veer: 0, chews: 5, shakes: 0, shake: 0 },
+      barbel: { coilTime: 0, coil: 0, open: 0.09, hold: 0.07, close: 0.12, brake: 0.2, chews: 5, shakes: 0, shake: 0 },
       // くわえて、体ごとひねる
-      eel: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.05, close: 0.08, brake: 0.5, veer: 0.5, chews: 2, shakes: 3, shake: 0.24 },
+      eel: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.05, close: 0.08, brake: 0.5, chews: 2, shakes: 3, shake: 0.24 },
       // 大口を一気に開け、水ごと吸い込む
-      catfish: { coilTime: 0.18, coil: 0.6, open: 0.08, hold: 0.09, close: 0.11, brake: 0.7, veer: 0.8, chews: 2, shakes: 1, shake: 0.2 },
-      taimen: { coilTime: 0.22, coil: 0.7, open: 0.12, hold: 0.08, close: 0.11, brake: 0.2, veer: 1.6, chews: 2, shakes: 2, shake: 0.26 },
+      catfish: { coilTime: 0.18, coil: 0.6, open: 0.08, hold: 0.09, close: 0.11, brake: 0.7, chews: 2, shakes: 1, shake: 0.2 },
+      taimen: { coilTime: 0.22, coil: 0.7, open: 0.12, hold: 0.08, close: 0.11, brake: 0, chews: 2, shakes: 2, shake: 0.26 },
       // 離れた所から走り込み、大口で吸い込みながら泳ぎ抜ける
-      seabass: { coilTime: 0.1, coil: 0.35, open: 0.1, hold: 0.07, close: 0.11, brake: 0, veer: 1, chews: 2, shakes: 1, shake: 0.18 },
-      // 物陰で溜めて飛び出し、水ごと吸い込んで身を翻す
-      akame: { coilTime: 0.3, coil: 0.7, open: 0.09, hold: 0.09, close: 0.1, brake: 0.5, veer: 1.8, chews: 2, shakes: 1, shake: 0.2 },
+      seabass: { coilTime: 0.1, coil: 0.35, open: 0.1, hold: 0.07, close: 0.11, brake: 0, chews: 2, shakes: 1, shake: 0.18 },
+      // 物陰で溜めて飛び出し、水ごと吸い込む
+      akame: { coilTime: 0.3, coil: 0.7, open: 0.09, hold: 0.09, close: 0.1, brake: 0.5, chews: 2, shakes: 1, shake: 0.2 },
       // 獲物の前で止まり、強い歯で何度も噛み砕く
-      blackbream: { coilTime: 0, coil: 0, open: 0.08, hold: 0.05, close: 0.08, brake: 1, veer: 0, chews: 8, shakes: 0, shake: 0 },
-      mahaze: { coilTime: 0.05, coil: 0.2, open: 0.07, hold: 0.05, close: 0.09, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
+      blackbream: { coilTime: 0, coil: 0, open: 0.08, hold: 0.05, close: 0.08, brake: 1, chews: 8, shakes: 0, shake: 0 },
+      mahaze: { coilTime: 0.05, coil: 0.2, open: 0.07, hold: 0.05, close: 0.09, brake: 0.9, chews: 3, shakes: 0, shake: 0 },
       // 小さな口で、少しずつかじる
-      puffer: { coilTime: 0, coil: 0, open: 0.05, hold: 0.03, close: 0.07, brake: 1, veer: 0, chews: 8, shakes: 0, shake: 0 },
+      puffer: { coilTime: 0, coil: 0, open: 0.05, hold: 0.03, close: 0.07, brake: 1, chews: 8, shakes: 0, shake: 0 },
       // 田んぼ、沼、小川、渓流、湖の魚。水底で待つ種は溜めて飛び出し、小さな口の種は止まってついばむ
-      mosquitofish: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.07, brake: 0, veer: 1.5, chews: 2, shakes: 0, shake: 0 },
-      stickleback: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0.1, veer: 1.5, chews: 2, shakes: 0, shake: 0 },
-      higai: { coilTime: 0, coil: 0, open: 0.06, hold: 0.04, close: 0.08, brake: 0.5, veer: 0.7, chews: 3, shakes: 0, shake: 0 },
-      cobaltgoby: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
-      sculpin: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
-      torrentcatfish: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, veer: 0, chews: 3, shakes: 0, shake: 0 },
-      pikegudgeon: { coilTime: 0, coil: 0, open: 0.08, hold: 0.08, close: 0.14, brake: 0.6, veer: 0, chews: 6, shakes: 0, shake: 0 },
-      eyespotperch: { coilTime: 0, coil: 0, open: 0.08, hold: 0.06, close: 0.11, brake: 1, veer: 0, chews: 5, shakes: 0, shake: 0 },
-      sleeper: { coilTime: 0.1, coil: 0.4, open: 0.05, hold: 0.08, close: 0.09, brake: 0.9, veer: 0.2, chews: 2, shakes: 0, shake: 0 },
-      gigi: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.07, close: 0.1, brake: 0.7, veer: 0.6, chews: 3, shakes: 1, shake: 0.15 },
-      dollyvarden: { coilTime: 0.1, coil: 0.4, open: 0.07, hold: 0.05, close: 0.09, brake: 0.3, veer: 1.5, chews: 2, shakes: 1, shake: 0.14 },
-      kokanee: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.03, close: 0.08, brake: 0, veer: 1.8, chews: 1, shakes: 0, shake: 0 },
-      swampeel: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.05, close: 0.08, brake: 0.5, veer: 0.5, chews: 2, shakes: 3, shake: 0.24 },
-      lakecatfish: { coilTime: 0.12, coil: 0.45, open: 0.09, hold: 0.09, close: 0.12, brake: 0.1, veer: 0.9, chews: 2, shakes: 1, shake: 0.2 },
+      mosquitofish: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.07, brake: 0, chews: 2, shakes: 0, shake: 0 },
+      stickleback: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0.1, chews: 2, shakes: 0, shake: 0 },
+      higai: { coilTime: 0, coil: 0, open: 0.06, hold: 0.04, close: 0.08, brake: 0.5, chews: 3, shakes: 0, shake: 0 },
+      cobaltgoby: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, chews: 3, shakes: 0, shake: 0 },
+      sculpin: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, chews: 3, shakes: 0, shake: 0 },
+      torrentcatfish: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.04, close: 0.08, brake: 0.9, chews: 3, shakes: 0, shake: 0 },
+      pikegudgeon: { coilTime: 0, coil: 0, open: 0.08, hold: 0.08, close: 0.14, brake: 0.6, chews: 6, shakes: 0, shake: 0 },
+      eyespotperch: { coilTime: 0, coil: 0, open: 0.08, hold: 0.06, close: 0.11, brake: 1, chews: 5, shakes: 0, shake: 0 },
+      sleeper: { coilTime: 0.1, coil: 0.4, open: 0.05, hold: 0.08, close: 0.09, brake: 0.9, chews: 2, shakes: 0, shake: 0 },
+      gigi: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.07, close: 0.1, brake: 0.7, chews: 3, shakes: 1, shake: 0.15 },
+      dollyvarden: { coilTime: 0.1, coil: 0.4, open: 0.07, hold: 0.05, close: 0.09, brake: 0.3, chews: 2, shakes: 1, shake: 0.14 },
+      kokanee: { coilTime: 0.05, coil: 0.2, open: 0.06, hold: 0.03, close: 0.08, brake: 0, chews: 1, shakes: 0, shake: 0 },
+      swampeel: { coilTime: 0.12, coil: 0.5, open: 0.07, hold: 0.05, close: 0.08, brake: 0.5, chews: 2, shakes: 3, shake: 0.24 },
+      lakecatfish: { coilTime: 0.12, coil: 0.45, open: 0.09, hold: 0.09, close: 0.12, brake: 0.1, chews: 2, shakes: 1, shake: 0.2 },
       // 大あごでくわえ、頭を振ってかじり取る
-      stoneflynymph: { coilTime: 0, coil: 0, open: 0.08, hold: 0.04, close: 0.08, brake: 0, veer: 0, chews: 4, shakes: 0, shake: 0 },
+      stoneflynymph: { coilTime: 0, coil: 0, open: 0.08, hold: 0.04, close: 0.08, brake: 0, chews: 4, shakes: 0, shake: 0 },
       // 前脚を開いて飛びかかり、抱え込んだまま長く離さない（mouth が前脚の開き）
-      waterbug: { coilTime: 0.1, coil: 0.4, open: 0.06, hold: 0.04, close: 0.1, brake: 0.5, veer: 0, chews: 6, shakes: 0, shake: 0 },
+      waterbug: { coilTime: 0.1, coil: 0.4, open: 0.06, hold: 0.04, close: 0.1, brake: 0.5, chews: 6, shakes: 0, shake: 0 },
       // 舌を出して引き寄せ、目を引っ込めて飲み込む
-      treefrog: { coilTime: 0.1, coil: 0.5, open: 0.06, hold: 0.05, close: 0.09, brake: 0.6, veer: 0, chews: 1, shakes: 0, shake: 0 },
-      pondfrog: { coilTime: 0.1, coil: 0.5, open: 0.06, hold: 0.05, close: 0.09, brake: 0.6, veer: 0, chews: 1, shakes: 0, shake: 0 },
-      bullfrog: { coilTime: 0.14, coil: 0.6, open: 0.08, hold: 0.07, close: 0.11, brake: 0.6, veer: 0, chews: 2, shakes: 0, shake: 0 },
+      treefrog: { coilTime: 0.1, coil: 0.5, open: 0.06, hold: 0.05, close: 0.09, brake: 0.6, chews: 1, shakes: 0, shake: 0 },
+      pondfrog: { coilTime: 0.1, coil: 0.5, open: 0.06, hold: 0.05, close: 0.09, brake: 0.6, chews: 1, shakes: 0, shake: 0 },
+      bullfrog: { coilTime: 0.14, coil: 0.6, open: 0.08, hold: 0.07, close: 0.11, brake: 0.6, chews: 2, shakes: 0, shake: 0 },
       // 首を縮めてから突き出し、のどを広げて吸い込む（coil が首の縮み）
-      pondturtle: { coilTime: 0.18, coil: 0.8, open: 0.1, hold: 0.06, close: 0.1, brake: 0.8, veer: 0, chews: 4, shakes: 0, shake: 0 },
-      slider: { coilTime: 0.16, coil: 0.8, open: 0.1, hold: 0.06, close: 0.1, brake: 0.8, veer: 0, chews: 4, shakes: 0, shake: 0 },
-      softshell: { coilTime: 0.2, coil: 1, open: 0.07, hold: 0.05, close: 0.06, brake: 0.7, veer: 0, chews: 2, shakes: 3, shake: 0.2 },
-      alligatorsnapper: { coilTime: 0.24, coil: 1, open: 0.06, hold: 0.06, close: 0.05, brake: 0.85, veer: 0, chews: 2, shakes: 2, shake: 0.16 },
+      pondturtle: { coilTime: 0.18, coil: 0.8, open: 0.1, hold: 0.06, close: 0.1, brake: 0.8, chews: 4, shakes: 0, shake: 0 },
+      slider: { coilTime: 0.16, coil: 0.8, open: 0.1, hold: 0.06, close: 0.1, brake: 0.8, chews: 4, shakes: 0, shake: 0 },
+      softshell: { coilTime: 0.2, coil: 1, open: 0.07, hold: 0.05, close: 0.06, brake: 0.7, chews: 2, shakes: 3, shake: 0.2 },
+      alligatorsnapper: { coilTime: 0.24, coil: 1, open: 0.06, hold: 0.06, close: 0.05, brake: 0.85, chews: 2, shakes: 2, shake: 0.16 },
       // そっと近づき、一瞬で吸い込む
-      newt: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.7, veer: 0, chews: 2, shakes: 2, shake: 0.18 },
-      salamander: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.7, veer: 0, chews: 2, shakes: 1, shake: 0.14 },
-      giantsalamander: { coilTime: 0, coil: 0, open: 0.05, hold: 0.07, close: 0.09, brake: 0.6, veer: 0.4, chews: 2, shakes: 2, shake: 0.2 },
+      newt: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.7, chews: 2, shakes: 2, shake: 0.18 },
+      salamander: { coilTime: 0, coil: 0, open: 0.07, hold: 0.04, close: 0.08, brake: 0.7, chews: 2, shakes: 1, shake: 0.14 },
+      giantsalamander: { coilTime: 0, coil: 0, open: 0.05, hold: 0.07, close: 0.09, brake: 0.6, chews: 2, shakes: 2, shake: 0.2 },
     },
     /** 獲物に噛みつかない種の値 */
-    plain: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0, veer: 0, chews: 0, shakes: 0, shake: 0 },
+    plain: { coilTime: 0, coil: 0, open: 0.06, hold: 0.03, close: 0.08, brake: 0, chews: 0, shakes: 0, shake: 0 },
     /** 口を閉じてからも、えらが開いたままの時間と、閉じるのにかかる時間 */
     gillHold: 0.05,
     gillFall: 0.24,
     /** ひれを張って止まる時間と、その間に毎秒失う勢い */
     brakeTime: 0.45,
+    /** 飛び出すとき、体のうねりを半分送り出すまでの秒数（体長10cmのとき）。短すぎると、途中の姿が画面に映らず、コマが抜けて見える */
+    spring: 0.1,
     brakeDrag: 7,
-    /** 口を1回動かす、首を1往復振る、身を翻すのにかかる時間 */
+    /** 口を1回動かす、首を1往復振るのにかかる時間 */
     chewTime: 0.34,
-    shakeTime: 0.2,
-    veerTime: 0.35,
+    shakeTime: 0.26,
     /** 獲物が口元まで吸い込まれる時間と、体の大きな獲物を飲み込むのに余分にかかる時間 */
     suckTime: 0.09,
     gulpTime: 0.8,
-    /** 食べた勢いのまま、泳ぎ抜けていく時間 */
-    onward: 1.6,
+    /** 食いついた勢いが巡航のこの倍率に落ちるまでは、まっすぐ惰性で進む。落ちたら、ふだんと同じように次の行き先を選ぶ */
+    onward: 2.5,
     /** 届かないまま、口を開けている時間 */
     missTime: 0.25,
     /** プランクトンをついばむ間隔と、1回の長さと、前へ出る長さ（体長に対する割合） */
@@ -513,13 +525,76 @@ export const CONFIG = {
     flockReach: 5,
     /** 群れの中心へ寄る強さ */
     flockPull: 0.32,
+    /**
+     * 群れの行き先が変わったとき、曲がる動きが先頭から後ろへ伝わる速さ（毎秒）と、個体ごとのばらつきの上限（秒）。
+     * 泳ぐ速さと同じなら一列に続いて曲がり、速いほど一斉に曲がる
+     */
+    flockWave: { speed: 11, stray: 0.25 },
     /** 魚どうしの体に空ける余裕（太さの倍率）と、めり込みを毎秒どれだけの割合で解くか、押し離す速さの上限 */
     apart: { margin: 1.15, rate: 12, speed: 5 },
     /**
-     * 魚がふだんの泳ぎで向きを変えるとき。radius は曲がる弧の半径（体長の倍率）、lead は体の向きから一度に曲げる角度、
-     * pace は曲がる間に保つ速さと still は振り向かずに留まる遅さ（どちらも巡航の倍率）、drift は留まる間に漂う速さ
+     * 魚の泳ぎの型。kick は全力に乗る鋭さ（毎秒、全力の何倍まで速くなるか）、lasting は全力の続く秒数、tired は息切れしたときの速さの割合。
+     * stalks は間合いまで忍び寄ってから飛び出すか、giveUp は獲物とプレイヤーを見失ってから諦めるまでの秒数、
+     * follow は追い始めた相手を見失わない距離（ふだん見える距離に対する倍率）、flee は一度おびえてから逃げ続ける秒数。
+     * 型のない生き物は、swim.dashCostPerSecond で息が切れ、life.tiredSpeed まで落ちる
      */
-    turn: { radius: 0.35, lead: 0.5, pace: 0.8, still: 0.25, drift: 0.18 },
+    styles: {
+      /** 待ち伏せ。一瞬で仕留め、外したら諦める */
+      ambush: { kick: 10, lasting: 1.2, tired: 0.35, stalks: true, giveUp: [0.3, 0.15], follow: 1, flee: [0.9, 1.6] },
+      /** 追跡。泳ぎ続けて追い詰める */
+      chaser: { kick: 3, lasting: 5, tired: 0.5, stalks: false, giveUp: [1.5, 0.6], follow: 1.8, flee: [0.9, 1.6] },
+      /** 俊足。逃げ足が速く、疲れてもよく泳ぐ */
+      swift: { kick: 6, lasting: 4, tired: 0.75, stalks: false, giveUp: [0.6, 0.15], follow: 1, flee: [2, 3.2] },
+      /** 持久。出だしは鈍いが、長く泳ぐ */
+      steady: { kick: 2, lasting: 9, tired: 0.6, stalks: false, giveUp: [0.6, 0.15], follow: 1, flee: [0.9, 1.6] },
+      /** のんびり。速さに頼らず、隠れて身を守る */
+      gentle: { kick: 4, lasting: 3, tired: 0.45, stalks: false, giveUp: [0.6, 0.15], follow: 1, flee: [0.9, 1.6] },
+    },
+    /** 死角から近づくものに、水の動きで気づく距離（alarm に対する割合）。相手が速いほど遠くで気づき、止まっていれば気づかない */
+    lateral: 0.6,
+    /** 忍び寄る間合い（飛び出して進める距離に対する割合。ここで止まって体を溜め、飛び出す）と、忍び寄る間の息の減り方（ダッシュに対する割合） */
+    stalk: { reach: 0.27, cost: 0.15 },
+    /**
+     * 飛びかかる噛みつき（試作。ここに書いた種だけが使い、ほかの種は追いついて口が触れたら噛む）。通り道は飛び出す前に決まり、途中で狙い直さない。
+     * range は飛びかかる間合い（口先から相手まで、体長の倍率）、over は間合いよりどれだけ先まで飛ぶか、speed は全力に対する速さ、
+     * brace はプレイヤーの前で止まって溜める秒数（0 なら泳ぎながら飛びかかる）、lock はプレイヤーに飛びかかる何秒前に向きを決めるか（生き物が相手なら、飛び出す瞬間に決める）、
+     * lead は動きを読み切れる相手の速さ、again は外してから追い直すまでの秒数、tries は諦めるまでに飛びかかる回数。
+     * glide は、ひと蹴りで飛び出してから、尾を振らずに滑って止まるまでの長さ（体長の倍率。0 なら尾を振り続けて同じ速さで飛ぶ）。
+     * bow は、狙いからどれだけ外れた向きへ飛び出し、弧を描いて回り込むか。tilt は、その弧を上下へ傾ける幅（どちらもラジアン）
+     */
+    lunges: {
+      apex: { range: 2, over: 1.3, speed: 1.5, brace: 0.75, lock: 0.35, lead: 6, again: 0, tries: 1, glide: 3.8, bow: 0.4, tilt: 0.7 },
+      bass: { range: 1.2, over: 1.8, speed: 1.25, brace: 0, lock: 0, lead: 4, again: 1.2, tries: 2, glide: 0, bow: 0, tilt: 0 },
+    },
+    /** 弧を描いて飛びかかる間、体の向きをふだんの何倍の速さで軌道に合わせるか */
+    lungeTurn: 4,
+    /** 飛びかかる前に止まるとき、勢いを失う割合（毎秒） */
+    settle: 6,
+    /** 飛びかかる口の広さ（体長に対する割合）。相手の体がここに触れたら噛みつける */
+    gape: 0.1,
+    /** 巡航より速い魚が、体長の1倍を滑る間に、勢いを水の抵抗で失う割合。抵抗は速さの2乗に比例する。魚が滑るときの抵抗係数、約0.024から求めた */
+    coast: 0.5,
+    /** その勢いで水底や岩へ向かうとき、面までの距離に対して許す速さ（毎秒。大きいほど間際まで突っ込む）と、向きを面に沿わせる速さ（毎秒） */
+    skim: 4,
+    pullOut: 18,
+    /** 巡航しているときの尾の振りの強さ（0〜1）。全力の速さによらず、ふだんの尾の振り方をそろえる */
+    cruiseBeat: 0.25,
+    /**
+     * 尾を振る強さの決め方（振り方は swing）。rise は力を込めるまでの速さ（毎秒）、lead は加速している間に、何秒先の速さに合わせるか、
+     * glide は飛びかかって滑る間の、振りの強さの上限、hold は飛び出す前に溜めている間の、うねりの速さ（毎秒ラジアン）
+     */
+    beat: { rise: 30, lead: 0.12, glide: 0.32, hold: 2.4 },
+    /**
+     * 魚がふだんの泳ぎと、食べた後に向きを変えるとき。頭が先に回り、体はそれまでの勢いで滑りながら、遅れて付いてくる。
+     * radius は曲がる弧の半径（体長の倍率）、quick は回る速さの上限と heave は回り始める速さと ease は向き終わる前の緩め方（どれも体長10cmのとき、毎秒）、
+     * grip は横滑りが止まる速さ（毎秒と、1秒に体長1つぶん進むごとに足す分）、lead は曲がり始める角度、
+     * pace は曲がる間に保つ速さと still は振り向かずに留まる遅さ（どちらも巡航の倍率）、drift は留まる間に漂う速さ。
+     * stuck は、面をよけて速さがこの割合を切ったら、行き先を選び直す目安。
+     * climb は、ふだん上り下りする傾きの限りと、息継ぎや跳躍、狩りでの限り。settle は、水平へ戻る勢い（傾くときの倍率）。
+     * lift は、体を傾けずに、ひれだけで上下できる速さ（巡航の倍率）。
+     * whip は、sharp より大きく曲がった終わりに、尾を戻して水を蹴る（速さは巡航の倍率、秒数は体長10cmのとき）
+     */
+    turn: { radius: 0.35, quick: 6, heave: 9, ease: 5, grip: [2.5, 3], lead: 0.5, pace: 0.8, still: 0.25, drift: 0.18, stuck: 0.35, sharp: 0.9, climb: [0.45, 0.9], settle: 0.5, lift: 0.12, whip: { speed: 1.7, time: 0.25 } },
     /** 魚が水面から跳ぶ高さの範囲と、前へ進む速さ、跳べない所で次に試すまでの秒数 */
     leap: { height: [5, 9], speed: 7, retry: 4 },
   },
@@ -600,6 +675,8 @@ export const CONFIG = {
     missRest: [5, 11],
     /** 逃げるときの活力の減り。ダッシュに対する割合 */
     fleeCost: 0.6,
+    /** 一度おびえてから、逃げ続ける秒数 */
+    fleeTime: [0.9, 1.6],
     /** 息切れしたときの速さの割合 */
     tiredSpeed: 0.45,
     /** 産める満腹度と、相手を見つける距離 */

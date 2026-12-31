@@ -48,7 +48,7 @@ export interface Build {
 const moves = ({ slim, low, eye, grown: [from, to], deepen, anal, gait }: Build, shape: Shape) => /* glsl */ `
 attribute vec4 aMove;  // 位相, 強さ, 曲がり, ひれを張って止まる強さ
 attribute vec4 aGape;  // 口, のど, えら, 体の溜め
-attribute vec2 aLook;  // 装いの割合, 個体ごとの明るさ
+attribute vec4 aLook;  // 装いの割合, 個体ごとの明るさ, 尾を振る深さ, 胸びれや背びれの位相
 attribute vec4 aRig;
 attribute vec3 aBase;
 attribute vec3 aTint;
@@ -56,8 +56,8 @@ varying vec3 vTint;
 varying vec3 vWorld;
 varying float vGrown;
 varying vec2 vLook;
-// 飛び出す前は、体を S の字に曲げて溜める
-${spine(gait, ' + aGape.w * 0.085 * sin((t - 0.16) * 7.6) * smoothstep(0.1, 0.4, t)')}
+// 飛び出す前は、泳ぎの波を胴まで深くして S の字に溜める。飛び出すと、同じ波が尾へ抜けて体を押し出す
+${spine(gait, 'aLook.z', ' + abs(aGape.w) * 0.085 * mix(0.25, 1.0, smoothstep(0.1, 0.4, t))')}
 ${ARCH}
 #define follow followArch
 const float EYE_YOUNG = ${num(eye)};
@@ -73,7 +73,7 @@ vGrown = grownAt();
 vPart = aRig.z;
 vSkin = uv;
 vTint = aTint;
-vLook = aLook;
+vLook = aLook.xy;
 if (abs(aRig.z - ${PART.eye}.0) < 0.5) p = aBase + (p - aBase) * mix(EYE_YOUNG, 1.0, vGrown);
 gape(p, n);
 p = build(p, vGrown);
@@ -86,7 +86,7 @@ vec3 p = position, n = normal;
 vGrown = grownAt();
 vFin = vec4(uv, aRig.x, aRig.y);
 vTint = aTint;
-vLook = aLook;
+vLook = aLook.xy;
 float kind = aRig.x, u = aRig.y, v = aRig.z, side = aRig.w;
 float effort = aMove.y, brake = aMove.w;
 vec3 arm = p - aBase;
@@ -95,14 +95,15 @@ float lag = 0.0, node = p.z;
 if (isTail) {
   // 尾びれは先ほど遅れて付いてくる。上下の端は中ほどより硬い
   float edge = abs(u - 0.5) * 2.0;
-  arm.y *= mix(1.0, 0.9, effort);
+  // 水を押すときは広げ、惰性の間はすぼめる
+  arm.y *= mix(0.86, 1.0, smoothstep(-0.6, 0.6, aLook.z));
   lag = v * v * mix(0.75, 0.32, edge * edge) * (0.35 + 0.65 * effort);
 } else if (isPaired) {
   // 胸びれと腹びれ。止まっているときは漕ぎ、速く泳ぐときは、体に埋まらない所まで添わせる
   bool front = kind < 3.5;
-  // 止まるときは、泳ぎの途中でも張り出して水を受ける
-  float rest = max(1.0 - smoothstep(0.15, 0.8, effort), brake);
-  float beat = aMove.x * 0.7 + (side > 0.0 ? 0.0 : 0.5) - v * 1.1 - u * 0.5;
+  // 止まるときは、泳ぎの途中でも張り出して水を受ける。惰性で進む間は、少し開いて向きを整える
+  float rest = max(max(1.0 - smoothstep(0.25, 0.5, effort), brake), 0.35 * smoothstep(0.0, 0.7, -aLook.z));
+  float beat = aLook.w + (side > 0.0 ? 0.0 : 0.5) - v * 1.1 - u * 0.5;
   float sweep = front ? mix(-0.1, 0.06, rest) + sin(beat) * 0.32 * rest + brake * 0.5 : mix(-0.2, 0.0, rest) + brake * 0.3;
   float flap = front ? cos(beat) * 0.28 * rest : sin(beat * 0.6) * 0.08 * rest;
   mat2 yaw = turn(sweep * side), roll = turn(flap * side);
@@ -118,7 +119,7 @@ if (isTail) {
   mat2 lay = turn(arm.y > 0.0 ? fold : -fold);
   arm.zy = lay * arm.zy;
   n.zy = lay * n.zy;
-  arm.x += sin(aMove.x * 0.8 - u * 3.4 - v * 1.3) * v * v * 0.009 * (0.5 + effort);
+  arm.x += sin(aLook.w * 1.1 - u * 3.4 - v * 1.3) * v * v * 0.009 * (0.75 - 0.5 * effort);
   lag = v * v * 0.3;
 }
 p = aBase + arm;

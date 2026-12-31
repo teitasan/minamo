@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
+import { swing, swingFrom } from '../creatures/swing';
 import { Swimmer } from '../player/swimmer';
 import { settled, type Area } from '../world/areas';
 import type { Obstacles } from '../world/obstacles';
@@ -34,7 +35,7 @@ export function findWater(
 export class Kin {
   readonly body: Swimmer;
   /** 描画に使う、体を波打たせる位相と強さ */
-  swimPhase = 0;
+  readonly swing = swingFrom(0);
   swimEffort = 0;
   private readonly goal = new Vector3();
   private readonly offset = new Vector3();
@@ -120,7 +121,7 @@ export class Kin {
   private drive(dt: number, lookYaw: number, lookPitch: number, dash: boolean): void {
     this.body.step(dt, { lookYaw, lookPitch, thrust: true, dash, brake: false, steer: 0 });
     this.swimEffort = MathUtils.damp(this.swimEffort, dash ? 1 : 0.3, 5, dt);
-    this.swimPhase += dt * MathUtils.lerp(3, 22, this.swimEffort) * this.body.scale ** -0.4;
+    swing(this.swing, dt, { scale: this.body.scale, effort: this.swimEffort, knee: 0.3, haste: (this.swimEffort - 0.3) / 0.7 });
   }
 
   private between([min, max]: readonly [number, number]): number {

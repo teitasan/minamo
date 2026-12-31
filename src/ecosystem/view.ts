@@ -2,7 +2,7 @@ import { Euler, MathUtils, Vector3, type Scene, type Texture, type WebGLRenderer
 import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
 import { STEP } from '../core/loop';
-import { biteAt, CALM, habitOf, nibbleAt, peckAt, rootAt, scrapeAt, swallowAt, type BitePose } from '../creatures/bite';
+import { biteAt, CALM, habitOf, nibbleAt, peckAt, rootAt, scrapeAt, swallowAt, uncoilAt, type BitePose } from '../creatures/bite';
 import type { WaterLight } from '../creatures/fish/light';
 import { PLANS } from '../creatures/plans';
 import { Shoal, type Gape, type Stance } from '../creatures/shoal';
@@ -17,6 +17,8 @@ import type { Sight } from './sight';
 
 /** 生まれた子が、元の大きさで見えるようになるまでの秒数 */
 const HATCH_TIME = 0.8;
+/** 大きく曲がる間に、胸びれを広げる度合い */
+const SPREAD = 0.6;
 const SUPPORT_POINTS = [0.5, 0.35, 0.15, 0, -0.2, -0.4, -0.5];
 /** 死骸が、消える前に砂へ沈みきるまでの秒数 */
 const FADE_TIME = 3;
@@ -44,9 +46,10 @@ export function createEcosystemView(
   const buried = new WeakMap<Creature, number>();
   /** 曲がる側へ体がしなる量。同じく滑らかにする */
   const bends = new WeakMap<Creature, number>();
-  /** 死骸を食べている割合と、飛び出す前に溜めている割合。どちらも滑らかにする */
+  /** 死骸を食べている割合。滑らかにする */
   const feasts = new WeakMap<Creature, number>();
-  const coils = new WeakMap<Creature, number>();
+  /** 飛び出す前に体を溜めた深さと、飛び出してからの秒数、いまの曲がり */
+  const coils = new WeakMap<Creature, { depth: number; since: number; now: number }>();
   /** 背骨のしなる種の、頭の通った向き。左右と上下 */
   const trails = new WeakMap<Creature, readonly [Trail, Trail]>();
   const draw = (id: SpeciesId, stance: Stance, size: number, quirk: number, bend: number, gape?: Gape, arch?: Arch) => {
@@ -63,6 +66,24 @@ export function createEcosystemView(
     from.set(c, next);
     return next;
   };
+  /** 体を溜めている深さ（0〜1）。飛び出すと、うねりが尾へ抜けるにつれて収まる */
+  const coilOf = (c: Creature, dt: number): number => {
+    const bracing = c.mode === 'chase' && c.windTime > 0;
+    let coil = coils.get(c);
+    if (!coil) {
+      if (!bracing) return 0;
+      coils.set(c, (coil = { depth: 0, since: 0, now: 0 }));
+    }
+    if (bracing) {
+      coil.since = 0;
+      // 溜め直すときは、いまの曲がりから続ける
+      return (coil.now = coil.depth = MathUtils.damp(coil.now, MathUtils.lerp(0.3, 1, habitOf(c.species.id).coil), 5, dt));
+    }
+    coil.since += dt;
+    if (coil.since > 1) coils.delete(c);
+    // 飛び出さずにやめたときは、静かにほどく
+    return (coil.now = coil.depth * (c.bite || (c.mode === 'chase' && c.braced) ? uncoilAt(coil.since, c.scale) : Math.exp(-6 * coil.since)));
+  };
   /** 食べる動き。何もしていなければ、ふだんのまま */
   const feedingOf = (c: Creature, dt: number): BitePose => {
     const { species: { id, motion }, bite, scrape } = c;
@@ -72,16 +93,20 @@ export function createEcosystemView(
       const feast = ease(feasts, c, c.feast ? 1 : 0, 5, dt);
       return c.mode === 'wander' && c.velocity.lengthSq() < 0.04 ? { ...CALM, ...nibbleAt(clock, c.quirk, feast) } : CALM;
     }
-    if (bite) return biteAt(habit, bite.time, bite.shut, sideOf(c));
+    const coil = coilOf(c, dt);
+    if (bite) {
+      // 外したときは、くわえていないので、噛みも首振りもしない
+      const pose = biteAt(bite.met < Infinity ? habit : { ...habit, chews: 0, shakes: 0 }, bite.time, bite.shut, sideOf(c));
+      return { ...pose, coil: (bite.coils ? pose.coil : 0) + coil * sideOf(c) };
+    }
     const { strokeTime } = CONFIG.feeding.scrape;
     if (scrape) {
       if (scrape.time === 0) return CALM;
       const part = (scrape.time / strokeTime) % 1;
       return c.species.scrapes ? scrapeAt(part, sideOf(c)) : rootAt(part);
     }
-    // プレイヤーを狙って構えている間は、体を溜める
-    const coil = ease(coils, c, c.mode === 'chase' && c.windTime > 0 ? MathUtils.lerp(0.3, 1, habit.coil) : 0, 6, dt);
-    if (coil > 0) return { ...CALM, coil: coil * sideOf(c), brake: coil * 0.6 };
+    // 溜める間は、ひれを張って止まる。飛び出したら、すぐにたたむ
+    if (coil !== 0) return { ...CALM, coil: coil * sideOf(c), brake: c.windTime > 0 ? coil * 0.6 : 0 };
     return pecks(c) ? peckAt(c.peckClock, c.quirk) : CALM;
   };
   /** くわえた獲物が、吸い込まれて口の奥へ消えるまで */
@@ -101,7 +126,7 @@ export function createEcosystemView(
       position: preyAt.lerpVectors(prey.position, mouthAt, drawn),
       yaw: prey.yaw + shortestTurn(prey.yaw, yaw + flip) * drawn,
       pitch: MathUtils.lerp(prey.pitch, flip ? -pitch : pitch, drawn), roll: 0,
-      scale, swimPhase: prey.swimPhase + bite.time * 30, swimEffort: 0.6 * (1 - sunk),
+      scale, swimPhase: prey.swing.phase + bite.time * 12, swimEffort: 0.6 * (1 - sunk), finPhase: prey.swing.fin,
     }, prey.size, prey.quirk, 0);
   };
   /** 見えない間は動きを追わない。次に映るときは、そのときの姿から始める */
@@ -174,7 +199,9 @@ export function createEcosystemView(
       if (c.species.motion === 'bottom') buried.set(c, sink);
       if (sink > 0.97) continue;
       position.lerpVectors(c.previousPosition, c.position, alpha).setY(position.y - sink * c.scale * 0.35);
-      const { yaw, pitch, roll, bend, kick, ...gape } = feedingOf(c, dt);
+      const { yaw, pitch, roll, bend, kick, brake, ...jaws } = feedingOf(c, dt);
+      // 大きく曲がる間は、胸びれを広げて水を受ける
+      const gape = { ...jaws, brake: Math.max(brake, c.species.kind === 'fish' ? SPREAD * MathUtils.smoothstep(Math.abs(c.spin) * c.scale ** 0.4, 1.5, 4) : 0) };
       let turned = MathUtils.lerp(c.previousYaw, c.yaw, alpha) + yaw;
       let [tilted, tipped] = [MathUtils.lerp(c.previousPitch, c.pitch, alpha) + pitch, roll];
       if (c.scrape && c.scrape.time > 0) {
@@ -206,8 +233,9 @@ export function createEcosystemView(
       draw(c.species.id, {
         position, yaw: turned, pitch: tilted, roll: tipped,
         scale: c.scale * share * MathUtils.smoothstep(c.age, -0.2, HATCH_TIME),
-        swimPhase: c.swimPhase,
-        swimEffort: Math.max(c.swimEffort, kick),
+        swimPhase: c.swing.phase, swimEffort: c.swimEffort,
+        // 噛みつくときの蹴りは swing がしている。ついばみや石削りの小さな蹴りだけを足す
+        swimDepth: c.bite || kick === 0 ? c.swing.depth : Math.max(c.swing.depth, kick), finPhase: c.swing.fin,
       }, c.size, c.quirk, MathUtils.clamp(bendOf(c, dt) * (1 - supple[0]) + bend, -1.2, 1.2), gape, arch);
     }
     for (const { species, position: at, yaw, scale, time, quirk } of carcasses) {

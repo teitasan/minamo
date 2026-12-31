@@ -20,6 +20,7 @@ import { VIEWS } from './creatures/plans';
 import { createStudio, type Portrait } from './creatures/portraits';
 import type { Shoal } from './creatures/shoal';
 import { SPECIES, speciesOf, type SpeciesId } from './creatures/species';
+import { swing, swingFrom } from './creatures/swing';
 import type { Creature } from './ecosystem/creature';
 import type { Carcass } from './ecosystem/food';
 import { createSight } from './ecosystem/sight';
@@ -192,7 +193,7 @@ const events: GameEvents = {
 
 let game = new Game(obstacles, cover, Math.random, events);
 const pose: Pose = { position: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0 };
-let swimPhase = 0;
+const stroke = swingFrom(0);
 let swimEffort = 0;
 let motion = new BassMotion();
 /** 口へ吸い込まれていく獲物と、食べたときの魚から見た位置 */
@@ -358,7 +359,7 @@ const loop = createFixedLoop((dt) => {
   // 岸では地面を蹴った瞬間に強く尾を振り、着地で休む
   if (player.ashore) effort = 0.55 * THREE.MathUtils.smoothstep(player.velocity.y / Math.sqrt(player.scale), 0, 2);
   swimEffort = THREE.MathUtils.damp(swimEffort, effort, player.ashore ? 18 : 6, dt);
-  swimPhase += dt * THREE.MathUtils.lerp(3, 22, swimEffort) * player.scale ** -0.4;
+  swing(stroke, dt, { scale: player.scale, effort: swimEffort, knee: 0.4, haste: (swimEffort - 0.5) * 2 });
   if (game.death) {
     deadTime += dt;
     // 固定を外すと lockChange が呼ばれ、結果の画面へ移る
@@ -388,7 +389,7 @@ function drawPlayer(dt: number) {
   // 食べられたら姿を消し、餓死なら腹を上に向ける。釣り上げられたら岸へ飛んでいく
   if (!death?.by) {
     const roll = death?.landed ? pose.roll : pose.roll + Math.PI * THREE.MathUtils.smoothstep(deadTime, 0, 1.4);
-    fish.add({ ...pose, roll, scale: player.scale, swimPhase, swimEffort }, motion);
+    fish.add({ ...pose, roll, scale: player.scale, swimPhase: stroke.phase, swimEffort, swimDepth: stroke.depth }, motion);
   }
   fish.end();
   // 近すぎるときは透かして前を見えるようにし、噛まれた直後は点滅させる
@@ -415,14 +416,14 @@ function drawKin(dt: number) {
   kinfolk.begin();
   for (const kin of game.parent ? [...game.mates, game.parent] : game.mates) {
     kin.body.interpolate(alpha, kinPose);
-    const { swimPhase, swimEffort } = kin;
+    const { swing: { phase, depth }, swimEffort } = kin;
     const its = kinMotions.get(kin) ?? new BassMotion();
     kinMotions.set(kin, its);
     its.update(dt, {
       yaw: kinPose.yaw, pitch: kinPose.pitch, roll: kinPose.roll, speed: kin.body.velocity.length(), effort: swimEffort, scale: kin.body.scale, strikes: 0, striking: false, lunging: false, braking: false, dead: false,
     });
     const share = sight.presence(kinPose.position, kin.body.scale);
-    if (share > 0) kinfolk.add({ ...kinPose, scale: kin.body.scale * share, swimPhase, swimEffort }, its);
+    if (share > 0) kinfolk.add({ ...kinPose, scale: kin.body.scale * share, swimPhase: phase, swimEffort, swimDepth: depth }, its);
   }
   kinfolk.end();
 }

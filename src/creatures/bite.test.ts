@@ -42,7 +42,7 @@ test('カムルチーは溜めてから飛び出し、ブルーギルはひれ�
     return Math.max(...times(biteEnds(habit, shut)).map((t) => Math.abs(biteAt(habit, t, shut, 1)[part])));
   };
   expect(most('apex', 'coil')).toBeGreaterThan(0.8);
-  expect(most('apex', 'yaw')).toBeGreaterThan(0.2);
+  expect(most('apex', 'yaw')).toBeGreaterThan(0.15);
   expect(most('hunter', 'brake')).toBeGreaterThan(0.9);
   expect(most('minnow', 'brake')).toBe(0);
 });

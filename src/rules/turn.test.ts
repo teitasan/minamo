@@ -1,28 +1,67 @@
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
-import { courseOf, turnRate } from './turn';
+import { courseOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from './turn';
 
-const { lead, pace, still, drift } = CONFIG.ecosystem.turn;
+const { lead, pace, still, drift, quick } = CONFIG.ecosystem.turn;
+const DT = 1 / 60;
 
-test('行きたい向きがほぼ正面なら、そのまま泳ぐ', () => {
-  expect(courseOf(1, 1 + lead / 2, 2, 3)).toEqual({ yaw: 1 + lead / 2, speed: 2, hold: false });
+test('行きたい向きがほぼ正面なら、そのままの速さで泳ぐ', () => {
+  expect(courseOf(lead / 2, 2, 3)).toEqual({ speed: 2, hold: false });
 });
 
-test('後ろへ行きたいときは、体の向きから少しずつ、進みながら曲がる', () => {
-  const { yaw, speed, hold } = courseOf(0, 3, 1, 3);
-  expect(yaw).toBeCloseTo(lead);
-  expect(speed).toBeCloseTo(pace * 3);
-  expect(hold).toBe(false);
-  expect(courseOf(0, -3, 1, 3).yaw).toBeCloseTo(-lead);
+test('後ろへ行きたいときは、止まらず、進みながら曲がる', () => {
+  for (const turn of [3, -3]) expect(courseOf(turn, 1, 3)).toEqual({ speed: pace * 3, hold: false });
 });
 
 test('わずかに下がりたいだけなら、振り向かない', () => {
-  const { speed, hold } = courseOf(0, 3, still * 3 * 0.9, 3);
+  const { speed, hold } = courseOf(3, still * 3 * 0.9, 3);
   expect(hold).toBe(true);
   expect(speed).toBeLessThanOrEqual(drift);
 });
 
-test('大きい魚ほど、ゆっくり向きを変える', () => {
-  expect(turnRate(2, 3, 8)).toBeCloseTo(turnRate(2, 3, 2) / 4);
+test('大きい魚ほど、ゆっくり向きを変える。速く泳いでいても、体を曲げる速さより速くは回らない', () => {
+  expect(turnRate(2, 3, 8)).toBeCloseTo(turnRate(2, 3, 4) / 2);
   expect(turnRate(0, 3, 5)).toBeGreaterThan(0);
+  expect(turnRate(99, 3, 1)).toBeCloseTo(quick);
+  expect(turnRate(99, 3, 5)).toBeLessThan(quick);
+});
+
+test('頭は、少しずつ勢いをつけて回り始め、向き終わる前に緩んで、行き過ぎない', () => {
+  for (const scale of [0.5, 2, 6]) {
+    const most = turnRate(3 * scale, 3 * scale, scale);
+    let [spin, yaw, peak] = [0, 0, 0];
+    const spins = Array.from({ length: 360 }, () => {
+      spin = spinOf(spin, 2 - yaw, most, scale, DT);
+      yaw += spin * DT;
+      peak = Math.max(peak, yaw);
+      return spin;
+    });
+    expect(spins[0]!).toBeLessThan(Math.max(...spins) * 0.3);
+    expect(yaw).toBeCloseTo(2, 1);
+    expect(peak).toBeLessThan(2.12);
+  }
+});
+
+test('横滑りは少しの間残り、速く泳ぐほど早く止まる', () => {
+  expect(slipLeft(2, 4, 0.1)).toBeGreaterThan(0.5);
+  expect(slipLeft(20, 4, 0.1)).toBeLessThan(slipLeft(2, 4, 0.1));
+});
+
+test('真上や真下へ行きたくても、傾きの限りまでしか傾かない', () => {
+  expect(tiltOf(1, 4, 0.45)).toBeCloseTo(Math.atan2(1, 4));
+  expect(tiltOf(3, 0, 0.45)).toBeCloseTo(0.45);
+  expect(tiltOf(-3, 0, 0.45)).toBeCloseTo(-0.45);
+});
+
+test('頭はすばやく上下へ向け、水平へはゆっくり戻す', () => {
+  const seconds = (from: number, to: number) => {
+    let [tip, tilt, time] = [0, from, 0];
+    while (Math.abs(tilt - to) > 0.1 && time < 9) {
+      tip = tipOf(tip, tilt, to, 9, 2, DT);
+      tilt += tip * DT;
+      time += DT;
+    }
+    return time;
+  };
+  expect(seconds(0.45, 0)).toBeGreaterThan(seconds(0, 0.45) * 1.3);
 });

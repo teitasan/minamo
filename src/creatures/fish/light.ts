@@ -16,15 +16,18 @@ export interface WaterLight {
   readonly web: { value: THREE.Texture };
 }
 
-/** 背骨に沿って曲げる。aMove は（位相, 強さ, 曲がり, 自由）。more は、ほかの曲げ方を足す式で、t は鼻先からの位置 */
-export const spine = ({ waves, slow, fast, still }: Gait, more = '') => /* glsl */ `/** 背骨の横ずれ。lag は遅れて付いてくる分 */
+/** 背骨に沿って曲げる。aMove は（位相, 強さ, 曲がり, 自由）。depth は尾を振る深さを表す式（swing.ts）、more は泳ぎの波の振れ幅に足す式で、t は鼻先からの位置 */
+export const spine = ({ waves, slow, fast, still }: Gait, depth: string, more = '') => /* glsl */ `/** 背骨の横ずれ。lag は遅れて付いてくる分 */
 float spineAt(float z, float lag) {
   float t = clamp(0.5 - z, 0.0, 1.05);
   float swell = mix(${num(still)}, 1.0, smoothstep(0.0, 0.08, aMove.y));
-  float wave = sin(aMove.x - t * ${num(waves * 2 * Math.PI)} - lag) * (0.012 + t * t * mix(${num(slow)}, ${num(fast)}, aMove.y)) * swell;
+  float along = t * ${num(waves * 2 * Math.PI)};
+  // 力を込めるときは頭も大きく振れ、惰性の間は体じゅうの振れが小さくなる
+  float deep = max(${depth}, 0.0), ease = 1.0 + min(${depth}, 0.0);
+  float wave = sin(aMove.x - along - lag) * ((0.012 * (1.0 + 0.4 * deep) + t * t * mix(${num(slow)}, ${num(fast)}, deep)) * ease * swell${more});
   // 曲がるときは、頭と尾の両方が内側へ入る
   float d = z - 0.08;
-  return wave + aMove.z * d * d * (z > 0.08 ? 0.75 : 0.62)${more};
+  return wave + aMove.z * d * d * (z > 0.08 ? 0.75 : 0.62);
 }
 /** 節 z にある点と向きを、背骨に沿って置き直す */
 void follow(inout vec3 p, inout vec3 n, float z, float lag) {

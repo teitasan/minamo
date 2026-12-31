@@ -64,6 +64,13 @@ export function biteAt(habit: Habit, t: number, shut: number, side: number): Bit
   };
 }
 
+/** 飛び出した魚が、うねりを半分送り出すまでの秒数。この間に速さが乗る。scale は体長 / 10cm。大きい魚ほどゆっくり */
+export const springOf = (scale: number): number => B.spring * scale ** 0.3;
+/** 溜めた深さのうち、まだ残っている割合。うねりが尾へ抜けるにつれて伸びる。t は飛び出してからの秒数 */
+export function uncoilAt(t: number, scale: number): number {
+  return 1 - smoothstep(t / springOf(scale), 0.4, 2.4);
+}
+
 /**
  * くわえた獲物を飲み込む進み具合。since は届いてからの秒数、ratio は食べる側に対する獲物の体長の割合。
  * drawn は口元まで、sunk はのどの奥までの割合。大きな獲物ほど、しばらく口からはみ出している

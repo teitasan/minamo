@@ -268,7 +268,9 @@ export class Angler {
     if (flat > 0.3) c.yaw += shortestTurn(c.yaw, Math.atan2(velocity.x, velocity.z)) * (1 - Math.exp(-8 * dt));
     c.pitch = damp(c.pitch, floating || sunken ? 0 : clamp(Math.atan2(velocity.y, Math.max(1, flat)), -0.5, 0.8), 6, dt);
     c.swimEffort = damp(c.swimEffort, pulling ? 0.7 : 0.1, 8, dt);
-    c.swimPhase += dt * (4 + c.swimEffort * 14);
+    c.swing.depth = c.swimEffort;
+    c.swing.phase += dt * (4 + c.swimEffort * 14);
+    c.swing.fin += dt * CONFIG.swing.fin;
     if (floating && tugged) {
       this.events.ripple?.(position.x, position.z, 0.3);
     }

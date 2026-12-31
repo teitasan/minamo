@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
+import { habitOf } from '../creatures/bite';
 import { speciesOf } from '../creatures/species';
 import { skyAt } from '../rules/day';
 import { MIDSTREAM } from '../world/areas';
@@ -13,7 +14,7 @@ const open = createObstacles({ rocks: [], logs: [], weeds: [] });
 const nobody = { position: new Vector3(0, 18, -40), velocity: new Vector3(), alive: false, size: 10 };
 const dt = 1 / 60;
 
-function hunt(time: number, energy: number, distance: number) {
+function hunt(time: number, energy: number, distance: number, steps = 1) {
   const eco = new Ecosystem(open, () => false, seeded(3));
   eco.sky = skyAt(time);
   const fish = createCreature(speciesOf('catfish'), 40, -1, new Vector3(0, 18, 0), seeded(2));
@@ -21,7 +22,7 @@ function hunt(time: number, energy: number, distance: number) {
   fish.energy = { health: 100, belly: energy, stamina: 100, exhausted: false };
   fish.yaw = fish.senseTime = 0;
   eco.creatures.push(fish, prey);
-  eco.step(dt, nobody);
+  for (let i = 0; i < steps; i++) eco.step(dt, nobody);
   return fish;
 }
 
@@ -30,15 +31,19 @@ test('ナマズは昼に見送る腹具合でも夜には目の前の小魚を�
   expect(hunt(0, 69, 3.5).mode).toBe('chase');
 });
 
-test('空腹のナマズは遠い獲物に忍び寄り、近くでスタミナを使う。満腹度は回復しない', () => {
-  const close = hunt(0.5, 20, 6);
-  const far = hunt(0.5, 20, 12);
+test('空腹のナマズは遠い獲物に忍び寄り、近くでは体を溜めてから、スタミナを使って飛び出す。満腹度は回復しない', () => {
+  const braced = hunt(0.5, 20, 6);
+  expect(braced.mode).toBe('chase');
+  expect(braced.windTime).toBeGreaterThan(0);
+  expect(braced.energy.stamina).toBe(100);
+  // 溜め終わって、飛び出した直後
+  const steps = Math.ceil(habitOf('catfish').coilTime / dt) + 2;
+  const [close, far] = [hunt(0.5, 20, 6, steps), hunt(0.5, 20, 12, steps)];
   expect(close.mode).toBe('chase');
   expect(far.mode).toBe('chase');
   expect(far.energy.stamina).toBeGreaterThan(close.energy.stamina);
-  expect(close.energy.stamina).toBeCloseTo(100 - 28 * dt, 6);
-  expect(hunt(0.5, 30, 6).energy.stamina).toBeCloseTo(close.energy.stamina, 6);
-  expect(close.energy.belly).toBeCloseTo(20 - 0.13 * dt, 6);
+  expect(close.velocity.length()).toBeGreaterThan(far.velocity.length());
+  expect(close.energy.belly).toBeLessThan(20);
 });
 
 test('中流第2区間のテナガエビは深い淵の外にも分散する', () => {
