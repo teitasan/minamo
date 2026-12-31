@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -245,7 +246,7 @@ export const MAHAZE: FishPlan = {
   key: 'mahaze',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.9, low: 0.88, eye: 1.28, grown: [0.45, 1.3], deepen: 0, anal: [1, 1], supple: [0.78, 0.38] },
+  build: { slim: 0.9, low: 0.88, eye: 1.28, grown: [0.45, 1.3], deepen: 0, anal: [1, 1], supple: [0.78, 0.38], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.12, gleam: 0.1 },
   scales: { size: 0.0182, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)' },

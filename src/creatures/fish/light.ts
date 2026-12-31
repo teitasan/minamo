@@ -2,6 +2,8 @@ import { NECK, REACH } from '../arch';
 import * as THREE from 'three';
 import { CAUSTIC_WEB } from '../../world/caustics';
 import { WATER_AT } from '../../world/look/level';
+import type { Gait } from './gait';
+import { num } from './glsl';
 
 /** どの魚も同じ水の中にいるように見せるための、動きと光の部品 */
 
@@ -15,10 +17,11 @@ export interface WaterLight {
 }
 
 /** 背骨に沿って曲げる。aMove は（位相, 強さ, 曲がり, 自由）。more は、ほかの曲げ方を足す式で、t は鼻先からの位置 */
-export const spine = (more = '') => /* glsl */ `/** 背骨の横ずれ。lag は遅れて付いてくる分 */
+export const spine = ({ waves, slow, fast, still }: Gait, more = '') => /* glsl */ `/** 背骨の横ずれ。lag は遅れて付いてくる分 */
 float spineAt(float z, float lag) {
   float t = clamp(0.5 - z, 0.0, 1.05);
-  float wave = sin(aMove.x - t * 4.2 - lag) * (0.012 + t * t * mix(0.05, 0.19, aMove.y));
+  float swell = mix(${num(still)}, 1.0, smoothstep(0.0, 0.08, aMove.y));
+  float wave = sin(aMove.x - t * ${num(waves * 2 * Math.PI)} - lag) * (0.012 + t * t * mix(${num(slow)}, ${num(fast)}, aMove.y)) * swell;
   // 曲がるときは、頭と尾の両方が内側へ入る
   float d = z - 0.08;
   return wave + aMove.z * d * d * (z > 0.08 ? 0.75 : 0.62)${more};

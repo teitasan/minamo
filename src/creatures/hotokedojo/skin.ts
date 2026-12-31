@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { BARBEL, SHAPE, TAIL_ROOT } from './form';
@@ -165,7 +166,7 @@ export const HOTOKEDOJO: FishPlan = {
   key: 'hotokedojo',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.86, eye: 1.35, grown: [0.22, 0.6], deepen: 0, anal: [1, 1], supple: [0.8, 0.45] },
+  build: { slim: 0.86, low: 0.86, eye: 1.35, grown: [0.22, 0.6], deepen: 0, anal: [1, 1], supple: [0.8, 0.45], gait: GAITS.long },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.2, gleam: 0.07 },
   // うろこは見せないので、共通の部品に渡す値だけを置く
   scales: { size: 0.0092, shrink: 0.002 },

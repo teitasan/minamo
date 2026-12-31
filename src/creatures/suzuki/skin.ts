@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { LIP, SHAPE, TAIL_ROOT } from './form';
@@ -229,7 +230,7 @@ export const SUZUKI: FishPlan = {
   key: 'suzuki',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.84, low: 0.93, eye: 1.4, grown: [1.2, 5], deepen: 0, anal: [1, 1], supple: [0.65, 0.25] },
+  build: { slim: 0.84, low: 0.93, eye: 1.4, grown: [1.2, 5], deepen: 0, anal: [1, 1], supple: [0.65, 0.25], gait: GAITS.trout },
   finish: { eye: EYE, fins: `float ridgeAt(float x, float w) { return exp(-x * x / (w * w)); }\n${FINS}`, film: FILM, silver: 0.46, gleam: 0.26 },
   scales: { size: 0.0122, shrink: 0.0044 },
   coat: { shared: SHARED, plain: 'coat(vAt, 1.0)', dress: 'coat(vAt, 0.0)' },

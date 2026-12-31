@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -241,7 +242,7 @@ export const MOTSUGO: FishPlan = {
   key: 'motsugo',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.82, eye: 1.28, grown: [0.3, 0.8], deepen: 0.04, anal: [0.88, 0.9], supple: [0.65, 0.25] },
+  build: { slim: 0.86, low: 0.82, eye: 1.28, grown: [0.3, 0.8], deepen: 0.04, anal: [0.88, 0.9], supple: [0.65, 0.25], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.24, gleam: 0.09 },
   scales: { size: 0.0215, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

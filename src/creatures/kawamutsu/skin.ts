@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -243,7 +244,7 @@ export const KAWAMUTSU: FishPlan = {
   key: 'kawamutsu',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.84, eye: 1.36, grown: [0.35, 1.05], deepen: 0.04, anal: [0.8, 0.5], supple: [0.65, 0.25] },
+  build: { slim: 0.86, low: 0.84, eye: 1.36, grown: [0.35, 1.05], deepen: 0.04, anal: [0.8, 0.5], supple: [0.65, 0.25], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.25, gleam: 0.09 },
   scales: { size: 0.0174, shrink: 0.007 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

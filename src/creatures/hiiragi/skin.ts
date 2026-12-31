@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -193,7 +194,7 @@ export const HIIRAGI: FishPlan = {
   key: 'hiiragi',
   shape: SHAPE,
   details: DETAILS,
-  build: { slim: 0.88, low: 0.95, eye: 1.22, grown: [0.3, 0.8], deepen: 0, anal: [1, 1], supple: [0.36, 0.08] },
+  build: { slim: 0.88, low: 0.95, eye: 1.22, grown: [0.3, 0.8], deepen: 0, anal: [1, 1], supple: [0.36, 0.08], gait: GAITS.deep },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.54, gleam: 0.27 },
   // うろこは描かない。値は省けないので置いてある
   scales: { size: 0.0168, shrink: 0.005 },

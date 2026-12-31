@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -219,7 +220,7 @@ export const KAWAHIGAI: FishPlan = {
   key: 'kawahigai',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.88, low: 0.88, eye: 1.36, grown: [0.45, 1.2], deepen: 0.05, anal: [1, 1], supple: [0.6, 0.22] },
+  build: { slim: 0.88, low: 0.88, eye: 1.36, grown: [0.45, 1.2], deepen: 0.05, anal: [1, 1], supple: [0.6, 0.22], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.2, gleam: 0.12 },
   scales: { size: 0.019, shrink: 0.005 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

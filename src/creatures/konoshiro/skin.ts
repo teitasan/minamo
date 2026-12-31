@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT, THREAD } from './form';
@@ -170,7 +171,7 @@ export const KONOSHIRO: FishPlan = {
   key: 'konoshiro',
   shape: SHAPE,
   details: DETAILS,
-  build: { slim: 0.84, low: 0.86, eye: 1.35, grown: [0.5, 1.8], deepen: 0, anal: [1, 1], supple: [0.55, 0.2] },
+  build: { slim: 0.84, low: 0.86, eye: 1.35, grown: [0.5, 1.8], deepen: 0, anal: [1, 1], supple: [0.55, 0.2], gait: GAITS.deep },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.42, gleam: 0.25 },
   scales: { size: 0.0168, shrink: 0.005 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)' },

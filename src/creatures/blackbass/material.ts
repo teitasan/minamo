@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GAITS } from '../fish/gait';
 import { num } from '../fish/glsl';
 import { ARCH, FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, shadeFor, SHINE_THROUGH, skinNormal, spine, type WaterLight } from '../fish/light';
 import { LEVELS } from '../../world/look/level';
@@ -18,7 +19,7 @@ varying vec3 vTint;
 varying vec3 vWorld;
 varying float vGrown;
 
-${spine()}
+${spine(GAITS.trout)}
 ${ARCH}
 #define follow followArch
 // 岸で体を縮める。胴は長さを保った円弧、硬い頭と尾びれはその接線に沿わせる

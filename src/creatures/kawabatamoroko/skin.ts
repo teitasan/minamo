@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { KEEL, SHAPE, TAIL_ROOT } from './form';
@@ -208,7 +209,7 @@ export const KAWABATAMOROKO: FishPlan = {
   shape: SHAPE,
   details: SHOALING,
   // 雄は、雌より体高が低い
-  build: { slim: 0.86, low: 0.82, eye: 1.26, grown: [0.16, 0.44], deepen: -0.05, anal: [1, 1], supple: [0.6, 0.2] },
+  build: { slim: 0.86, low: 0.82, eye: 1.26, grown: [0.16, 0.44], deepen: -0.05, anal: [1, 1], supple: [0.6, 0.2], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.34, gleam: 0.15 },
   scales: { size: 0.025, shrink: 0.007 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Supple } from '../arch';
 import type { Shape } from './form';
+import type { Gait } from './gait';
 import { num } from './glsl';
 import { gapeMove, headMove } from './jaw';
 import { ARCH, FIN_LOOK, LIT, patch, PLACE, RAY_BULGE, REFLECT_ONLY, shadeFor, SHINE_THROUGH, skinNormal, spine, type WaterLight } from './light';
@@ -40,9 +41,11 @@ export interface Build {
   readonly anal: readonly [front: number, rear: number];
   /** 背骨のしなやかさ（左右, 上下）。胴が長いほど大きく、体高があるほど小さい */
   readonly supple: Supple;
+  /** 泳ぎの波の形 */
+  readonly gait: Gait;
 }
 
-const moves = ({ slim, low, eye, grown: [from, to], deepen, anal }: Build, shape: Shape) => /* glsl */ `
+const moves = ({ slim, low, eye, grown: [from, to], deepen, anal, gait }: Build, shape: Shape) => /* glsl */ `
 attribute vec4 aMove;  // 位相, 強さ, 曲がり, ひれを張って止まる強さ
 attribute vec4 aGape;  // 口, のど, えら, 体の溜め
 attribute vec2 aLook;  // 装いの割合, 個体ごとの明るさ
@@ -54,7 +57,7 @@ varying vec3 vWorld;
 varying float vGrown;
 varying vec2 vLook;
 // 飛び出す前は、体を S の字に曲げて溜める
-${spine(' + aGape.w * 0.085 * sin((t - 0.16) * 7.6) * smoothstep(0.1, 0.4, t)')}
+${spine(gait, ' + aGape.w * 0.085 * sin((t - 0.16) * 7.6) * smoothstep(0.1, 0.4, t)')}
 ${ARCH}
 #define follow followArch
 const float EYE_YOUNG = ${num(eye)};

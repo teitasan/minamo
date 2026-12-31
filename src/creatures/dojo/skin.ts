@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { BARBEL, NOSTRIL, SHAPE, TAIL_ROOT } from './form';
@@ -201,7 +202,7 @@ export const DOJO: FishPlan = {
   key: 'dojo',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.88, low: 0.88, eye: 1.4, grown: [0.35, 1], deepen: 0, anal: [1, 1], supple: [1, 0.9] },
+  build: { slim: 0.88, low: 0.88, eye: 1.4, grown: [0.35, 1], deepen: 0, anal: [1, 1], supple: [1, 0.9], gait: GAITS.eel },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.2, gleam: 0.05 },
   // うろこは見せないので、共通の部品に渡す値だけを置く
   scales: { size: 0.0092, shrink: 0.002 },

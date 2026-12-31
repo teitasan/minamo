@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, SHOULDER, TAIL_ROOT } from './form';
@@ -166,7 +167,7 @@ export const KUSAFUGU: FishPlan = {
   shape: SHAPE,
   // 口がごく小さいので、中ほどの細かさでは輪切りを増やさないと、口の面が足りなくなる
   details: { ...SHOALING, mid: { ...SHOALING.mid, rings: 30 } },
-  build: { slim: 0.96, low: 0.95, eye: 1.25, grown: [0.45, 1.1], deepen: 0, anal: [1, 1], supple: [0.42, 0.1] },
+  build: { slim: 0.96, low: 0.95, eye: 1.25, grown: [0.45, 1.1], deepen: 0, anal: [1, 1], supple: [0.42, 0.1], gait: GAITS.stiff },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.14, gleam: 0.14 },
   // うろこはない。水玉を並べる升目の大きさとして使い、後ろほど広げる
   scales: { size: 0.0175, shrink: -0.024 },

@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { CLEFT, SHAPE, TAIL_ROOT } from './form';
@@ -266,7 +267,7 @@ export const OSHOROKOMA: FishPlan = {
   // 渓流の最上流に数匹だけいる魚なので、単独の細かさにする
   details: LONE,
   // 尻びれの長さは雌雄でほぼ同じなので、縮めない
-  build: { slim: 0.88, low: 0.88, eye: 1.4, grown: [0.6, 1.9], deepen: 0.04, anal: [1, 1], supple: [0.75, 0.35] },
+  build: { slim: 0.88, low: 0.88, eye: 1.4, grown: [0.6, 1.9], deepen: 0.04, anal: [1, 1], supple: [0.75, 0.35], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.18, gleam: 0.09 },
   scales: { size: 0.0072, shrink: 0.0015 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

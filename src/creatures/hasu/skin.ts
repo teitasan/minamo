@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -255,7 +256,7 @@ export const HASU: FishPlan = {
   key: 'hasu',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.86, low: 0.85, eye: 1.26, grown: [0.6, 2.3], deepen: 0.09, anal: [0.5, 0.62], supple: [0.65, 0.25] },
+  build: { slim: 0.86, low: 0.85, eye: 1.26, grown: [0.6, 2.3], deepen: 0.09, anal: [0.5, 0.62], supple: [0.65, 0.25], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.32, gleam: 0.2 },
   scales: { size: 0.0176, shrink: 0.0068 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

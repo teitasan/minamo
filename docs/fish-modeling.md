@@ -245,6 +245,7 @@ Wikimedia Commons の分類（`https://commons.wikimedia.org/wiki/Category:<学�
 - 食べたあと、止まる、走り抜ける、身を翻す（`veer`）、首を振る（`shakes`、`shake`）、噛む（`chews`）のどれか。
 - 獲物を追わない食べ方（ついばむ、石を削る、ちぎる）があるか。
 - 胴の長さと体高。`build` の `supple: [左右, 上下]`（背骨のしなやかさ。0〜1）を、体つきの近い種に合わせて書く。頭の通った道を胴と尾が遅れてなぞる強さで、胴が長いほど大きく、体高があるほど小さい。上下は左右より大きくしない。目安は、ウナギ `[1, 1]`、サケの仲間 `[0.7, 0.3]`、フナ `[0.55, 0.15]`。`/sheet.html?of=<置き場所>&frames=12` に、`&act=曲がる&shots=上&zoom=1.6` と `&act=潜る&shots=横` を付けて見て、`&supple=0` を付けた棒のままの姿と比べる。
+- 泳ぎの波。`build` の `gait` に、体つきの近いものを [gait.ts](../src/creatures/fish/gait.ts) の `GAITS` から選んで書く。`eel` はウナギやドジョウ、`long` はナマズの仲間など胴の長い魚、`trout` はふつうの体つき、`deep` は体高のある魚、`stiff` はフグ。迷ったら `trout`。`/sheet.html?of=<置き場所>&act=動き&frames=6&shots=上` に、ふだんの `&effort=0.18` と全力の `&effort=1` を付けて、体が折れて見えないかを確かめる。
 
 値は、食べ方のいちばん近い種から写して変える。まず近い種の値で `/sheet.html?of=<置き場所>&act=噛みつき&habit=<近い種の id>&frames=24` を見て、`feeding.habits` に新しい種の行を書いたら、`habit=<新しい id>` に替えて見る。`plans.ts` に足す前は、`habit` を省くと止まる。
 

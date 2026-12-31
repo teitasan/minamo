@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -165,7 +166,7 @@ export const GINBUNA: FishPlan = {
   key: 'ginbuna',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.88, low: 0.9, eye: 1.3, grown: [0.5, 1.6], deepen: 0, anal: [1, 1], supple: [0.55, 0.15] },
+  build: { slim: 0.88, low: 0.9, eye: 1.3, grown: [0.5, 1.6], deepen: 0, anal: [1, 1], supple: [0.55, 0.15], gait: GAITS.deep },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.36, gleam: 0.17 },
   scales: { size: 0.0242, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)' },

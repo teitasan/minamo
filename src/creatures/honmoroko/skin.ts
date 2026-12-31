@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { BARBEL, SHAPE, TAIL_ROOT } from './form';
@@ -170,7 +171,7 @@ export const HONMOROKO: FishPlan = {
   key: 'honmoroko',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.85, eye: 1.32, grown: [0.35, 1.05], deepen: 0, anal: [1, 1], supple: [0.72, 0.3] },
+  build: { slim: 0.86, low: 0.85, eye: 1.32, grown: [0.35, 1.05], deepen: 0, anal: [1, 1], supple: [0.72, 0.3], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.42, gleam: 0.14 },
   scales: { size: 0.0208, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)' },

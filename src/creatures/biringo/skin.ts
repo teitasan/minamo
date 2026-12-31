@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -264,7 +265,7 @@ export const BIRINGO: FishPlan = {
   shape: SHAPE,
   details: SHOALING,
   // 卵を抱えた雌は、腹がふくらむぶん体高を増やす
-  build: { slim: 0.88, low: 0.84, eye: 1.22, grown: [0.2, 0.5], deepen: 0.06, anal: [0.92, 0.88], supple: [0.72, 0.35] },
+  build: { slim: 0.88, low: 0.84, eye: 1.22, grown: [0.2, 0.5], deepen: 0.06, anal: [0.92, 0.88], supple: [0.72, 0.35], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.34, gleam: 0.2 },
   scales: { size: 0.0145, shrink: 0.004 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

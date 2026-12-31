@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -197,7 +198,7 @@ export const OIKAWA: FishPlan = {
   key: 'oikawa',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.8, eye: 1.28, grown: [0.25, 0.85], deepen: 0.07, anal: [0.52, 0.85], supple: [0.65, 0.25] },
+  build: { slim: 0.86, low: 0.8, eye: 1.28, grown: [0.25, 0.85], deepen: 0.07, anal: [0.52, 0.85], supple: [0.65, 0.25], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.4, gleam: 0.13 },
   scales: { size: 0.0192, shrink: 0.0075 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

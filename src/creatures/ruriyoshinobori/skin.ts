@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -320,7 +321,7 @@ export const RURIYOSHINOBORI: FishPlan = {
   key: 'ruriyoshinobori',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.88, low: 0.88, eye: 1.28, grown: [0.3, 0.8], deepen: 0, anal: [0.86, 0.7], supple: [0.7, 0.35] },
+  build: { slim: 0.88, low: 0.88, eye: 1.28, grown: [0.3, 0.8], deepen: 0, anal: [0.86, 0.7], supple: [0.7, 0.35], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.1, gleam: 0.08 },
   scales: { size: 0.0205, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

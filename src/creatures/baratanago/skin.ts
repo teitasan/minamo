@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -240,7 +241,7 @@ export const BARATANAGO: FishPlan = {
   key: 'baratanago',
   shape: SHAPE,
   details: DETAILS,
-  build: { slim: 0.88, low: 0.82, eye: 1.32, grown: [0.25, 0.65], deepen: 0.045, anal: [0.9, 0.95], supple: [0.42, 0.1] },
+  build: { slim: 0.88, low: 0.82, eye: 1.32, grown: [0.25, 0.65], deepen: 0.045, anal: [0.9, 0.95], supple: [0.42, 0.1], gait: GAITS.deep },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.4, gleam: 0.14 },
   scales: { size: 0.0268, shrink: 0.007 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

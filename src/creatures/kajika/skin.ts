@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -243,7 +244,7 @@ export const KAJIKA: FishPlan = {
   shape: SHAPE,
   // 石の間に散らばって何匹も映り、体も小さいので、群れの魚と同じ細かさにする
   details: SHOALING,
-  build: { slim: 0.88, low: 0.88, eye: 1.28, grown: [0.4, 1.2], deepen: 0.02, anal: [0.9, 0.85], supple: [0.68, 0.3] },
+  build: { slim: 0.88, low: 0.88, eye: 1.28, grown: [0.4, 1.2], deepen: 0.02, anal: [0.9, 0.85], supple: [0.68, 0.3], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.08, gleam: 0.07 },
   // うろこはない。値は部品に渡すだけで、絵には使わない
   scales: { size: 0.02, shrink: 0.006 },

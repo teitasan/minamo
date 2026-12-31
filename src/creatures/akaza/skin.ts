@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { surfaceOf } from '../fish/form';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { BARBEL, CHIN_BARBEL, SHAPE, TAIL_ROOT } from './form';
@@ -184,7 +185,7 @@ export const AKAZA: FishPlan = {
   key: 'akaza',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.9, low: 0.88, eye: 1.45, grown: [0.4, 1], deepen: 0, anal: [1, 1], supple: [0.9, 0.55] },
+  build: { slim: 0.9, low: 0.88, eye: 1.45, grown: [0.4, 1], deepen: 0, anal: [1, 1], supple: [0.9, 0.55], gait: GAITS.long },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.08, gleam: 0.03 },
   // うろこはないので、共通の部品に渡す値だけを置く
   scales: { size: 0.01, shrink: 0.002 },

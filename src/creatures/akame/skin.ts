@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { LIP, SHAPE, SHINE, TAIL_ROOT } from './form';
@@ -256,7 +257,7 @@ export const AKAME: FishPlan = {
   key: 'akame',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.86, low: 0.94, eye: 1.55, grown: [1.5, 6], deepen: 0, anal: [1, 1], supple: [0.55, 0.15] },
+  build: { slim: 0.86, low: 0.94, eye: 1.55, grown: [1.5, 6], deepen: 0, anal: [1, 1], supple: [0.55, 0.15], gait: GAITS.deep },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.38, gleam: 0.18 },
   scales: { size: 0.0162, shrink: 0.0058 },
   coat: { shared: SHARED, plain: 'coat(vAt, 1.0)', dress: 'coat(vAt, 0.0)' },

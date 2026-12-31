@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { KEEL, SHAPE, TAIL_ROOT } from './form';
@@ -155,7 +156,7 @@ export const WATAKA: FishPlan = {
   key: 'wataka',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.84, low: 0.82, eye: 1.34, grown: [0.6, 2.2], deepen: 0, anal: [1, 1], supple: [0.68, 0.27] },
+  build: { slim: 0.84, low: 0.82, eye: 1.34, grown: [0.6, 2.2], deepen: 0, anal: [1, 1], supple: [0.68, 0.27], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.34, gleam: 0.16 },
   scales: { size: 0.0152, shrink: 0.0052 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)' },

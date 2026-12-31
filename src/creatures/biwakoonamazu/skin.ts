@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { surfaceOf } from '../fish/form';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { ANAL_RAYS, BARBEL, CHIN_BARBEL, LIP, SHAPE, TAIL_ROOT } from './form';
@@ -205,7 +206,7 @@ export const BIWAKOONAMAZU: FishPlan = {
   key: 'biwakoonamazu',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.84, low: 0.88, eye: 1.45, grown: [1.2, 7], deepen: 0, anal: [1, 1], supple: [0.85, 0.5] },
+  build: { slim: 0.84, low: 0.88, eye: 1.45, grown: [1.2, 7], deepen: 0, anal: [1, 1], supple: [0.85, 0.5], gait: GAITS.long },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.32, gleam: 0.05 },
   // うろこはないので、共通の部品に渡す値だけを置く
   scales: { size: 0.01, shrink: 0.002 },

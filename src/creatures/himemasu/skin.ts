@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { CLEFT, KYPE, SHAPE, TAIL_ROOT } from './form';
@@ -208,7 +209,7 @@ export const HIMEMASU: FishPlan = {
   shape: SHAPE,
   // 湖の沖を数匹で泳ぎ、近くでは大きく映るので、単独の細かさにする
   details: LONE,
-  build: { slim: 0.86, low: 0.86, eye: 1.36, grown: [0.8, 2.8], deepen: 0.2, anal: [1, 1], supple: [0.7, 0.3] },
+  build: { slim: 0.86, low: 0.86, eye: 1.36, grown: [0.8, 2.8], deepen: 0.2, anal: [1, 1], supple: [0.7, 0.3], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.34, gleam: 0.2 },
   scales: { size: 0.0092, shrink: 0.0026 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

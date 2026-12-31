@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { surfaceOf } from '../fish/form';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { ANAL_RAYS, BARBEL, CHIN_BARBEL, SHAPE, TAIL_ROOT } from './form';
@@ -218,7 +219,7 @@ export const NAMAZU: FishPlan = {
   key: 'namazu',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.86, low: 0.86, eye: 1.5, grown: [0.8, 3.6], deepen: 0, anal: [1, 1], supple: [0.9, 0.6] },
+  build: { slim: 0.86, low: 0.86, eye: 1.5, grown: [0.8, 3.6], deepen: 0, anal: [1, 1], supple: [0.9, 0.6], gait: GAITS.long },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.1, gleam: 0.03 },
   // うろこはないので、共通の部品に渡す値だけを置く
   scales: { size: 0.01, shrink: 0.002 },

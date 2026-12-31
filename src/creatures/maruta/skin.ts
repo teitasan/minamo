@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -209,7 +210,7 @@ export const MARUTA: FishPlan = {
   key: 'maruta',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.86, eye: 1.42, grown: [1, 3.8], deepen: 0.02, anal: [1, 1], supple: [0.65, 0.25] },
+  build: { slim: 0.86, low: 0.86, eye: 1.42, grown: [1, 3.8], deepen: 0.02, anal: [1, 1], supple: [0.65, 0.25], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.34, gleam: 0.13 },
   scales: { size: 0.0121, shrink: 0.003 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

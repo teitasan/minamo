@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { BARBEL, SHAPE, TAIL_ROOT } from './form';
@@ -191,7 +192,7 @@ export const TAMOROKO: FishPlan = {
   key: 'tamoroko',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.85, eye: 1.32, grown: [0.3, 0.9], deepen: 0, anal: [1, 1], supple: [0.65, 0.25] },
+  build: { slim: 0.86, low: 0.85, eye: 1.32, grown: [0.3, 0.9], deepen: 0, anal: [1, 1], supple: [0.65, 0.25], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.22, gleam: 0.08 },
   scales: { size: 0.0222, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)' },

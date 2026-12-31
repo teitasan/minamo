@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { surfaceOf } from '../fish/form';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { LIP, SHAPE, TAIL_ROOT } from './form';
@@ -226,7 +227,7 @@ export const DONKO: FishPlan = {
   key: 'donko',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.86, low: 0.88, eye: 1.4, grown: [0.5, 1.7], deepen: 0, anal: [1, 1], supple: [0.8, 0.4] },
+  build: { slim: 0.86, low: 0.88, eye: 1.4, grown: [0.5, 1.7], deepen: 0, anal: [1, 1], supple: [0.8, 0.4], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0, gleam: 0 },
   scales: { size: 0.0215, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'bodyColor(vAt, 0.0)', dress: 'bodyColor(vAt, 1.0)' },

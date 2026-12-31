@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { SHAPE } from './form';
@@ -231,7 +232,7 @@ export const KURODAI: FishPlan = {
   key: 'kurodai',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.88, low: 0.94, eye: 1.4, grown: [0.8, 3], deepen: 0, anal: [1, 1], supple: [0.52, 0.13] },
+  build: { slim: 0.88, low: 0.94, eye: 1.4, grown: [0.8, 3], deepen: 0, anal: [1, 1], supple: [0.52, 0.13], gait: GAITS.deep },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.46, gleam: 0.26 },
   scales: { size: 0.0168, shrink: 0.005 },
   coat: { shared: SHARED, plain: 'bodyColor(vAt)' },

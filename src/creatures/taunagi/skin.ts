@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { PLUG, SHAPE } from './form';
@@ -155,7 +156,7 @@ export const TAUNAGI: FishPlan = {
   key: 'taunagi',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.84, low: 0.84, eye: 1.45, grown: [1.2, 4], deepen: 0, anal: [1, 1], supple: [1, 1] },
+  build: { slim: 0.84, low: 0.84, eye: 1.45, grown: [1.2, 4], deepen: 0, anal: [1, 1], supple: [1, 1], gait: GAITS.eel },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.2, gleam: 0.12 },
   // うろこはないので、共通の部品に渡す値だけを置く
   scales: { size: 0.0092, shrink: 0.002 },

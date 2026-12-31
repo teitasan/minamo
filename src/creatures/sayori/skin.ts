@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { BEAK, BEAK_FROM, BEAK_TO, LIP_FALL, LIP_Y, SHAPE, TAIL_ROOT, UPPER_TIP } from './form';
@@ -154,7 +155,7 @@ export const SAYORI: FishPlan = {
   key: 'sayori',
   shape: SHAPE,
   details: DETAILS,
-  build: { slim: 0.84, low: 0.84, eye: 1.3, grown: [0.5, 1.8], deepen: 0, anal: [1, 1], supple: [0.8, 0.35] },
+  build: { slim: 0.84, low: 0.84, eye: 1.3, grown: [0.5, 1.8], deepen: 0, anal: [1, 1], supple: [0.8, 0.35], gait: GAITS.long },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.44, gleam: 0.24 },
   scales: { size: 0.0122, shrink: 0.003 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)' },

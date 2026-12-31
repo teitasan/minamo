@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { BARBEL, SHAPE, TAIL_ROOT } from './form';
@@ -191,7 +192,7 @@ export const ABURABOTE: FishPlan = {
   key: 'aburabote',
   shape: SHAPE,
   details: DETAILS,
-  build: { slim: 0.88, low: 0.84, eye: 1.32, grown: [0.25, 0.6], deepen: 0.03, anal: [0.9, 0.95], supple: [0.46, 0.11] },
+  build: { slim: 0.88, low: 0.84, eye: 1.32, grown: [0.25, 0.6], deepen: 0.03, anal: [0.9, 0.95], supple: [0.46, 0.11], gait: GAITS.deep },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.3, gleam: 0.07 },
   scales: { size: 0.0258, shrink: 0.007 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

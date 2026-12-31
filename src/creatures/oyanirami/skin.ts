@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { LONE, type FishPlan } from '../fish/plan';
 import { EYESPOT, LIP, SHAPE, TAIL_ROOT } from './form';
@@ -305,7 +306,7 @@ export const OYANIRAMI: FishPlan = {
   key: 'oyanirami',
   shape: SHAPE,
   details: LONE,
-  build: { slim: 0.86, low: 0.86, eye: 1.28, grown: [0.4, 1.1], deepen: 0.02, anal: [1, 1], supple: [0.55, 0.15] },
+  build: { slim: 0.86, low: 0.86, eye: 1.28, grown: [0.4, 1.1], deepen: 0.02, anal: [1, 1], supple: [0.55, 0.15], gait: GAITS.deep },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.3, gleam: 0.09 },
   scales: { size: 0.0185, shrink: 0.006 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)', dress: 'dressColor(vAt)' },

@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { BLOTCH, SHAPE, TAIL_ROOT } from './form';
@@ -178,7 +179,7 @@ export const BORA: FishPlan = {
   key: 'bora',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.9, eye: 1.4, grown: [0.8, 4], deepen: 0, anal: [1, 1], supple: [0.65, 0.3] },
+  build: { slim: 0.86, low: 0.9, eye: 1.4, grown: [0.8, 4], deepen: 0, anal: [1, 1], supple: [0.65, 0.3], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.34, gleam: 0.15 },
   // 縦に並ぶうろこは約38枚。もともと大きいので、本物の数のまま見せる
   scales: { size: 0.0184, shrink: 0.0035 },

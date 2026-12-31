@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { GAITS } from '../fish/gait';
 import { num, rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { LIP, SHAPE, TAIL_ROOT } from './form';
@@ -232,7 +233,7 @@ export const ITOYO: FishPlan = {
   key: 'itoyo',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.86, eye: 1.25, grown: [0.25, 0.7], deepen: 0.03, anal: [1, 1], supple: [0.6, 0.25] },
+  build: { slim: 0.86, low: 0.86, eye: 1.25, grown: [0.25, 0.7], deepen: 0.03, anal: [1, 1], supple: [0.6, 0.25], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.55, gleam: 0.14 },
   // うろこはない。値は部品に渡すだけで、絵には使わない
   scales: { size: 0.02, shrink: 0.006 },

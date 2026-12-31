@@ -1,3 +1,4 @@
+import { GAITS } from '../fish/gait';
 import { rgb } from '../fish/glsl';
 import { SHOALING, type FishPlan } from '../fish/plan';
 import { SHAPE, TAIL_ROOT } from './form';
@@ -143,7 +144,7 @@ export const WAKASAGI: FishPlan = {
   key: 'wakasagi',
   shape: SHAPE,
   details: SHOALING,
-  build: { slim: 0.86, low: 0.84, eye: 1.3, grown: [0.3, 1], deepen: 0, anal: [1, 1], supple: [0.7, 0.3] },
+  build: { slim: 0.86, low: 0.84, eye: 1.3, grown: [0.3, 1], deepen: 0, anal: [1, 1], supple: [0.7, 0.3], gait: GAITS.trout },
   finish: { eye: EYE, fins: FINS, film: FILM, silver: 0.4, gleam: 0.22 },
   scales: { size: 0.0158, shrink: 0.005 },
   coat: { shared: SHARED, plain: 'plainColor(vAt)' },
