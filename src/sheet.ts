@@ -22,6 +22,7 @@ import { floorHeight } from './world/terrain';
  *   cm=14          育った体長。young=4 は、若い個体の体長
  *   act=噛みつき   食べる動き（下の ACTS の名前）を、frames=12 枚のコマに分けて並べる。向きは shots で選ぶ。from=0.2 と to=0.6 で、見る所を絞れる
  *   act=動き       手足や尾の動きのひと回りを並べる。effort=0.3 で強さを選ぶ（0 は止まっている、1 は全力）
+ *   act=歩く・泳ぐ カメ、イモリ、サンショウウオの、ひと歩きとひと掻き。effort=0 は水中で止まっている間
  *   habit=frog     噛みつきの時間と強さに、どの種の値（CONFIG.feeding.habits）を使うか。plans.ts に足す前の種で使う
  *   zoom=1.4       枠を広げる。shift=0.1 は、枠を前へずらす。はさみや脚が体長より外へ出る種で使う
  *   foot=0.12      「水底」の撮り方で、体の原点を水底からどれだけ上に置くか（体長に対する割合）
@@ -98,6 +99,8 @@ const ACTS: Readonly<Record<string, (part: number, folder: string) => BitePose>>
   藻を拾う: (part) => ({ ...CALM, ...nibbleAt(part * 2, 0.3, 0) }),
   死骸を食べる: (part) => ({ ...CALM, ...nibbleAt(part * 2, 0.3, 1) }),
   動き: () => CALM,
+  歩く: () => CALM,
+  泳ぐ: () => ({ ...CALM, brake: 1 }),
   // しなやかさは supple= で変えられる
   潜る: (part) => ({ ...CALM, pitch: courseAt.潜る(part) }),
   曲がる: (part) => ({ ...CALM, yaw: courseAt.曲がる(part) }),
@@ -199,6 +202,7 @@ function shoot(shoal: Shoal, shot: Shot & { readonly part?: number }): HTMLCanva
       {
         position: position.clone(), yaw: alone ? yaw : (a - 0.5) * 0.8, pitch, roll,
         scale: its / 10, swimPhase: phase + n * 1.7, swimEffort: Math.max(effort, kick),
+        ...(act === '歩く' || act === '泳ぐ' ? { swimEffort: Number(params.get('effort') ?? 1), swimDepth: 1, finPhase: shot.part } : {}),
       },
       { ...(alone ? { dress, tone: 1 } : shoal.look(its, scatter(n, 4))), bend: bend + lean, arch }, gape,
     );
@@ -244,7 +248,7 @@ for (const name of names) {
       const part = begin + ((end - begin) * i) / Math.max(1, frames - 1);
       const figure = document.createElement('figure');
       const label = [...(folders.length > 1 ? [folder] : []), act ? part.toFixed(2) : name].join(' ');
-      figure.append(shoot(shoal, act ? { ...shot, part, pose: ACTS[act]!(part, folder), phase: act === '動き' ? part * Math.PI * 2 : 1 + part * 10 } : shot), Object.assign(document.createElement('figcaption'), { textContent: label }));
+      figure.append(shoot(shoal, act ? { ...shot, part, pose: ACTS[act]!(part, folder), phase: act === '動き' || act === '泳ぐ' ? part * Math.PI * 2 : 1 + part * 10 } : shot), Object.assign(document.createElement('figcaption'), { textContent: label }));
       main.append(figure);
     }
   }

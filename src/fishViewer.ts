@@ -5,6 +5,7 @@ import { biteAt, biteEnds, CALM, habitOf, leadOf, nibbleAt, scrapeAt, shutAt, ty
 import { Gulp } from './creatures/blackbass/gulp';
 import { BlackBass, createBassParts } from './creatures/blackbass/model';
 import { BassMotion } from './creatures/blackbass/motion';
+import { gaitOf, limbsFrom, limbsOf, stepLimbs } from './creatures/limbs';
 import { PLANS } from './creatures/plans';
 import { LEVELS, Shoal } from './creatures/shoal';
 import { SPECIES, type Species } from './creatures/species';
@@ -24,7 +25,7 @@ const parts = createBassParts(renderer);
 const fish = new BlackBass(parts, scenery.light, 1);
 const CROWD = 24;
 /** ほかの生き物 */
-const others = SPECIES.map((species) => ({ ...species, shoal: new Shoal(renderer, PLANS[species.id], parts.surroundings, scenery.light, CROWD) }));
+const others = SPECIES.map((species) => ({ ...species, limbs: limbsOf(species.id) && limbsFrom(limbsOf(species.id)!, 0), shoal: new Shoal(renderer, PLANS[species.id], parts.surroundings, scenery.light, CROWD) }));
 const gulp = new Gulp(scenery.light.glow);
 scene.add(fish.group, gulp.points, ...others.map(({ shoal }) => shoal.group));
 const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 250);
@@ -172,6 +173,12 @@ renderer.setAnimationLoop((now) => {
   others.forEach(({ shoal, ...species }, i) => {
     shoal.only = detail.selectedIndex > 0 ? LEVELS[detail.selectedIndex - 1]! : null;
     shoal.begin(camera.position);
+    // カメやイモリは、強さ50%までが歩き、それより上が泳ぎ
+    const gait = species.limbs && gaitOf(species.limbs);
+    if (species.limbs && i === picked) {
+      const speed = species.cruise * (power < 0.5 ? species.limbs.habit.walk * power * 2 : power * 2 - 1);
+      stepLimbs(species.limbs, dt, { scale, cruise: species.cruise, speed, above: power < 0.5 ? 0 : scale, forward: speed * dt, turn: 0 });
+    }
     for (let n = 0; i === picked && n < Math.round(crowd.valueAsNumber); n++) {
       // 1匹目は真ん中に置き、残りは群れらしくばらつかせる。装いは雄だけ
       const [a, b, c] = [Math.sin(n * 12.9) * 43758.5, Math.sin(n * 78.2) * 43758.5, Math.sin(n * 37.7) * 43758.5].map((x) => x - Math.floor(x)) as [number, number, number];
@@ -179,9 +186,9 @@ renderer.setAnimationLoop((now) => {
       const { dress: worn, tone } = shoal.look(size.valueAsNumber, n === 0 ? 0 : c);
       const { yaw: aside, pitch, roll, bend, kick, ...gape } = feedingOf(species);
       shoal.add(
-        { position, yaw: aside + (n === 0 ? 0 : (a - 0.5) * 0.5), pitch, roll, scale, swimPhase: stroke.phase + n * 1.7, swimEffort: power, swimDepth: kick === 0 ? stroke.depth : Math.max(stroke.depth, kick), finPhase: stroke.fin + n * 1.7 },
+        { position, yaw: aside + (n === 0 ? 0 : (a - 0.5) * 0.5), pitch, roll, scale, swimPhase: stroke.phase + n * 1.7, swimEffort: power, swimDepth: kick === 0 ? stroke.depth : Math.max(stroke.depth, kick), finPhase: stroke.fin + n * 1.7, ...gait?.stance },
         { dress: n === 0 ? dress.valueAsNumber : worn, tone: n === 0 ? 1 : tone, bend: species.sideways ? 1 : motion.bend + bend },
-        gape,
+        gait ? { ...gape, brake: gait.brake } : gape,
       );
     }
     shoal.end();

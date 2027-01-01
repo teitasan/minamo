@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { CONFIG } from '../../config';
 import { num, rgb } from '../fish/glsl';
 import { build, NOSTRIL } from '../imori/form';
 import { motionOf } from '../imori/motion';
@@ -74,8 +75,9 @@ float relief(vec3 at, vec4 rig, vec2 plate) {
 export const KASUMISANSHO: ShellPlan = {
   key: 'kasumisansho',
   build: build(SHAPE),
-  motion: motionOf(SHAPE, { stride: [0.46, 0.43], lift: 0.38, sway: 0.018, sweep: 0.12, gape: 0.4, raise: 0.28, gulp: 0.017, breath: 0.0022 }),
+  motion: motionOf(SHAPE, { habit: CONFIG.limbs.kinds.salamander, lift: 0.028, stand: 0.008, sway: 0.026, sweep: 0.12, gape: 0.4, raise: 0.28, gulp: 0.017, breath: 0.0022 }),
   surface: SURFACE,
+  supple: [0.85, 0.6],
   wet: [0.22, 0.42],
   look: (size, quirk) => ({ dress: quirk < 0.45 ? smoothstep(size, 5, 7.5) : 0.1, tone: 0.86 + 0.28 * ((quirk * 7.31) % 1) }),
 };

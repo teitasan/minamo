@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { CONFIG } from '../../config';
 import { num, rgb } from '../fish/glsl';
 import type { ShellPlan } from '../shell/plan';
 import { build, IMORI_SHAPE as SHAPE, NOSTRIL } from './form';
@@ -97,7 +98,8 @@ float relief(vec3 at, vec4 rig, vec2 plate) {
 export const IMORI: ShellPlan = {
   key: 'imori',
   build: build(SHAPE),
-  motion: motionOf(SHAPE, { stride: [0.5, 0.45], lift: 0.4, sway: 0.016, sweep: 0.12, gape: 0.4, raise: 0.24, gulp: 0.016, breath: 0.0016, guise: TAIL }),
+  motion: motionOf(SHAPE, { habit: CONFIG.limbs.kinds.newt, lift: 0.032, stand: 0.01, sway: 0.026, sweep: 0.12, gape: 0.4, raise: 0.24, gulp: 0.016, breath: 0.0016, guise: TAIL }),
   surface: SURFACE,
+  supple: [0.85, 0.6],
   look: (size, quirk) => ({ dress: quirk < 0.4 ? smoothstep(size, 8, 10) : 0, tone: 0.9 + 0.2 * ((quirk * 7.31) % 1) }),
 };

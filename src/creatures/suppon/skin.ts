@@ -1,3 +1,4 @@
+import { CONFIG } from '../../config';
 import { num, rgb } from '../fish/glsl';
 import { buildTurtle, PIECE } from '../kusagame/form';
 import { turtleMotion, turtleSkin } from '../kusagame/skin';
@@ -164,7 +165,7 @@ float relief(vec3 at, vec4 rig, vec2 plate) {
 export const SUPPON: ShellPlan = {
   key: 'suppon',
   build: (mold, level) => buildTurtle(mold, level, SHAPE),
-  motion: turtleMotion(SHAPE, { tuck: 0.28, strike: 0.13, drop: 0.004, gape: 0.6, flutter: 0.015, lift: [-0.06, -0.16] }),
+  motion: turtleMotion(SHAPE, { habit: CONFIG.limbs.kinds.softshell, swing: 0.8, tuck: 0.28, strike: 0.13, drop: 0.004, gape: 0.6, flutter: 0.015, lift: [-0.06, -0.16] }),
   surface: SURFACE,
   // すむ所の底の色に合わせて、明るい砂色から泥色まである
   look: (_, quirk) => ({ dress: 0.35 + 0.65 * ((quirk * 3.17) % 1), tone: 0.92 + 0.16 * ((quirk * 7.31) % 1) }),

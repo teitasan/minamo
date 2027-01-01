@@ -1,5 +1,8 @@
 import { MathUtils, type Vector3 } from 'three';
+import { CONFIG } from '../../config';
 import { num, rgb } from '../fish/glsl';
+import type { LimbHabit } from '../limbs';
+import { homeOf, LIMBS, sweepOf } from '../shell/limbs';
 import type { ShellPlan } from '../shell/plan';
 import { buildTurtle, eyeOf, KUSAGAME_SHAPE, PIECE, shellOf, type Limb, type TurtleShape } from './form';
 
@@ -10,8 +13,13 @@ const point = ({ x, y, z }: Vector3) => `vec3(${[x, y, z].map(num).join()})`;
 const points = (list: readonly Vector3[]) => `vec3[${list.length}](${list.map(point).join()})`;
 const floats = (list: readonly number[]) => `float[${list.length}](${list.map(num).join()})`;
 
+/** 歩くときに、甲羅を持ち上げる高さ */
+const STAND = 0.018;
+
 /** 種ごとに違う、動きの大きさ */
 export interface Habits {
+  /** ひと歩きの長さと、足の着いている割合（CONFIG.limbs） */
+  readonly habit: LimbHabit;
   /** 首を縮めて頭が下がる長さ、突き出す長さ、縮めたときに低くなる高さ */
   readonly tuck: number;
   readonly strike: number;
@@ -22,65 +30,82 @@ export interface Habits {
   readonly flutter: number;
   /** 掻くときに脚を持ち上げる角度。水を戻す間と、押す間 */
   readonly lift: readonly [back: number, push: number];
+  /** 掻くときに脚を前後へ振る幅。ふつうのカメで 1 */
+  readonly swing?: number;
   /** 水底で待つ間、開けておく口の角度。舌の疑似餌を動かして、魚を誘う */
   readonly ambush?: number;
 }
 
-export function turtleMotion(shape: TurtleShape, { tuck, strike, drop, gape, flutter, lift, ambush }: Habits): string {
+export function turtleMotion(shape: TurtleShape, { habit: { stride, duty }, tuck, strike, drop, gape, flutter, lift, swing = 1, ambush }: Habits): string {
   const { head, fore, hind } = shape;
   const bends = [0.3, 0.57, 0.83];
   const axisAt = (s: number) => ({ x: 0, y: head.axis(s), z: 0.5 - s }) as Vector3;
   const each = (pick: (limb: Limb) => Vector3) => points([fore, hind].map(pick));
   const jaw = head.mouth[1] + 0.012;
+  const sweep = sweepOf(stride, duty);
   return /* glsl */ `
 bool piece(vec4 rig, float kind) { return abs(rig.x - kind) < 0.5; }
 const vec3 X = vec3(1, 0, 0), Y = vec3(0, 1, 0), Z = vec3(0, 0, 1);
 const vec3 HIP[2] = ${each(({ points: [hip] }) => hip)};
 const vec3 KNEE[2] = ${each(({ points: [, knee] }) => knee)};
 const vec3 WRIST[2] = ${each(({ points: [, , wrist] }) => wrist)};
+const vec3 HOME[2] = ${points([fore, hind].map((limb) => homeOf(limb.points, sweep, STAND)))};
 const vec3 SHIN[2] = ${each(({ points: [, knee, , tip] }) => tip.clone().sub(knee).normalize())};
 const vec3 PALM[2] = ${each(({ points: [, , wrist, tip], up }) => up.clone().cross(tip.clone().sub(wrist)).normalize())};
 const vec3 BENDS[3] = ${points(bends.map((k) => axisAt(lerp(head.root, head.nape, k))))};
 const float SHARES[3] = ${floats(bends)};
 const float ROOT = ${num(0.5 - head.root)}, NAPE = ${num(0.5 - head.nape)};
 
+${LIMBS}
 /** 首の曲げ伸ばし。share は付け根が 0、頭が 1 */
 void crane(inout vec3 p, inout vec3 n, float share, float wrap, vec3 move, vec4 feed, float swim) {
   float pull = min(1.0, abs(feed.w));
-  float turn = (move.z * 0.34 + 0.05 * sin(move.x * 0.21) * (1.0 - 0.6 * swim)) * (1.0 - pull);
-  float nod = (0.03 * sin(move.x * 0.13 + 1.3) - 0.07 * feed.x) * (1.0 - pull);
+  float turn = (move.z * 0.34 + 0.11 * sin(idleClock() * 0.15) * sin(idleClock() * 0.37) * (1.0 - 0.6 * swim)) * (1.0 - pull);
+  float nod = (0.03 * sin(idleClock() * 0.17 + 1.3) - 0.07 * feed.x) * (1.0 - pull);
   for (int i = 2; i >= 0; i--) {
     float part = smoothstep(SHARES[i] - 0.16, SHARES[i] + 0.16, share);
     hinge(p, n, BENDS[i], Y, turn * part);
     hinge(p, n, BENDS[i], X, nod * part);
   }
-  float reach = ${num(strike)} * feed.x + 0.03 * swim + 0.02 * smoothstep(0.4, 1.0, move.y) + 0.005 * sin(move.x * 0.17) - 0.014 * feed.z;
+  float reach = ${num(strike)} * feed.x + 0.03 * swim + 0.02 * smoothstep(0.4, 1.0, move.y) + 0.005 * sin(idleClock() * 0.23) - 0.014 * feed.z;
   p.z += reach * (1.0 - pull) * share - ${num(tuck)} * pull * mix(share, 0.4 * share, wrap);
   p.y -= ${num(drop)} * pull * share;
 }
 
+/** 水底を歩く。足をその場に置いたまま、体だけを前へ送る。対角の脚がそろう */
+void tread(inout vec3 p, inout vec3 n, vec4 rig, float power) {
+  int leg = int(rig.y + 0.5);
+  float side = sign(rig.w), walk = smoothstep(0.05, 0.5, power);
+  vec3 m = vec3(side, 1, 1);
+  vec2 pace = stepAt(aLook.w + rig.y * 0.52 + (side < 0.0 ? 0.5 : 0.0), ${num(duty)});
+  vec3 to = mix(WRIST[leg], HOME[leg], walk) * m + vec3(0.0, 0.035 * pace.y * walk - ${num(STAND)} * walk, ${num(sweep)} * aLook.z * pace.x);
+  vec3 share = vec3(smoothstep(0.0, 0.6, rig.z), smoothstep(0.75, 1.25, rig.z), smoothstep(1.75, 2.2, rig.z));
+  reachFor(p, n, HIP[leg] * m, KNEE[leg] * m, WRIST[leg] * m, to, share, 0.5 * pace.y * walk);
+  p.y += ${num(STAND)} * walk;
+}
+
 /** 脚で水を掻く。対角の脚がそろい、掻く間は水かきを立てて広げ、戻す間は寝かせてすぼめる */
-void paddle(inout vec3 p, inout vec3 n, vec4 rig, float beat, vec3 move, float swim, float hard) {
+void paddle(inout vec3 p, inout vec3 n, vec4 rig, float beat, vec3 move, float swim) {
   int leg = int(rig.y + 0.5);
   float side = sign(rig.w), along = rig.z;
   vec3 m = vec3(side, 1, 1);
   beat += (side > 0.0 ? 0.0 : 3.1416) + rig.y * 3.1416;
-  float push = smoothstep(-0.35, 0.65, sin(beat)), sweep = cos(beat), wide = mix(0.85, 1.25, hard);
+  // 押すときは速く、戻すときはゆっくり
+  beat -= 0.35 * cos(beat);
+  float push = smoothstep(-0.35, 0.65, sin(beat)), sweep = cos(beat), wide = ${num(swing)};
   vec3 across = PALM[leg] * m;
   p += across * dot(p - WRIST[leg] * m, across) * swim * mix(-0.3, 0.12, push) * smoothstep(2.0, 2.8, along);
   hinge(p, n, WRIST[leg] * m, Y, side * swim * smoothstep(1.7, 2.3, along) * (leg == 0 ? 0.55 * (1.0 - push) : 0.35 * (1.0 - push) - 0.3 * push));
   hinge(p, n, KNEE[leg] * m, SHIN[leg] * m, side * swim * 1.15 * push * smoothstep(0.8, 1.7, along));
   hinge(p, n, KNEE[leg] * m, Y, side * swim * 0.3 * (1.0 - push) * smoothstep(0.6, 1.4, along));
   hinge(p, n, HIP[leg] * m, Z, side * swim * mix(${num(lift[0])}, ${num(lift[1])}, push));
-  // 休む間は、前脚だけがわずかに位置を直す
-  float idle = (1.0 - swim) * (1.0 - rig.y) * 0.035 * sin(move.x * 0.19 + side);
   float stroke = leg == 0 ? 0.42 - 0.72 * sweep * wide : -0.2 - 0.62 * sweep * wide;
-  hinge(p, n, HIP[leg] * m, Y, side * (swim * stroke + idle) + move.z * 0.16 * (rig.y * 2.0 - 1.0) * -swim);
+  hinge(p, n, HIP[leg] * m, Y, side * swim * stroke + move.z * 0.16 * (rig.y * 2.0 - 1.0) * -swim);
 }
 
 void pose(inout vec3 p, inout vec3 n, vec4 rig, vec3 base, vec3 move, vec2 look, vec4 feed) {
-  float swim = smoothstep(0.02, 0.16, move.y), hard = smoothstep(0.25, 1.0, move.y);
-  float beat = move.x * 0.42;
+  // 水中で止まっている間も、小さく掻いて釣り合いを取る
+  float swim = aMove.w, beat = move.x, strong = swim * mix(0.3, 1.0, move.y), walk = (1.0 - swim) * smoothstep(0.05, 0.5, move.y);
   if (rig.x > ${num(PIECE.collar - 0.5)} && rig.x < ${num(PIECE.lid + 0.5)}${ambush ? ` || piece(rig, ${num(PIECE.lure)})` : ''}) {
     float s = 0.5 - p.z, share = clamp((p.z - ROOT) / (NAPE - ROOT), 0.0, 1.0);
     bool collar = piece(rig, ${num(PIECE.collar)});
@@ -98,27 +123,36 @@ void pose(inout vec3 p, inout vec3 n, vec4 rig, vec3 base, vec3 move, vec2 look,
       p.x *= 1.0 + 6.0 * swell * low;
 ${ambush ? /* glsl */ `
       // 待つ間は口を開けて、舌だけをくねらせる。食べる動きが始まったら、そちらに任せる
-      float wait = (1.0 - swim) * (1.0 - min(1.0, abs(feed.w) + feed.y + feed.z)) * mix(0.25, 1.0, smoothstep(-0.75, -0.2, sin(move.x * 0.06 + 1.5)));
+      float wait = (1.0 - swim) * (1.0 - walk) * (1.0 - min(1.0, abs(feed.w) + feed.y + feed.z)) * mix(0.25, 1.0, smoothstep(-0.75, -0.2, sin(idleClock() * 0.08 + 1.5)));
       if (piece(rig, ${num(PIECE.lure)})) {
-        p.x += 0.016 * rig.z * sin(move.x * 1.5 - rig.z * 2.6 + rig.w) * wait;
-        p.y += 0.009 * rig.z * (1.0 + sin(move.x * 1.1 + rig.w * 1.7)) * wait;
+        p.x += 0.016 * rig.z * sin(idleClock() * 2.0 - rig.z * 2.6 + rig.w) * wait;
+        p.y += 0.009 * rig.z * (1.0 + sin(idleClock() * 1.47 + rig.w * 1.7)) * wait;
       }
       float open_ = max(${num(gape)} * feed.x, ${num(ambush)} * wait);` : ''}
       if (piece(rig, ${num(PIECE.jaw)}) || piece(rig, ${num(PIECE.mouth)})${ambush ? ` || piece(rig, ${num(PIECE.lure)})` : ''}) hinge(p, n, vec3(0.0, ${num(head.axis(jaw) + head.lips(jaw))}, ${num(0.5 - jaw)}), X, ${ambush ? 'open_' : `${num(gape)} * feed.x`} * rig.y);
     }
     crane(p, n, share, collar ? 1.0 : 0.0, move, feed, swim);
   } else if (piece(rig, ${num(PIECE.leg)}) || piece(rig, ${num(PIECE.claw)})) {
-    paddle(p, n, rig, beat, move, swim, hard);
+    vec3 q = p, m = n;
+    if (swim < 0.999) tread(q, m, rig, move.y);
+    paddle(p, n, rig, beat, move, strong);
+    p = mix(q, p, swim);
+    n = normalize(mix(m, n, swim));
   } else if (piece(rig, ${num(PIECE.tail)})) {
-    hinge(p, n, base, Y, (0.1 * sin(move.x * 0.15) + 0.2 * swim * sin(beat) - 0.5 * move.z) * rig.z);
+    hinge(p, n, base, Y, (0.1 * sin(idleClock() * 0.2) + 0.2 * strong * sin(beat) - 0.5 * move.z) * rig.z);
   }${flutter > 0 ? /* glsl */ ` else if (rig.x < ${num(PIECE.lip + 0.5)}) {
     // 柔らかい縁は、後ろ脚の動きに少し遅れて波打つ
     float loose = smoothstep(0.62, 1.0, rig.z);
     float wave = sin(beat * 2.0 - rig.y * 5.0 + 0.6) * 0.6 + sin(beat - rig.y * 3.0) * clamp(p.x / 0.16, -1.0, 1.0) * 0.5;
-    p.y += ${num(flutter)} * loose * loose * mix(0.25, 1.0, smoothstep(0.3, 0.9, rig.y)) * wave * mix(0.12, mix(0.8, 1.3, hard), swim);
+    p.y += ${num(flutter)} * loose * loose * mix(0.25, 1.0, smoothstep(0.3, 0.9, rig.y)) * wave * mix(0.12, 1.05, strong);
   }` : ''}
+  // 歩く間は、甲羅を水底から浮かせ、踏み出す側へ少し傾ける
+  if (!piece(rig, ${num(PIECE.leg)}) && !piece(rig, ${num(PIECE.claw)})) {
+    p.y += ${num(STAND)} * walk;
+    hinge(p, n, vec3(0), Z, 0.03 * walk * sin(aLook.w * 6.28319));
+  }
   // 掻くたびに、体が少し揺れる
-  float rock = swim * mix(0.5, 1.0, hard);
+  float rock = strong;
   hinge(p, n, vec3(0), Y, 0.035 * rock * sin(beat));
   hinge(p, n, vec3(0), Z, 0.035 * rock * sin(beat + 1.1));
   p.y += 0.004 * rock * sin(beat * 2.0);
@@ -421,7 +455,7 @@ float relief(vec3 at, vec4 rig, vec2 plate) {
 export const KUSAGAME: ShellPlan = {
   key: 'kusagame',
   build: (mold, level) => buildTurtle(mold, level, KUSAGAME_SHAPE),
-  motion: turtleMotion(KUSAGAME_SHAPE, { tuck: 0.262, strike: 0.075, drop: 0.018, gape: 0.62, flutter: 0, lift: [0.3, 0.1] }),
+  motion: turtleMotion(KUSAGAME_SHAPE, { habit: CONFIG.limbs.kinds.pondturtle, tuck: 0.262, strike: 0.075, drop: 0.018, gape: 0.62, flutter: 0, lift: [0.3, 0.1] }),
   surface: SURFACE,
   // 育った雄だけが、少しずつ黒くなる
   look: (size, quirk) => ({ dress: quirk < 0.45 ? 1 - smoothstep(size, 17, 21) : 1, tone: 0.9 + 0.2 * ((quirk * 7.31) % 1) }),

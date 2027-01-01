@@ -1,3 +1,4 @@
+import { CONFIG } from '../../config';
 import { num, rgb } from '../fish/glsl';
 import { PIECE } from '../kusagame/form';
 import { scuteLines, turtleMotion, turtleSkin } from '../kusagame/skin';
@@ -190,7 +191,7 @@ export const WANIGAME: ShellPlan = {
   key: 'wanigame',
   build: buildWanigame,
   // 頭が大きく、甲羅の中へは引き込めない
-  motion: turtleMotion(SHAPE, { tuck: 0.07, strike: 0.11, drop: 0.01, gape: 0.85, flutter: 0, lift: [0.3, 0.1], ambush: 0.62 }),
+  motion: turtleMotion(SHAPE, { habit: CONFIG.limbs.kinds.alligatorsnapper, tuck: 0.07, strike: 0.11, drop: 0.01, gape: 0.85, flutter: 0, lift: [0.3, 0.1], ambush: 0.62 }),
   surface: SURFACE,
   wet: [0.1, 0.42],
   // 藻のかぶり方と地の色は、個体ごとに違う

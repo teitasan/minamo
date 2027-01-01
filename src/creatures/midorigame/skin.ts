@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { CONFIG } from '../../config';
 import { num, rgb } from '../fish/glsl';
 import { buildTurtle, PIECE } from '../kusagame/form';
 import { scuteLines, turtleMotion, turtleSkin } from '../kusagame/skin';
@@ -241,7 +242,7 @@ float relief(vec3 at, vec4 rig, vec2 plate) {
 export const MIDORIGAME: ShellPlan = {
   key: 'midorigame',
   build: (mold, level) => buildTurtle(mold, level, SHAPE),
-  motion: turtleMotion(SHAPE, { tuck: 0.257, strike: 0.075, drop: 0.016, gape: 0.62, flutter: 0, lift: [0.3, 0.1] }),
+  motion: turtleMotion(SHAPE, { habit: CONFIG.limbs.kinds.slider, tuck: 0.257, strike: 0.075, drop: 0.016, gape: 0.62, flutter: 0, lift: [0.3, 0.1] }),
   surface: SURFACE,
   // 若いほど鮮やかで、大きな雄には黒ずむものがいる
   look: (size, quirk) => ({ dress: 1 - smoothstep(size, 9, 25) * (quirk < 0.35 ? 1 : 0.3), tone: 0.92 + 0.18 * ((quirk * 7.31) % 1) }),

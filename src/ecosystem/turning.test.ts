@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { shortestTurn } from '../core/angles';
 import { speciesOf, type SpeciesId } from '../creatures/species';
 import { seeded } from '../world/layout';
-import { createObstacles } from '../world/obstacles';
+import { createObstacles, type Obstacles } from '../world/obstacles';
 import { floorHeight } from '../world/terrain';
 import { createCreature, footing } from './creature';
 import { Ecosystem, type Visitor } from './ecosystem';
@@ -19,7 +19,7 @@ function turnBack(id: SpeciesId, size: number) {
   c.yaw = 0.3;
   c.goal.set(0, c.position.y, -40);
   c.goalTime = 60;
-  c.scrapeWait = 60;
+  c.scrapeWait = c.breathTime = 60;
   eco.creatures.push(c);
   let [seconds, travelled, fastest] = [0, 0, 0];
   while (Math.cos(c.yaw) > -0.9 && seconds < 20) {
@@ -120,5 +120,56 @@ test('留まる所へ着く魚は、手前から緩めて滑り込み、急に�
     }
     expect(slowest, id).toBeLessThan(0.2 * cruise);
     expect(c.position.distanceTo(c.goal), id).toBeLessThan(2 + 2 * c.scale);
+  }
+});
+
+test('カメとイモリの仲間も、その場で回らず、進みながら向きを変える', () => {
+  for (const [id, size] of [['newt', 10], ['slider', 22], ['giantsalamander', 60]] as const) {
+    const { seconds, lengths, fastest } = turnBack(id, size);
+    expect(seconds, id).toBeGreaterThan(0.8);
+    expect(seconds, id).toBeLessThan(20);
+    expect(lengths, id).toBeGreaterThan(0.3);
+    expect(fastest, id).toBeLessThan(4);
+  }
+});
+
+test('壁ぎわや隅でも、着いたと取り違えて真下へ沈まず、空いた方へ曲がりながら滑り下りる', () => {
+  const [x, z, half] = [0, 0, 15];
+  const room = (px: number, pz: number) => half - Math.max(Math.abs(px - x), Math.abs(pz - z));
+  const walls: Obstacles = {
+    ...open,
+    distance: (px, py, pz) => Math.min(open.distance(px, py, pz), room(px, pz)),
+    solidDistance: (px, py, pz) => Math.min(open.solidDistance(px, py, pz), room(px, pz)),
+    normal(p, out) {
+      if (open.distance(p.x, p.y, p.z) < room(p.x, p.z)) return open.normal(p, out);
+      const [dx, dz] = [x - p.x, z - p.z];
+      return Math.abs(dx) > Math.abs(dz) ? out.set(Math.sign(dx), 0, 0) : out.set(0, 0, Math.sign(dz));
+    },
+  };
+  for (const [id, size] of [['catfish', 48], ['giantsalamander', 60], ['alligatorsnapper', 68], ['pondturtle', 20], ['newt', 11]] as const) {
+    for (const corner of [false, true]) {
+      const eco = new Ecosystem(walls, () => false, seeded(6), {});
+      const c = createCreature(speciesOf(id), size, -1, new Vector3(x + half - 0.3, 0, corner ? z + half - 0.3 : z), seeded(5));
+      c.position.y = floorHeight(c.position.x, c.position.z) + 1.5 * c.scale;
+      c.yaw = corner ? Math.PI / 4 : Math.PI / 2;
+      c.restTime = 5;
+      c.scrapeWait = c.hungerTime = c.breathTime = 90;
+      eco.creatures.push(c);
+      const start = c.position.clone();
+      let [dropped, seconds, leaves] = [0, 0, Infinity];
+      const above = () => c.position.y - floorHeight(c.position.x, c.position.z) - footing(c);
+      for (; above() > 0.05 * c.scale && seconds < 70; seconds += DT) {
+        const before = c.position.clone();
+        eco.step(DT, nobody);
+        const down = before.y - c.position.y;
+        if (c.position.distanceTo(start) > c.scale / 2) leaves = Math.min(leaves, seconds);
+        // 体が水平に近いのに、進むより速く下りた高さ
+        if (c.pitch > -0.3 && down > Math.hypot(c.position.x - before.x, c.position.z - before.z)) dropped += down;
+      }
+      expect(seconds, `${id} ${corner}`).toBeLessThan(70);
+      // 隅で宙に浮いたままにならない
+      expect(leaves, `${id} ${corner}`).toBeLessThan(15);
+      expect(dropped / c.scale, `${id} ${corner}`).toBeLessThan(0.1);
+    }
   }
 });

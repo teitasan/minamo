@@ -5,9 +5,9 @@ import { LEVELS } from '../../world/look/level';
 import type { ShellPlan } from './plan';
 
 const ATTRIBUTES = /* glsl */ `
-attribute vec4 aMove;  // 位相, 強さ, 曲がり, 空き
+attribute vec4 aMove;  // 位相, 強さ, 曲がり, 泳いでいる割合（足で歩く種だけ）
 attribute vec4 aGape;  // 口元の脚の動き, はさみで支える割合, 引く力, 空き
-attribute vec2 aLook;  // 装いの割合, 個体ごとの明るさ
+attribute vec4 aLook;  // 装いの割合, 個体ごとの明るさ, 歩幅の割合, 歩みの位相（後ろの2つは足で歩く種だけ）
 attribute vec4 aRig;
 attribute vec3 aBase;
 attribute vec3 aTint;
@@ -33,18 +33,18 @@ vRest = position;
 vRig = aRig;
 vPlate = uv;
 vTint = aTint;
-vLook = aLook;
+vLook = aLook.xy;
 #ifdef USE_INSTANCING
   vGrown = length(instanceMatrix[0].xyz);
 #else
   vGrown = 1.0;
 #endif
-pose(p, n, aRig, aBase, aMove.xyz, aLook, aGape);
+pose(p, n, aRig, aBase, aMove.xyz, aLook.xy, aGape);
 vec3 objectNormal = n;
 `;
 
 /** 殻の材質。魚の肌と同じ光（水面の網目、映り込み、夜の暗さ）を受ける。色と動きは種ごとの GLSL で決める */
-export function createShellMaterial({ key, motion, surface, glow, wet = [0.27, 0.2] }: Omit<ShellPlan, 'build' | 'look'>, surroundings: THREE.Texture, light: WaterLight): THREE.MeshPhysicalMaterial {
+export function createShellMaterial({ key, motion, surface, glow, wet = [0.27, 0.2] }: Omit<ShellPlan, 'build' | 'look' | 'supple'>, surroundings: THREE.Texture, light: WaterLight): THREE.MeshPhysicalMaterial {
   const head = `${ATTRIBUTES}\n${motion}`;
   const material = new THREE.MeshPhysicalMaterial({ envMap: surroundings, roughness: 1, metalness: 0, clearcoat: wet[0], clearcoatRoughness: wet[1], side: THREE.DoubleSide });
   thinFilm(material, false);

@@ -5,7 +5,8 @@ import { STEP } from '../core/loop';
 import { biteAt, CALM, habitOf, nibbleAt, peckAt, rootAt, scrapeAt, swallowAt, uncoilAt, type BitePose } from '../creatures/bite';
 import type { WaterLight } from '../creatures/fish/light';
 import { PLANS } from '../creatures/plans';
-import { Shoal, type Gape, type Stance } from '../creatures/shoal';
+import { SHUT, Shoal, type Gape, type Stance } from '../creatures/shoal';
+import { gaitOf } from '../creatures/limbs';
 import type { Species, SpeciesId } from '../creatures/species';
 import { AREAS, stockOf } from '../world/areas';
 import { floorHeight, leanOnFloor } from '../world/terrain';
@@ -127,7 +128,7 @@ export function createEcosystemView(
       yaw: prey.yaw + shortestTurn(prey.yaw, yaw + flip) * drawn,
       pitch: MathUtils.lerp(prey.pitch, flip ? -pitch : pitch, drawn), roll: 0,
       scale, swimPhase: prey.swing.phase + bite.time * 12, swimEffort: 0.6 * (1 - sunk), finPhase: prey.swing.fin,
-    }, prey.size, prey.quirk, 0);
+    }, prey.size, prey.quirk, 0, prey.limbs ? { ...SHUT, brake: 1 } : undefined);
   };
   /** 見えない間は動きを追わない。次に映るときは、そのときの姿から始める */
   const tracked = new WeakSet<Creature>();
@@ -138,6 +139,8 @@ export function createEcosystemView(
   const bendOf = (c: Creature, dt: number) => {
     // 横に歩く種では、体の右と左のどちらへ進むかを渡す
     if (c.species.sideways) return -sideOf(c);
+    // カメは、首だけを先に行き先へ向ける
+    if (c.limbs) return c.limbs.gaze;
     const goal = MathUtils.clamp(((c.yaw - c.previousYaw) / STEP) * 0.3, -1, 1);
     const bend = MathUtils.damp(bends.get(c) ?? goal, goal, 7, dt);
     bends.set(c, bend);
@@ -210,14 +213,15 @@ export function createEcosystemView(
         tilted += c.scrape.pitch * press;
         position.addScaledVector(c.scrape.shift, c.scale * press);
       }
-      if (c.species.motion === 'bottom') {
+      if (c.species.motion === 'bottom' || (c.limbs && shoals.get(c.species.id)!.supple === STIFF)) {
         // 水底に立つ間は坂に沿い、跳ねて離れるほど、進む向きに戻る
-        const standing = 1 - MathUtils.smoothstep(position.y - floorHeight(position.x, position.z), 0.25 * c.scale, 0.8 * c.scale);
+        const standing = (1 - (c.limbs?.afloat ?? 0)) * (1 - MathUtils.smoothstep(position.y - floorHeight(position.x, position.z), 0.25 * c.scale, 0.8 * c.scale));
         const [lean, tip, height] = leanOnFloor(position.x, position.z, turned, c.scale * 0.3);
         tilted = MathUtils.lerp(tilted, lean, standing);
         tipped += tip * standing;
         position.y += (height - 1) * footing(c) * standing;
       }
+      const gait = c.limbs && gaitOf(c.limbs);
       const { supple } = shoals.get(c.species.id)!;
       let arch: Arch | undefined;
       if (supple !== STIFF) {
@@ -236,7 +240,8 @@ export function createEcosystemView(
         swimPhase: c.swing.phase, swimEffort: c.swimEffort,
         // 噛みつくときの蹴りは swing がしている。ついばみや石削りの小さな蹴りだけを足す
         swimDepth: c.bite || kick === 0 ? c.swing.depth : Math.max(c.swing.depth, kick), finPhase: c.swing.fin,
-      }, c.size, c.quirk, MathUtils.clamp(bendOf(c, dt) * (1 - supple[0]) + bend, -1.2, 1.2), gape, arch);
+        ...gait?.stance,
+      }, c.size, c.quirk, MathUtils.clamp(bendOf(c, dt) * (1 - supple[0]) + bend, -1.2, 1.2), gait ? { ...gape, brake: gait.brake } : gape, arch);
     }
     for (const { species, position: at, yaw, scale, time, quirk } of carcasses) {
       const share = presence(at, scale);

@@ -150,6 +150,30 @@ export const CONFIG = {
     calm: [4, 24], burst: 26, strokes: [2, 4], coast: [0.55, 0.34], vary: 0.2, deep: 0.6, strike: 1.1, slack: -0.75,
     gather: 16, relax: 10, fade: 4, settle: 3, from: 0.3, surge: 0.22, fin: 5.2,
   },
+  /**
+   * カメ、イモリ、サンショウウオの足と尾（creatures/limbs.ts）。見た目と、歩く速さに効く。
+   * lift は水底からどれだけ離れると泳ぎに移るか（体長に対する割合）、rush は歩く速さの何倍から泳ぐか。launch と land は、泳ぎと歩きへ移る速さ（毎秒）。
+   * gather は力の乗る速さ、short はゆっくり歩くときの歩幅の割合、arm はその場で回るときに足が動く半径。
+   * idle は水中で止まっている間に足を動かす回数（毎秒、体長10cmのとき）。hop より遠い行き先へは、水底から hover だけ浮いて泳ぐ（どちらも体長の倍率）。
+   * 水底で暮らす種は、dash 秒ほど泳いでは底に降り、pause 秒ほどとどまる（最短, 最長）。still はそのうち、足を止めている割合。walk が crawl 以上の種は、ふだんは泳がない。
+   * look は、曲がる前に首を行き先へ向ける速さ（毎秒）
+   *
+   * pivot は水底へ下りる途中で壁に行き当たり、進めないときに、足で掻いて向きを変える速さの上限（毎秒ラジアン）。
+   * kinds の walk は泳ぐ速さに対する歩く速さ、stride はひと歩きで進む長さ（体長に対する割合）、duty は足が水底に着いている割合、
+   * reach は水中でひと掻きに進む長さ（体長に対する割合）、top は掻く回数の上限（毎秒、体長10cmのとき）、swerve は向きを変える速さ（魚に対する割合）
+   */
+  limbs: {
+    lift: [0.05, 0.22], rush: [1.3, 1.9], launch: 7, land: 4, gather: 6, short: 0.45, arm: 0.15, idle: 0.35, hop: 5, hover: 0.25, dash: [1.5, 4], pause: [2, 7], still: 0.5, crawl: 0.7, look: 5, pivot: 0.3,
+    kinds: {
+      pondturtle: { walk: 0.45, stride: 0.26, duty: 0.62, reach: 1, top: 2.6, swerve: 0.5 },
+      slider: { walk: 0.45, stride: 0.26, duty: 0.62, reach: 1, top: 2.6, swerve: 0.5 },
+      softshell: { walk: 0.55, stride: 0.26, duty: 0.6, reach: 1.1, top: 3, swerve: 0.6 },
+      alligatorsnapper: { walk: 0.85, stride: 0.26, duty: 0.66, reach: 0.9, top: 2.4, swerve: 0.4 },
+      newt: { walk: 0.42, stride: 0.26, duty: 0.56, reach: 0.7, top: 4, swerve: 0.9 },
+      salamander: { walk: 0.45, stride: 0.26, duty: 0.56, reach: 0.7, top: 4, swerve: 0.9 },
+      giantsalamander: { walk: 0.8, stride: 0.22, duty: 0.56, reach: 0.4, top: 4, swerve: 1 },
+    },
+  },
   /** 主人公のほかの生き物の、食べる動き。見た目に効く。時間は秒 */
   feeding: {
     /**

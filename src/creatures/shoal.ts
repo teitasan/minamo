@@ -88,7 +88,7 @@ export class Shoal {
 
   constructor(renderer: THREE.WebGLRenderer, plan: Plan, surroundings: THREE.Texture, private readonly light: WaterLight, private readonly capacity: number) {
     this.look = plan.look;
-    this.supple = 'shape' in plan ? plan.build.supple : STIFF;
+    this.supple = ('shape' in plan ? plan.build.supple : plan.supple) ?? STIFF;
     this.parts = 'shape' in plan ? fishParts(renderer, plan, surroundings, light) : shellParts(plan, surroundings, light);
     this.tiers = Object.fromEntries(LEVELS.map((level) => [level, this.tier(level)])) as Record<Level, Tier>;
     this.dummy.rotation.order = 'YXZ';

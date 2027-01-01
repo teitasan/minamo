@@ -1,6 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import type { Species } from '../creatures/species';
+import { limbsFrom, limbsOf, type Limbs } from '../creatures/limbs';
 import { swingFrom, type Swing } from '../creatures/swing';
 import { fullVitals, type Vitals } from '../rules/vitals';
 import { growthTo, type Growth } from '../rules/growth';
@@ -139,6 +140,8 @@ export interface Creature extends Quarry {
   /** 尾の振り方と、泳ぎの強さ（0〜1） */
   readonly swing: Swing;
   swimEffort: number;
+  /** 水底を歩き、離れると泳ぐ種の足と尾。ほかの種は null */
+  readonly limbs: Limbs | null;
 }
 
 /**
@@ -169,6 +172,7 @@ export function createCreature(
 ): Creature {
   const yaw = random() * Math.PI * 2;
   const { life } = species;
+  const habit = limbsOf(species.id);
   const adult = adultSize(species, random(), G.adult);
   const c: Creature = {
     // 乱数を余分に使うと暮らしの結果まで変わるので、育つ大きさの端数から作る
@@ -195,6 +199,7 @@ export function createCreature(
     breathTime: (species.breath ?? 0) * ((adult * 100) % 1), airTime: 0, restTime: 0,
     leapTime: (species.leaps ?? 0) * (0.5 + ((adult * 10) % 1)), aloft: false, leaving: false,
     heedTime: 0, swimPhase: random() * 10, lunge: null, gliding: false, misses: 0, recoverTime: 0, push: 0, swing: swingFrom(quirkPhase(adult)), swimEffort: 0,
+    limbs: habit && limbsFrom(habit, (adult * 100) % 1),
   };
   resize(c, size);
   return c;

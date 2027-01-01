@@ -1,6 +1,7 @@
 import type { Texture } from 'three';
 import type { WaterLight } from '../fish/light';
 import { Mold } from '../fish/mold';
+import type { Supple } from '../arch';
 import type { Dresser, Level, Part } from '../shoal';
 import { createShellMaterial } from './material';
 
@@ -28,9 +29,11 @@ export interface ShellPlan {
   /** ぬれたつやの強さと粗さ。省けば [0.27, 0.2]。平たく広い背では、空の四角い映り込みが浮くので、粗くする */
   readonly wet?: readonly [amount: number, roughness: number];
   readonly look: Dresser;
+  /** 背骨のしなやかさ（arch.ts）。頭の通った道と水底の起伏に、胴と尾を沿わせる種だけ。motion で ARCH の followArch を使う */
+  readonly supple?: Supple;
 }
 
-export function shellParts({ build, ...plan }: ShellPlan, surroundings: Texture, light: WaterLight): readonly Part[] {
+export function shellParts({ build, supple: _, ...plan }: ShellPlan, surroundings: Texture, light: WaterLight): readonly Part[] {
   return [{
     material: createShellMaterial(plan, surroundings, light),
     geometry(level) {
