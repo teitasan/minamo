@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { speciesOf, type SpeciesId } from '../creatures/species';
 import { skyAt } from '../rules/day';
+import { POND } from '../world/areas';
 import { seeded } from '../world/layout';
 import { createObstacles } from '../world/obstacles';
 import { floorHeight } from '../world/terrain';
@@ -15,8 +16,11 @@ const NIGHT = 0;
 const open = createObstacles({ rocks: [], logs: [], weeds: [] });
 const nobody: Visitor = { position: new Vector3(0, 18, 0), velocity: new Vector3(), size: 10, alive: false };
 
-function setup(time: number, seed = 6) {
-  const eco = new Ecosystem(open, () => false, seeded(seed));
+/** 入り江と同じ形の水に、オイカワの群れを2つだけ置く。今の入り江にオイカワはいない */
+const SCHOOLS = { ...POND, stock: { minnow: { population: 28, crowd: 44, schools: 2 } } };
+
+function setup(time: number, seed = 6, area = POND) {
+  const eco = new Ecosystem(open, () => false, seeded(seed), {}, area);
   eco.sky = skyAt(time);
   const put = (id: SpeciesId, size: number, x: number, z: number, max = 100, school = -1) => {
     const y = id === 'shrimp' ? floorHeight(x, z) + 0.1 : 18;
@@ -62,10 +66,11 @@ test('小魚の群れは、夜になるとほどけて水面側へ上がる', ()
     let near = 0;
     const seeds = [1, 2, 3, 4];
     for (const seed of seeds) {
-      const { eco } = setup(time, seed);
+      const { eco } = setup(time, seed, SCHOOLS);
       eco.populate(nobody);
       for (let i = 0; i < 40 * 60; i++) eco.step(DT, nobody);
       const minnows = eco.creatures.filter((c) => c.species.id === 'minnow');
+      expect(minnows.length).toBeGreaterThan(20);
       for (const c of minnows) {
         height += c.position.y / minnows.length / seeds.length;
         const count = minnows.filter((o) => o !== c && o.position.distanceTo(c.position) < 5).length;

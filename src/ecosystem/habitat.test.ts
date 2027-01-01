@@ -36,14 +36,23 @@ test('全区間で予定した魚が出現し、動物食に依存する魚に�
 test('渓流上部と下部、入り江、河口の顔ぶれが違う', () => {
   const places = (id: Parameters<typeof speciesOf>[0]) =>
     AREAS.filter(area => stockOf(area, speciesOf(id)).population).map(area => area.id);
-  expect(places('amago')).toEqual(['ravine1']);
-  expect(places('cherrysalmon')).toContain('ravine2');
-  expect(places('cherrysalmon')).not.toContain('ravine1');
+  expect(places('dollyvarden')).toEqual(['ravine1']);
+  expect(places('amago')).toEqual(['ravine2']);
+  expect(places('cherrysalmon')).toContain('upstream1');
+  expect(places('minnow')).not.toContain('pond');
   expect(places('minnow')).not.toContain('estuary1');
   expect(places('bass')).not.toContain('pond');
   expect(places('taimen')).not.toContain('basin');
   expect(places('barbel')).toContain('lake');
-  expect(places('catfish')).toContain('midstream2');
+  expect(places('catfish')).toContain('midstream3');
+  expect(places('redclawcrab').every(id => /^(downstream|estuary)/.test(id))).toBe(true);
+});
+
+test('産地や役の重なる魚を、同じ水域に置かない', () => {
+  const pairs = [['taimen', 'akame'], ['dollyvarden', 'amago'], ['amago', 'cherrysalmon'], ['ricefish', 'mosquitofish'], ['bitterling', 'rosybitterling']] as const;
+  for (const area of AREAS)
+    for (const [a, b] of pairs)
+      expect(stockOf(area, speciesOf(a)).population > 0 && stockOf(area, speciesOf(b)).population > 0, `${area.id} ${a} ${b}`).toBe(false);
 });
 
 test('同じ水柱でもメダカは表層、ギンブナは底寄りを選ぶ', () => {

@@ -300,7 +300,7 @@ Wikimedia Commons の分類（`https://commons.wikimedia.org/wiki/Category:<学�
 | 同じく `SPECIES` | 手順 0 の値。同じ仲間の中の並びが、図鑑の並びになる | 止まらない。どこにも出ない |
 | [plans.ts](../src/creatures/plans.ts) の `PLANS` | `id` と、`skin.ts` から export したもの | 型検査で止まる |
 | [silhouettes.ts](../src/ui/loading/silhouettes.ts) | ローディング画面の影絵（下の方法で1行足す） | 型検査で止まる |
-| [areas.ts](../src/world/areas.ts) の `RAVINE_STOCK`、`MID_STOCK`、`LOW_STOCK` | 川の水域ごとの `some(始めの数, 混み合う数, 群れの数)` | 止まらない。川に1匹も出ない |
+| [areas.ts](../src/world/areas.ts) の `RAVINE_STOCK`、`MID_UPPER_STOCK`、`MID_LOWER_STOCK`、`LOW_STOCK` など | 川の水域ごとの `some(始めの数, 混み合う数, 群れの数)` | 止まらない。川に1匹も出ない |
 | [config.ts](../src/config.ts) の `feeding.habits` | 手順 6 の値。噛みつかない種は要らない | 止まらない。どの種とも同じ食べ方になる |
 | 既にいる種の `diet` | 手順 0 で決めた、新しい種を食べる相手 | 止まらない。誰にも食べられない |
 | `plans.ts` の `VIEWS` | 図鑑で真横から見ると形が分かりにくい種だけ | 止まらない |
