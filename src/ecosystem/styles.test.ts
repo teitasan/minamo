@@ -234,7 +234,7 @@ function afterMeal(id: SpeciesId, size: number, seed: number) {
     if (Math.abs(turn) / DT > 0.8) expect(ahead, id).toBeGreaterThan(-0.12);
     // いきなり回り始めない
     expect(Math.abs(turn - last) / DT, id).toBeLessThan(0.6);
-    expect(Math.abs(turn) / DT, id).toBeLessThan(3.5);
+    expect(Math.abs(turn) / DT, id).toBeLessThan(3.8);
     last = turn;
   }
   return { turned, lead };

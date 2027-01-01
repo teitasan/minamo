@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { CONFIG } from '../config';
-import { courseOf, glideOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from './turn';
+import { arrivalOf, courseOf, ebbOf, glideOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from './turn';
 
 const { lead, pace, still, drift, quick } = CONFIG.ecosystem.turn;
 const DT = 1 / 60;
@@ -72,4 +72,30 @@ test('水底へ下りる角度は、低くなるほど浅くなり、着くこ�
   expect(angles.at(-1)).toBeLessThan(0.15);
   // 鼻先（体の真ん中から体長の半分前）は、腹より先に着かない
   for (const above of [0.2, 0.5, 1]) expect(Math.sin(glideOf(above * 3, 3)) / 2).toBeLessThan(above);
+});
+
+test('止まるときは、初めに大きく落ちてだんだん緩み、大きい魚ほど長く滑る', () => {
+  /** 速さが4割へ落ちるまでの秒数 */
+  const seconds = (scale: number) => {
+    let [speed, time] = [3, 0];
+    for (; speed > 1.2; time += DT) speed -= ebbOf(speed, scale) * DT;
+    return time;
+  };
+  expect(ebbOf(1, 1)).toBeLessThan(ebbOf(3, 1));
+  expect(seconds(1)).toBeGreaterThan(0.6);
+  expect(seconds(4.5)).toBeGreaterThan(seconds(1) * 1.3);
+});
+
+test('行き先へは、緩めきれる速さで寄り、行き過ぎない', () => {
+  for (const scale of [0.3, 1, 5]) {
+    for (const firm of [false, true]) {
+      let [gap, speed] = [9, 3];
+      for (let t = 0; t < 40; t += DT) {
+        const wanted = Math.min(3, arrivalOf(gap, scale, firm));
+        speed = Math.max(wanted, speed - ebbOf(speed - wanted, scale) * (firm ? CONFIG.ecosystem.turn.firm : 1) * DT);
+        gap -= speed * DT;
+      }
+      expect(Math.abs(gap)).toBeLessThan(0.1);
+    }
+  }
 });

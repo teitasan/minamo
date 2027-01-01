@@ -14,7 +14,7 @@ import { roamingPace, worth } from '../rules/forage';
 import { grow, vigor } from '../rules/growth';
 import { fishStage, fitsMouth } from '../rules/fishStages';
 import { relationTo } from '../rules/size';
-import { courseOf, glideOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from '../rules/turn';
+import { arrivalOf, courseOf, ebbOf, glideOf, slipLeft, spinOf, tiltOf, tipOf, turnRate } from '../rules/turn';
 import { POND, settled, stockOf, type Area } from '../world/areas';
 import type { Current } from '../world/current';
 import type { Obstacles } from '../world/obstacles';
@@ -577,6 +577,7 @@ export class Ecosystem {
       if (species.hugs) this.hug(c, desired);
     }
 
+    c.checked = false;
     if (c.scrape || species.hugs || c.restTime > 0 || (species.breath && c.breathTime <= 0)) steep = true;
 
     // 石に口を当てる間と、休む間は、面を避けない。底に沿う魚が下りる間は、岩だけをよける。飛びかかる間も、底の近くの相手から逸れないよう、決めた線を進む
@@ -595,13 +596,13 @@ export class Ecosystem {
     const before = velocity.length();
     if (!arcs || !this.steer(c, desired, accel, steep, dt)) {
       const change = this.offset.subVectors(desired, velocity);
-      const limit = accel * dt;
+      const limit = (velocity.length() > desired.length() ? this.slowing(c, change.length(), accel) : accel) * dt;
       if (change.length() > limit) change.setLength(limit);
       c.push = change.length() / dt;
       velocity.add(change);
     } else c.push = Math.max(0, velocity.length() - before) / dt;
     if (!style || c.mode === 'wander' || desired.length() <= before) c.push = 0;
-    if (style && c.mode === 'wander' && velocity.length() > cruise * 1.5) this.skim(c, dt);
+    if (c.mode === 'wander' && (c.scrape || (calm && c.checked && !species.hugs) || (style && velocity.length() > cruise * 1.5))) this.skim(c, dt);
     stepBite(c, dt);
     stepPeck(c, dt);
     position.addScaledVector(velocity, dt).addScaledVector(c.flow, dt);
@@ -650,6 +651,12 @@ export class Ecosystem {
     // 横滑りが収まるまで続ける。途中でやめると、体の向きが滑っている向きへ引き戻される
     const slip = Math.abs(shortestTurn(yaw, Math.atan2(velocity.x, velocity.z)));
     return (c.wheeling = c.recoverTime > 0 || off > C.turn.sharp || (c.wheeling && (off > 0.2 || slip > 0.15)));
+  }
+
+  /** 遅くなるとき、毎秒どれだけ速さを落とせるか。ふだんは滑りながら緩める。飛び出した勢いは、水の抵抗に任せる */
+  private slowing(c: Creature, excess: number, accel: number): number {
+    if (c.mode !== 'wander' || c.velocity.length() > c.species.cruise * c.speed * 1.5) return accel;
+    return Math.min(accel, ebbOf(Math.max(0, excess), c.scale) * (c.scrape || c.checked ? C.turn.firm : 1));
   }
 
   /** 頭を上下へ傾ける */
@@ -705,7 +712,7 @@ export class Ecosystem {
     const speed = species.hugs || hovers ? swift : steep ? Math.max(swift, desired.length()) : Math.hypot(swift, clamp(desired.y, -steepest, steepest));
     const along = velocity.dot(nose);
     const left = slipLeft(velocity.length(), scale, dt);
-    velocity.addScaledVector(nose, -along).multiplyScalar(left).addScaledVector(nose, along + clamp(speed - along, -most, most));
+    velocity.addScaledVector(nose, -along).multiplyScalar(left).addScaledVector(nose, along + clamp(speed - along, -(c.whipTime > 0 ? most : this.slowing(c, along - speed, accel) * dt), most));
     if (species.hugs) {
       const free = MathUtils.smoothstep(this.heightOver(c) / scale, 0.08, 0.3);
       velocity.y = height + clamp(lerp(desired.y, hovers ? desired.y : pace * Math.tan(c.pitch), free) - height, -most, most);
@@ -925,7 +932,8 @@ export class Ecosystem {
     const lands = at === 'bed' && this.sinks(c);
     // 着くまでは、前へ進みながら近づく。下がれなくなったら、そこで休む
     if (lands || (at !== 'bed' && Math.abs(rise) > 0.1 + 0.2 * scale && c.velocity.length() > 0.2)) {
-      const pace = cruise * (lands ? 0.9 : 0.4);
+      // 着く前に緩め、着いた所でぴたりと止まらないようにする
+      const pace = cruise * (lands ? lerp(0.55, 0.9, clamp(this.heightOver(c) / (0.3 * scale), 0, 1)) : 0.4);
       desired.x = Math.sin(c.yaw) * pace;
       desired.z = Math.cos(c.yaw) * pace;
       if (lands) this.hug(c, desired);
@@ -995,13 +1003,13 @@ export class Ecosystem {
       const strokes = Math.floor(scrape.time / strokeTime + 0.55);
       scrape.time += dt;
       if (Math.floor(scrape.time / strokeTime + 0.55) > strokes) this.events.scraped?.(c, scrape.spot);
-      desired.multiplyScalar(4);
+      desired.multiplyScalar(arrivalOf(1, c.scale, true));
       if (scrape.time > scrapeEnds(c)) c.scrape = null;
     } else {
       scrape.patience -= dt;
       if (scrape.patience <= 0) c.scrape = null;
       // 着くところで止まるように、近づくほど遅くする
-      desired.multiplyScalar(Math.min(c.species.cruise * c.speed * 1.2, gap * 3 + 0.3) / gap);
+      desired.multiplyScalar(Math.min(c.species.cruise * c.speed * 1.2, arrivalOf(gap, c.scale, true) + 0.15) / gap);
     }
     return true;
   }
@@ -1028,7 +1036,8 @@ export class Ecosystem {
         || species.id === 'dollyvarden' || species.id === 'eyespotperch' || species.id === 'sleeper';
       if (c.goalTime <= 0 || (arrived && !waits)) this.setOut(c);
       pace = grazes(c) ? dayPace(this.sky) : prowl(this.sky) * roamingPace(searching(c, this.mood(species)));
-      desired.subVectors(c.goal, position).clampLength(0, 1);
+      // 留まる所へは、滑って止まれるように、手前から緩める
+      desired.subVectors(c.goal, position).multiplyScalar(arrivalOf(1, c.scale, false) / (species.cruise * c.speed * pace)).clampLength(0, 1);
       for (const o of this.groups.get(species.id)!) {
         if (o === c || !o.alive) continue;
         const gap = this.offset.subVectors(position, o.position);
@@ -1208,7 +1217,8 @@ export class Ecosystem {
     // 水底に沿って動く種は、岩だけを横へよける
     const low = c.species.hugs === true && c.mode === 'wander' && (c.breathTime > 0 || c.restTime > 0);
     const d = low ? this.obstacles.solidDistance(ahead.x, ahead.y, ahead.z) : this.obstacles.distance(ahead.x, ahead.y, ahead.z);
-    if (d < margin) {
+    c.checked = d < margin;
+    if (c.checked) {
       const speed = Math.max(c.species.cruise, desired.length());
       this.obstacles.normal(ahead, this.normal);
       if (low) this.normal.setY(0).normalize();
@@ -1223,7 +1233,7 @@ export class Ecosystem {
     }
   }
 
-  /** 噛みついた勢いで水底や岩へ突っ込むときは、速さを保ったまま、向きを面に沿わせていく。ぶつかると、そこで急に止まって見える */
+  /** 噛みついた勢いや、餌場へ寄る勢いで、水底や岩へ突っ込むときは、速さを保ったまま、向きを面に沿わせていく。ぶつかると、そこで急に止まって見える */
   private skim({ position, velocity, species, scale }: Creature, dt: number): void {
     const speed = velocity.length();
     const gap = Math.max(0, this.obstacles.distance(position.x, position.y, position.z) - (species.stance ?? 0.17) * scale);

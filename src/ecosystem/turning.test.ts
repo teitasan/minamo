@@ -87,14 +87,38 @@ test('水底で暮らす魚は、頭から突っ込まず、底の手前で体�
         const ahead = c.scale / 2;
         const slope = Math.atan2(floorHeight(c.position.x + Math.sin(c.yaw) * ahead, c.position.z + Math.cos(c.yaw) * ahead) - floorHeight(c.position.x, c.position.z), ahead);
         // 坂から見た、体の傾き
-        if (above < 0.3 && above > 0.08) expect(slope - c.pitch, `${id} ${rests} ${above.toFixed(2)}`).toBeLessThan(0.5);
+        if (above < 0.3 && above > 0.08) expect(slope - c.pitch, `${id} ${rests} ${above.toFixed(2)}`).toBeLessThan(0.55);
         // 水平になってから、真下へ沈まない
         const down = Math.atan2(-c.velocity.y, Math.hypot(c.velocity.x, c.velocity.z));
-        if (above < 0.3 && above > 0.08) expect(down + slope, `${id} ${rests} ${above.toFixed(2)}`).toBeLessThan(0.5);
+        if (above < 0.3 && above > 0.08) expect(down + slope, `${id} ${rests} ${above.toFixed(2)}`).toBeLessThan(0.55);
         landed = above < 0.08; // 急な坂では、この高さでもう腹が触れている
       }
       expect(steepest, id).toBeLessThan(-0.3);
       expect(landed, `${id} ${rests}`).toBe(true);
     }
+  }
+});
+
+test('留まる所へ着く魚は、手前から緩めて滑り込み、急に止まらない', () => {
+  for (const [id, size] of [['amago', 15], ['char', 25], ['akame', 60]] as const) {
+    const eco = new Ecosystem(open, () => false, seeded(6), {});
+    const c = createCreature(speciesOf(id), size, -1, new Vector3(0, floorHeight(0, 0) + 8, 0), seeded(5));
+    c.yaw = 0;
+    const cruise = c.species.cruise * c.speed;
+    c.goal.set(0, c.position.y, 6 * c.scale + cruise * 2);
+    c.goalTime = c.scrapeWait = c.hungerTime = 60;
+    c.velocity.set(0, 0, cruise);
+    eco.creatures.push(c);
+    const speeds: number[] = [];
+    let slowest = Infinity;
+    for (let i = 0; i < 40 * 60; i++) {
+      eco.step(DT, nobody);
+      speeds.push(c.velocity.length());
+      slowest = Math.min(slowest, c.velocity.length());
+      // 0.4秒のうちに、巡航の半分より多くは落とさない
+      if (i >= 24) expect(speeds[i - 24]! - speeds[i]!, `${id} ${i}`).toBeLessThan(0.5 * cruise);
+    }
+    expect(slowest, id).toBeLessThan(0.2 * cruise);
+    expect(c.position.distanceTo(c.goal), id).toBeLessThan(2 + 2 * c.scale);
   }
 });

@@ -35,6 +35,12 @@ export const tiltOf = (rise: number, level: number, most: number): number => Mat
 export const tipOf = (tip: number, tilt: number, wanted: number, most: number, scale: number, dt: number): number =>
   spinOf(tip, (wanted - tilt) * (Math.abs(wanted) < Math.abs(tilt) && wanted * tilt >= 0 ? T.settle : 1), most, scale, dt);
 
+/** 遅くなるときに、毎秒どれだけ速さを落とすか。excess は余っている速さ。初めに大きく落ち、だんだん緩んで、止まる瞬間が見えない。体が大きいほど長く滑る */
+export const ebbOf = (excess: number, scale: number): number => T.ebb * scale ** -0.25 * excess;
+
+/** 行き先で止まるために、残りの距離 gap で出してよい速さ */
+export const arrivalOf = (gap: number, scale: number, firm: boolean): number => ebbOf(gap, scale) * (firm ? T.firm : 1) * 0.4;
+
 /** 水底へ下りるときの、頭を下げる角度の限り。above は、腹が着くまでの高さ。低くなるほど浅くして、鼻先からではなく腹から着く */
 export const glideOf = (above: number, scale: number): number =>
   Math.min(T.climb[1]!, Math.asin(Math.min(1, (T.flare * Math.max(0, above)) / scale + T.touch)));

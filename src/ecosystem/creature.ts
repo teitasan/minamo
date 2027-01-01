@@ -61,6 +61,8 @@ export interface Creature extends Quarry {
   whipTime: number;
   /** 追いながら、大きく向き直っている途中か */
   wheeling: boolean;
+  /** 面が近く、しっかり止まろうとしているか */
+  checked: boolean;
   /** 描画で前後の更新の間を補うための、直前の姿勢 */
   readonly previousPosition: Vector3;
   previousYaw: number;
@@ -176,7 +178,7 @@ export function createCreature(
     position: position.clone(),
     velocity: new Vector3(),
     flow: new Vector3(),
-    yaw, pitch: 0, spin: 0, tip: 0, turned: 0, whipTime: 0, wheeling: false,
+    yaw, pitch: 0, spin: 0, tip: 0, turned: 0, whipTime: 0, wheeling: false, checked: false,
     previousPosition: position.clone(), previousYaw: yaw, previousPitch: 0,
     alive: true,
     buryTime: 0,

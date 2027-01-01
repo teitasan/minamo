@@ -592,9 +592,10 @@ export const CONFIG = {
      * stuck は、面をよけて速さがこの割合を切ったら、行き先を選び直す目安。
      * climb は、ふだん上り下りする傾きの限りと、息継ぎや跳躍、狩りでの限り。settle は、水平へ戻る勢い（傾くときの倍率）。
      * lift は、体を傾けずに、ひれだけで上下できる速さ（巡航の倍率）。
+     * ebb は、ふだん遅くなるときに、余った速さを毎秒失う割合（体長10cmのとき）。尾を止めて滑るだけより早く、ひれを張り切って止まるより緩い。firm は、餌の前や面の手前で、ひれを張って止まるときの倍率。
      * whip は、sharp より大きく曲がった終わりに、尾を戻して水を蹴る（速さは巡航の倍率、秒数は体長10cmのとき）
      */
-    turn: { radius: 0.35, quick: 6, heave: 9, ease: 5, grip: [2.5, 3], lead: 0.5, pace: 0.8, still: 0.25, drift: 0.18, stuck: 0.35, sharp: 0.9, climb: [0.45, 0.9], settle: 0.5, lift: 0.12, flare: 0.55, touch: 0.1, foresee: 0.2, homing: 0.8, whip: { speed: 1.7, time: 0.25 } },
+    turn: { radius: 0.35, quick: 6, heave: 9, ease: 5, grip: [2.5, 3], lead: 0.5, pace: 0.8, still: 0.25, drift: 0.18, stuck: 0.35, sharp: 0.9, climb: [0.45, 0.9], settle: 0.5, lift: 0.12, ebb: 1.3, firm: 3, flare: 0.55, touch: 0.1, foresee: 0.2, homing: 0.8, whip: { speed: 1.7, time: 0.25 } },
     /** 魚が水面から跳ぶ高さの範囲と、前へ進む速さ、跳べない所で次に試すまでの秒数 */
     leap: { height: [5, 9], speed: 7, retry: 4 },
   },

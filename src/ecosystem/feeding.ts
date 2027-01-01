@@ -3,12 +3,13 @@ import { CONFIG } from '../config';
 import { directionOf, shortestTurn } from '../core/angles';
 import { biteEnds, habitOf, leadOf, peckDart, shutAt } from '../creatures/bite';
 import { bedShare, grazeRate, menuOf, type Menu } from '../rules/diet';
+import { arrivalOf } from '../rules/turn';
 import { waterAt } from '../world/terrain';
 import type { Creature } from './creature';
 
 const B = CONFIG.feeding;
 const S = B.scrape;
-const [probe, away, onto] = [new Vector3(), new Vector3(), new Vector3()];
+const [probe, reach, away, onto] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 
 /** 獲物に噛みつく動きの進み具合。時刻は、構え始めてからの秒数 */
 export interface Bite {
@@ -125,12 +126,14 @@ export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
   let best: { spot: Vector3; normal: Vector3; cost: number } | null = null;
   const { algae = 0, benthos = 0, detritus = 0 } = tasteOf(c);
   const stony = algae > Math.max(benthos, detritus);
+  // 今の勢いで滑り着く先から選ぶ。通り過ぎる真下を選ぶと、急に止まって見える
+  reach.copy(c.velocity).setY(0).divideScalar(arrivalOf(1, c.scale, true)).add(c.position);
   for (let i = 0; i < S.looks; i++) {
     // 口先の真下と、周りの何か所かから、一番近い面へ下りていく
     const turn = (i / (S.looks - 1)) * Math.PI * 2 + c.yaw;
     // 真下を選ぶと、口を当てるために後ずさりする
     const out = (i === 0 ? MOUTH : S.around) * c.scale;
-    probe.set(c.position.x + Math.sin(turn) * out, c.position.y, c.position.z + Math.cos(turn) * out);
+    probe.set(reach.x + Math.sin(turn) * out, reach.y, reach.z + Math.cos(turn) * out);
     let gap = Infinity;
     for (let k = 0; k < 10 && gap > 0.03; k++) {
       gap = surfaces.distance(probe.x, probe.y, probe.z);
@@ -139,7 +142,7 @@ export function findStone(c: Creature, surfaces: Surfaces): Scrape | null {
     // 張り出しの下や、水面に近すぎる所では削れない
     if (gap > 0.1 || away.y < 0.3 || probe.y > waterAt(probe.x, probe.z) - c.scale) continue;
     const isRock = surfaces.solidDistance(probe.x, probe.y, probe.z) < 0.1;
-    const cost = probe.distanceTo(c.position) + (isRock === stony ? 0 : S.prefer);
+    const cost = probe.distanceTo(reach) + (isRock === stony ? 0 : S.prefer);
     if (cost < S.range && (!best || cost < best.cost)) best = { spot: probe.clone(), normal: away.clone(), cost };
   }
   if (!best) return null;
