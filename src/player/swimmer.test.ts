@@ -199,6 +199,35 @@ test('勢いがあるほど高く跳ぶ。普通に泳いでも小さく跳ね�
   }
 });
 
+/** 全力で跳んで手を離し、着水した瞬間と、その0.5秒後を返す。初めの角度は真上近く */
+function dive(scale: number, lookPitch = 1.2) {
+  const s = swimmer(scale);
+  s.place(0, waterLevel - 6 * scale ** 0.5, 0);
+  let [fell, air] = [0, 0];
+  for (let i = 0; i < 600 && !(air && !s.airborne); i++) {
+    fell = -s.velocity.y;
+    s.step(DT, { ...idle, thrust: true, dash: true, lookPitch });
+    if (s.airborne) air += DT;
+  }
+  const ahead = s.velocity.z;
+  run(s, 0.5, {});
+  return { air, fell: fell / scale, sunk: s.depth / scale, kept: s.velocity.z / ahead };
+}
+
+test('小さいうちも、跳んでいる時間は短くならない', () => {
+  const grown = dive(1).air;
+  for (const scale of [0.5, 0.7]) expect(dive(scale).air, `${scale}`).toBeGreaterThan(grown);
+});
+
+test('着水したら、前への勢いを残して浅く止まる', () => {
+  for (const scale of [0.5, 1, 4]) {
+    const { fell, sunk } = dive(scale);
+    expect(fell, `${scale}`).toBeLessThan(15);
+    expect(sunk, `${scale}`).toBeLessThan(2.6);
+    expect(dive(scale, 0.7).kept, `${scale}`).toBeGreaterThan(0.6);
+  }
+});
+
 test('水面に沿って泳いでも、細かく跳ね続けない', () => {
   let splashes = 0;
   const s = swimmer(1, () => splashes++);

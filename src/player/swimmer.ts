@@ -91,6 +91,8 @@ export class Swimmer {
   private lungeAim: Vector3 | null = null;
   /** 飛びかかった勢いが残っているか */
   private surging = false;
+  /** 着水の勢いを水が受け止め終わるまでの秒数 */
+  private sinkTime = 0;
   private readonly forward = new Vector3();
   private readonly wish = new Vector3();
   private readonly point = new Vector3();
@@ -137,7 +139,7 @@ export class Swimmer {
     Object.assign(this.pose, { yaw, pitch: 0, roll: 0 });
     this.velocity.set(0, 0, 0);
     this.carried.set(0, 0, 0);
-    this.yawRate = this.pitchRate = this.reverseWait = this.lungeTime = 0;
+    this.yawRate = this.pitchRate = this.reverseWait = this.lungeTime = this.sinkTime = 0;
     this.airborne = this.ashore = this.surging = false;
     this.groundedTime = 0;
     copyPose(this.pose, this.previous);
@@ -200,13 +202,23 @@ export class Swimmer {
         this.propel(dt * (1 - exposed), intent);
       }
     }
-    this.velocity.y -= (this.ashore ? C.flop.gravity : (C.gravity * exposed) / this.spring) * dt;
+    const float = this.airborne ? Math.min(1, this.scale ** (this.velocity.y < 0 ? C.float.fall : C.float.rise)) : 1;
+    this.velocity.y -= (this.ashore ? C.flop.gravity : (C.gravity * float * exposed) / this.spring) * dt;
+    this.soften(dt);
     this.pose.position.addScaledVector(this.velocity, dt);
     this.ride(dt);
     this.collide();
     this.crossSurface();
     if (this.airborne && this.bankNormal.y > 0) this.land(dt, intent);
     else this.groundedTime = 0;
+  }
+
+  /** 着水した後、沈む勢いだけを落とす。前へ進む勢いは残し、急に止まって見えないようにする */
+  private soften(dt: number): void {
+    if (this.sinkTime <= 0) return;
+    const { drag, time } = C.splashdown;
+    if (this.velocity.y < 0) this.velocity.y *= Math.exp((-drag * this.sinkTime * dt) / (time * Math.sqrt(this.scale)));
+    this.sinkTime -= dt;
   }
 
   /** 直前と最新の更新の間を補って、描画用の姿勢を out に入れる */
@@ -415,8 +427,10 @@ export class Swimmer {
     if (airborne) {
       this.lungeTime = 0;
       this.surging = false;
+      this.sinkTime = 0;
     } else {
       this.ashore = false;
+      this.sinkTime = C.splashdown.time;
     }
     const { x, z } = this.pose.position;
     this.onSplash(x, z, clamp(Math.abs(this.velocity.y) / this.dashSpeed, 0.15, 1));
