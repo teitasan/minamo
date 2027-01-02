@@ -98,7 +98,7 @@ test('待ち伏せる魚は、止まって構えてから、0.2秒のうちに�
   expect(dash.findIndex((f) => f.speed > top * 0.8) * DT).toBeLessThan(0.2);
 });
 
-test('逃げる魚は、力を込めて尾を振っては惰性で進み、速さが伸び縮みする', () => {
+test('逃げる魚は、途中で滑らず、力を込めて尾を振り続ける', () => {
   for (const [id, size] of [['minnow', 9], ['redfin', 25], ['taimen', 60]] as const) {
     const { eco, c } = setup(id, size);
     const nobody: Visitor = { position: c.position.clone().add(new Vector3(0, 0, 300)), velocity: new Vector3(), size: 20, alive: false };
@@ -107,14 +107,11 @@ test('逃げる魚は、力を込めて尾を振っては惰性で進み、速�
     c.threat.copy(c.position).z -= 40;
     const frames = Array.from({ length: 150 }, () => {
       eco.step(DT, nobody);
-      return { speed: c.velocity.length(), depth: c.swing.depth, tempo: c.swing.tempo };
-    }).slice(24);
-    const speeds = frames.map((f) => f.speed);
-    expect(Math.max(...speeds), id).toBeGreaterThan(Math.min(...speeds) * 1.1);
-    expect(Math.max(...frames.map((f) => f.depth)), id).toBeGreaterThan(0.4);
-    expect(Math.min(...frames.map((f) => f.depth)), id).toBeLessThan(-0.3);
-    // 惰性の間も止まらない
-    expect(Math.min(...frames.map((f) => f.tempo)), id).toBeGreaterThan(2);
+      return { depth: c.swing.depth, tempo: c.swing.tempo };
+    }).slice(30);
+    const tempos = frames.map((f) => f.tempo);
+    expect(Math.min(...frames.map((f) => f.depth)), id).toBeGreaterThan(0.4);
+    expect(Math.min(...tempos), id).toBeGreaterThan(Math.max(...tempos) * 0.8);
   }
 });
 

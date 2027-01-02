@@ -141,14 +141,14 @@ export const CONFIG = {
   },
   /**
    * 尾の振り（creatures/swing.ts）。見た目に効く。速さは体長10cmのときの値で、大きい魚ほどゆっくりにする。
-   * calm はふだん尾を振る速さ（ゆっくり, 全力、毎秒ラジアン）、burst は力を込めて振る速さ。strokes は力を込めて振る回数（片側を1回と数える）と、
-   * coast はそのあと惰性で進む秒数（急ぎ始め, 全力）。vary はそのばらつき。deep・strike・slack は、急ぐとき、噛みつくとき、惰性の間の振りの深さ。
+   * calm はふだん尾を振る速さ（ゆっくり, 全力、毎秒ラジアン）、burst は力を込めて振る速さ。strokes は噛みつきや飛び出しで蹴る回数（片側を1回と数える）、
+   * coast はそのあと惰性で進む秒数（ゆっくり, 全力）、vary はそのばらつき。deep・strike・slack は、急ぐとき、噛みつくとき、惰性の間の振りの深さ。
    * gather は力が乗る速さ、relax は惰性に移って振れ幅が縮む速さ、fade は波がゆっくりになる速さ、settle はふだんの振りに戻る速さ（毎秒）。
-   * from はこれより急ぐと蹴って進む境目、surge は速さの伸び縮み、fin は胸びれと背びれが動く速さ
+   * from は急ぐほど力を込めて振るようになる範囲（込め始め, 込めきり）、fin は胸びれと背びれが動く速さ
    */
   swing: {
-    calm: [4, 24], burst: 26, strokes: [2, 4], coast: [0.55, 0.34], vary: 0.2, deep: 0.6, strike: 1.1, slack: -0.75,
-    gather: 16, relax: 10, fade: 4, settle: 3, from: 0.3, surge: 0.22, fin: 5.2,
+    calm: [4, 24], burst: 26, strokes: 2, coast: [0.55, 0.34], vary: 0.2, deep: 0.6, strike: 1.1, slack: -0.75,
+    gather: 16, relax: 10, fade: 4, settle: 3, from: [0.15, 0.45], fin: 5.2,
   },
   /**
    * カメ、イモリ、サンショウウオの足と尾（creatures/limbs.ts）。見た目と、歩く速さに効く。

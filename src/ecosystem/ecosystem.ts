@@ -22,7 +22,7 @@ import { floorHeight, waterAt } from '../world/terrain';
 import { adultSize, createCreature, footing, isExposed, resize, type Creature, type Mode, type Quarry } from './creature';
 import { habitOf, springOf } from '../creatures/bite';
 import { roam, settling, stepLimbs, type Limbs } from '../creatures/limbs';
-import { surgeOf, swing } from '../creatures/swing';
+import { swing } from '../creatures/swing';
 import { atBed, besideStone, closeOn, coasts, findStone, grubs, openFor, scrapeEnds, scrapeRest, NOTHING, sideOf, stepBite, stepPeck, tasteOf } from './feeding';
 import { affinity, lakeShelf, offshore } from './habitat';
 import { surfaceFeeders, Vibrations } from './vibration';
@@ -580,8 +580,6 @@ export class Ecosystem {
         accel = species.burst * (style?.kick ?? 3);
       }
     }
-    // 全力で泳ぐ魚は、尾で蹴るたびに伸び、滑る間に落ちる
-    if (style && c.mode !== 'wander' && !c.lunge && !(c.windTime > 0) && desired.length() > cruise * 1.6) desired.multiplyScalar(surgeOf(c.swing));
     /** 目当てがあって、急な角度でも上り下りするか */
     let steep = c.mode !== 'wander';
     if (c.mode !== 'wander') c.restTime = c.airTime = 0;

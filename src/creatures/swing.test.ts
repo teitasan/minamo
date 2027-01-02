@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { surgeOf, swing, swingFrom, type Drive } from './swing';
+import { swing, swingFrom, type Drive } from './swing';
 
 const DT = 1 / 60;
 const CALM: Drive = { scale: 2, effort: 0.2, knee: 0.25, haste: 0 };
@@ -11,7 +11,7 @@ function record(seconds: number, drive: (t: number) => Drive) {
   for (let i = 0; i < 180; i++) swing(s, DT, CALM);
   return Array.from({ length: seconds * 60 }, (_, i) => {
     swing(s, DT, drive(i * DT));
-    return { ...s, surge: surgeOf(s) };
+    return { ...s };
   });
 }
 
@@ -30,18 +30,22 @@ test('蹴った後の惰性の間も尾は止まらず、振れ幅が縮んで�
 });
 
 test('力の入りと抜けは滑らかで、1コマで振りが切り替わらない', () => {
-  const frames = record(4, () => FULL);
+  const frames = record(4, (t) => (t < 1 ? FULL : t < 1 + DT ? { ...FULL, kick: true } : FULL));
   for (let i = 1; i < frames.length; i++) {
     expect(Math.abs(frames[i]!.depth - frames[i - 1]!.depth)).toBeLessThan(0.3);
     expect(Math.abs(frames[i]!.tempo - frames[i - 1]!.tempo)).toBeLessThan(5);
   }
 });
 
-test('急ぐ間は速さが伸び縮みするが、ならすと変わらない', () => {
-  const surges = record(8, () => FULL).slice(120).map((f) => f.surge);
-  expect(Math.max(...surges)).toBeGreaterThan(1.06);
-  expect(Math.min(...surges)).toBeLessThan(0.94);
-  expect(surges.reduce((a, b) => a + b) / surges.length).toBeCloseTo(1, 1);
+test('急ぐ間は、滑らずに振り続ける。滑るのは、噛みつきや飛び出しで蹴った後だけ', () => {
+  const dash = record(8, () => FULL).slice(60);
+  const tempos = dash.map((f) => f.tempo);
+  expect(Math.min(...dash.map((f) => f.depth))).toBeGreaterThan(0.5);
+  expect(Math.min(...tempos)).toBeGreaterThan(Math.max(...tempos) * 0.95);
+  // 噛みつくと一度滑り、まだ急いでいれば、また振り続ける
+  const strike = record(4, (t) => ({ ...FULL, kick: t < DT }));
+  expect(Math.min(...strike.map((f) => f.depth))).toBeLessThan(-0.4);
+  expect(strike.at(-1)!.depth).toBeGreaterThan(0.5);
 });
 
 test('胸びれや背びれは、尾の速さにつられて速くも遅くもならない', () => {

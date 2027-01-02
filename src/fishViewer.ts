@@ -159,7 +159,7 @@ renderer.setAnimationLoop((now) => {
   const scale = size.valueAsNumber / 10;
   const power = effort.valueAsNumber;
   yaw += turning.valueAsNumber * dt;
-  // 強さ25%までが巡航。それより強いと、蹴って滑る
+  // 強さ25%までが巡航。それより強いと、力を込めて振り続ける
   swing(stroke, dt, { scale, effort: power, knee: 0.25, haste: (power - 0.25) / 0.75, kick: kind.selectedIndex > 0 && since === 0 });
   const striking = biteTime > 0;
   biteTime -= dt;
